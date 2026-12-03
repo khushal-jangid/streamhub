@@ -1,0 +1,357 @@
+import http.server
+import socketserver
+import threading
+import time
+import unittest
+from unittest import mock
+
+import app
+
+
+class _CountingRangeHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def handle(self):
+        self.server.connection_count += 1
+        try:
+            super().handle()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            pass
+
+    def do_GET(self):
+        self.server.request_count += 1
+        path = self.path.split("?", 1)[0]
+
+        if path == "/close-after-one":
+            body = b"0123456789abcdef" * 1024
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            if self.server.request_count == 1:
+                self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/bad-200":
+            body = b"BAD200" * 1024
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/master.m3u8":
+            pl = "\n".join([
+                "#EXTM3U",
+                "#EXT-X-TARGETDURATION:10",
+                "#EXTINF:10.0,",
+                f"http://127.0.0.1:{self.server.server_port}/seg0.ts",
+                "#EXTINF:10.0,",
+                f"http://127.0.0.1:{self.server.server_port}/seg1.ts",
+                "#EXTINF:10.0,",
+                f"http://127.0.0.1:{self.server.server_port}/seg2.ts",
+                "#EXTINF:10.0,",
+                f"http://127.0.0.1:{self.server.server_port}/seg3.ts",
+                "#EXT-X-ENDLIST",
+            ]).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(pl)))
+            self.end_headers()
+            self.wfile.write(pl)
+            return
+
+        if path.startswith("/seg") and path.endswith(".ts"):
+            body = (path.encode("utf-8") * 512)
+            self.send_response(200)
+            self.send_header("Content-Type", "video/MP2T")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/post-movie/":
+            gm1 = f"http://127.0.0.1:{self.server.server_port}/gm-slow-1"
+            hc1 = "https://hubcloud.mov/drive/fast123"
+            html = (
+                "<html><head><title>Fast Test Movie 2026</title></head><body><main>"
+                f'<a href="{hc1}">1080p Fast Direct [1.8 GB]</a>'
+                f'<a href="https://greenmotors.club/test1">720p GreenMotors [900 MB]</a>'
+                "</main></body></html>"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
+
+        payload = self.server.media_bytes
+        total = len(payload)
+        rng = self.headers.get("Range", "")
+        if rng.startswith("bytes="):
+            spec = rng[6:].split(",")[0]
+            s_part, e_part = spec.split("-", 1)
+            start = int(s_part) if s_part else 0
+            end = int(e_part) if e_part else total - 1
+            end = min(end, total - 1)
+            chunk = payload[start:end + 1]
+            self.send_response(206)
+            self.send_header("Content-Type", "video/x-matroska")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+            self.send_header("Content-Length", str(len(chunk)))
+            self.end_headers()
+            self.wfile.write(chunk)
+            return
+
+        self.send_response(200)
+        self.send_header("Content-Type", "video/x-matroska")
+        self.send_header("Content-Length", str(total))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+class _TestServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, media_bytes=b""):
+        self.connection_count = 0
+        self.request_count = 0
+        self.media_bytes = media_bytes
+        super().__init__(("127.0.0.1", 0), _CountingRangeHandler)
+
+
+class FastBackendResolutionTests(unittest.TestCase):
+    def test_http_pool_reuses_keepalive_connection(self):
+        srv = _TestServer(media_bytes=b"A" * 65536)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/video.mkv"
+            for i in range(3):
+                resp, st = app.open_upstream_range(url, range_hdr=f"bytes={i*16}-{i*16+15}", timeout=4)
+                with resp:
+                    self.assertEqual(st, 206)
+                    data = resp.read()
+                    self.assertEqual(len(data), 16)
+            self.assertEqual(srv.request_count, 3)
+            self.assertEqual(srv.connection_count, 1, "Expected keep-alive socket reuse across consecutive range requests")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_http_pool_recovers_from_closed_connection(self):
+        srv = _TestServer()
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/close-after-one"
+            r1, st1 = app.open_upstream_range(url, timeout=4)
+            with r1:
+                self.assertEqual(st1, 200)
+                b1 = r1.read()
+                self.assertEqual(len(b1), 16384)
+            r2, st2 = app.open_upstream_range(url, timeout=4)
+            with r2:
+                self.assertEqual(st2, 200)
+                b2 = r2.read()
+                self.assertEqual(len(b2), 16384)
+            self.assertEqual(srv.request_count, 2)
+            self.assertEqual(srv.connection_count, 2)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_post_html_cache_reused_and_lazy_greenmotors(self):
+        srv = _TestServer()
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/post-movie/"
+            app._POST_VALID_CACHE.clear()
+            with app._DETAILS_CACHE_LOCK:
+                app._DETAILS_CACHE.clear()
+
+            def _slow_gm(_u):
+                time.sleep(3.0)
+                return "https://hubcloud.mov/drive/gm999"
+
+            with mock.patch.object(app, "decode_greenmotors", side_effect=_slow_gm):
+                ok = app._check_post_has_links({"permalink": url})
+                self.assertTrue(ok)
+                t0 = time.monotonic()
+                details = app.parse_movie_details(url, decode_gm=False)
+                dt = time.monotonic() - t0
+
+            self.assertTrue(details.get("success"))
+            self.assertGreaterEqual(len(details.get("qualities") or []), 2)
+            self.assertEqual(srv.request_count, 1, "parse_movie_details should reuse HTML cached by _check_post_has_links")
+            self.assertLess(dt, 0.5, "decode_gm=False should not block on slow greenmotors decoding")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_resolve_hubcloud_returns_early_on_fast_mirror(self):
+        fake_html = """
+        <html><head><title>Fast Movie.mkv</title></head><body>
+        <span id="size">1.5 GB</span>
+        <a href="https://gpdl.hubcloud.mov/slow1">Google CDN</a>
+        <a href="https://pub-fast123.r2.dev/movie.mkv">R2 Direct</a>
+        </body></html>
+        """
+
+        def _fake_fetch(u, referer=None, extra_headers=None, timeout=15):
+            return fake_html, u
+
+        def _fake_gpdl(u, referer=None):
+            time.sleep(3.5)
+            return "https://video-downloads.googleusercontent.com/slow_file"
+
+        def _fake_alive(u, referer=None):
+            if "r2.dev" in u:
+                return True
+            time.sleep(3.5)
+            return False
+
+        with (
+            mock.patch.object(app, "fetch_html", side_effect=_fake_fetch),
+            mock.patch.object(app, "resolve_gpdl", side_effect=_fake_gpdl),
+            mock.patch.object(app, "check_link_alive", side_effect=_fake_alive),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            t0 = time.monotonic()
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/abc")
+            dt = time.monotonic() - t0
+
+        self.assertTrue(res.get("success"))
+        self.assertIn("r2.dev", res.get("stream_url", ""))
+        self.assertLess(dt, 1.5, f"resolve_hubcloud blocked {dt:.2f}s waiting for slow mirror")
+
+    def test_stream_session_google_cdn_handoff_no_double_download(self):
+        media = bytes((i % 251) for i in range(600_000))
+        srv = _TestServer(media_bytes=media)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/cdn-stream"
+            with mock.patch.object(app, "is_range_capable", return_value=False):
+                sess = app.StreamSession(url)
+                sess.ensure_init()
+                self.assertEqual(srv.request_count, 1)
+                self.assertTrue(len(sess.head_buf) > 0)
+                handoff_resp = sess.take_handoff_stream(len(sess.head_buf))
+                self.assertIsNotNone(handoff_resp, "Expected live handoff response without opening a second upstream connection")
+                with handoff_resp:
+                    rest = handoff_resp.read()
+                self.assertEqual(sess.head_buf + rest, media)
+                self.assertEqual(srv.request_count, 1, "Non-range CDN stream should reuse initial socket without re-downloading")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_stream_session_seek_prefetch_hits_lru_cache(self):
+        media = bytes((i % 251) for i in range(4 * 1024 * 1024))
+        srv = _TestServer(media_bytes=media)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/movie.mkv"
+            sess = app.StreamSession(url)
+            sess.ensure_init()
+            self.assertEqual(app.HEAD_CACHE_BYTES, 256 * 1024)
+            self.assertEqual(app.LRU_BLOCK_SIZE, 1024 * 1024)
+            sess.prefetch_ahead(1024 * 1024, blocks=2)
+            deadline = time.monotonic() + 3.0
+            hit1 = None
+            hit2 = None
+            while time.monotonic() < deadline:
+                hit1 = sess.get_lru_slice(1024 * 1024, 65536)
+                hit2 = sess.get_lru_slice(2 * 1024 * 1024, 65536)
+                if hit1 and hit2:
+                    break
+                time.sleep(0.03)
+            self.assertEqual(hit1, media[1024 * 1024:1024 * 1024 + 65536])
+            self.assertEqual(hit2, media[2 * 1024 * 1024:2 * 1024 * 1024 + 65536])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_open_seek_range_rejects_200_and_fails_over_fast(self):
+        media = b"R" * (2 * 1024 * 1024)
+        srv = _TestServer(media_bytes=media)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            bad_url = f"http://127.0.0.1:{srv.server_port}/bad-200"
+            good_url = f"http://127.0.0.1:{srv.server_port}/good.mkv"
+            sess = app.StreamSession(bad_url, seek_url=bad_url, backup_urls=[good_url])
+            resp, st, used = sess.open_seek_range(bad_url, "bytes=1048576-1049599", cur_pos=1048576)
+            with resp:
+                self.assertEqual(st, 206)
+                self.assertEqual(used, good_url)
+                self.assertEqual(len(resp.read()), 1024)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_prewarm_movie_permalink_warms_details_and_stream(self):
+        srv = _TestServer()
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            post_url = f"http://127.0.0.1:{srv.server_port}/post-movie/"
+            app._POST_VALID_CACHE.clear()
+            with app._DETAILS_CACHE_LOCK:
+                app._DETAILS_CACHE.clear()
+                app._FAST_DETAILS_CACHE.clear()
+            with app._EPISODE_CACHE_LOCK:
+                app._EPISODE_RESOLVE_CACHE.clear()
+
+            resolved_calls = []
+
+            def _fake_resolve(link):
+                resolved_calls.append(link)
+                return {"success": True, "stream_url": f"http://127.0.0.1:{srv.server_port}/v.mkv", "compress_method": 0}
+
+            with mock.patch.object(app, "resolve_hubcloud", side_effect=_fake_resolve):
+                app._prewarm_movie_async(post_url)
+                deadline = time.monotonic() + 3.0
+                while time.monotonic() < deadline and not resolved_calls:
+                    time.sleep(0.03)
+            self.assertTrue(len(resolved_calls) >= 1, "Expected _prewarm_movie_async to resolve top movie link in background")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_hls_session_prefetches_3_segments_ahead(self):
+        srv = _TestServer()
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            m3u8 = f"http://127.0.0.1:{srv.server_port}/master.m3u8"
+            hs = app.HLSSession(m3u8, sid="tst1")
+            hs.ensure_init()
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline:
+                with hs.seg_lock:
+                    if all(i in hs.seg_cache for i in (0, 1, 2, 3)):
+                        break
+                time.sleep(0.03)
+            with hs.seg_lock:
+                self.assertEqual(sorted(hs.seg_cache.keys()), [0, 1, 2, 3])
+            conns_before = srv.connection_count
+            self.assertLessEqual(conns_before, 4, "Parallel HLS prefetch should pool connections")
+            hs._fetch_text(m3u8)
+            self.assertEqual(srv.connection_count, conns_before, "Subsequent HLS fetch should reuse pooled keep-alive socket")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()
