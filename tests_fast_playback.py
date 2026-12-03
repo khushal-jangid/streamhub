@@ -352,6 +352,78 @@ class FastBackendResolutionTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_adaptive_4k_tail_and_parallel_block_wait_coalescing(self):
+        media = bytes((i % 251) for i in range(6 * 1024 * 1024))
+        srv = _TestServer(media_bytes=media)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/remux4k.mkv"
+            sess = app.StreamSession(url)
+            self.assertEqual(sess.adaptive_tail_bytes(2 * 1024 * 1024 * 1024), 512 * 1024)
+            self.assertGreaterEqual(sess.adaptive_tail_bytes(60 * 1024 * 1024 * 1024), 2 * 1024 * 1024)
+            sess.ensure_init()
+            # Trigger parallel 4-block prefetch starting at 1MB
+            sess.prefetch_ahead(1024 * 1024, blocks=4)
+            # Coalesced reads of blocks 1..4 must return exact bytes without failing
+            for b_idx in range(1, 5):
+                blk = sess.wait_or_get_block(b_idx, timeout=3.0)
+                self.assertIsNotNone(blk, f"Expected prefetched/coalesced block {b_idx}")
+                self.assertEqual(blk, media[b_idx * app.LRU_BLOCK_SIZE:(b_idx + 1) * app.LRU_BLOCK_SIZE])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_parallel_mirror_speed_promotion(self):
+        media = b"M" * (2 * 1024 * 1024)
+        srv = _TestServer(media_bytes=media)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            u_slow = f"http://127.0.0.1:{srv.server_port}/slow.mkv"
+            u_fast = f"http://127.0.0.1:{srv.server_port}/fast.mkv"
+            sess = app.StreamSession(u_slow, seek_url=u_slow, backup_urls=[u_fast])
+            sess.record_mirror_bw(u_slow, 1_500_000)
+            sess.record_mirror_bw(u_fast, 18_000_000)
+            cands = sess.seek_candidates()
+            self.assertEqual(cands[0], u_fast, "Faster mirror should automatically promote ahead of throttled mirror")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_prepare_play_target_returns_size_and_4k_hints_and_html_has_detail_page(self):
+        self.assertIn('id="movieDetailPageModal"', app.HTML_PAGE)
+        self.assertIn('id="detailMoreGrid"', app.HTML_PAGE)
+        self.assertIn('id="btnDetailPlay"', app.HTML_PAGE)
+        self.assertIn('id="btnDetailDownload"', app.HTML_PAGE)
+        self.assertNotIn("v2.5.5 &bull; Settings", app.HTML_PAGE)
+
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "4k"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", return_value={
+                "success": True,
+                "title": "Dune Part Two (2024)",
+                "qualities": [{"title": "[4K HDR] 2160p Remux [64.5 GB]", "link": "https://hubcloud.mov/drive/remux64"}]
+            }),
+            mock.patch.object(app, "_resolve_episode_cached", return_value={
+                "success": True,
+                "title": "Dune Part Two 2160p Remux",
+                "size": "64.5 GB",
+                "sid": "sid4k64",
+                "stream_url": "https://pub-fast.r2.dev/dune64.mkv",
+                "seek_url": "https://pub-fast.r2.dev/dune64.mkv",
+                "compress_method": 0,
+            }),
+            mock.patch.object(app.StreamSession, "ensure_init", return_value=None),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({"movie_permalink": "https://4khdhub.one/dune-movie-1/"}, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertTrue(cfg.get("is_4k"))
+        self.assertGreaterEqual(float(cfg.get("estimated_size_gb", 0)), 60.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -403,7 +403,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "2.6.4"
+APP_VERSION = "2.6.5"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -977,11 +977,13 @@ def check_link_alive(url, referer=None):
 
 # ── High-Speed Stream Cache & Hedged Seek Proxy ────────────────────────────────
 
-HEAD_CACHE_BYTES = 256 * 1024       # 256 KB: ultra-fast <1s startup, covers MKV tracks/duration header
-TAIL_CACHE_BYTES = 512 * 1024       # 512 KB: MKV Cues seek-index near EOF (fetched async)
-LRU_BLOCK_SIZE   = 1024 * 1024      # 1 MB aligned LRU blocks for fast recent/ahead seeks
-MAX_LRU_BLOCKS   = 32               # ~32 MB sliding RAM cache per movie (safe for Android)
-MAX_SESSIONS     = 2
+HEAD_CACHE_BYTES    = 256 * 1024       # 256 KB default header buffer for fast startup
+HEAD_CACHE_BYTES_4K = 512 * 1024       # 512 KB header buffer for large >=12GB 4K remuxes
+TAIL_CACHE_BYTES    = 512 * 1024       # 512 KB normal EOF Cues index
+TAIL_CACHE_BYTES_4K = 2 * 1024 * 1024  # 2 MB EOF Cues index for >=12GB 4K remuxes
+LRU_BLOCK_SIZE      = 1024 * 1024      # 1 MB aligned LRU blocks for fast parallel read/seek
+MAX_LRU_BLOCKS      = 48               # ~48 MB sliding RAM cache per movie (safe on Android)
+MAX_SESSIONS        = 2
 
 _BW_LOCK = threading.Lock()
 _BW_EWMA_BPS = 0.0
@@ -1224,6 +1226,7 @@ class StreamSession:
         self.tail_failed_at = 0.0
         self.lru = OrderedDict()
         self.lru_lock = threading.Lock()
+        self._block_cond = threading.Condition(self.lru_lock)
         self.init_lock = threading.Lock()
         self.initialized = False
         self._handoff_lock = threading.Lock()
@@ -1231,8 +1234,41 @@ class StreamSession:
         self._handoff_pos = 0
         self._handoff_ts = 0.0
         self._prefetch_inflight = set()
-        self._prefetch_sem = threading.Semaphore(2)
+        self._prefetch_sem = threading.Semaphore(4)
+        self._mirror_bw_lock = threading.Lock()
+        self._mirror_bps = {}
+        self._mirror_fail_at = {}
         self._tail_started = False
+
+    def adaptive_head_bytes(self, total_bytes=None):
+        tot = int(total_bytes if total_bytes is not None else (self.total_size or 0) or 0)
+        if tot >= 12 * 1024 * 1024 * 1024:
+            return HEAD_CACHE_BYTES_4K
+        return HEAD_CACHE_BYTES
+
+    def adaptive_tail_bytes(self, total_bytes=None):
+        tot = int(total_bytes if total_bytes is not None else (self.total_size or 0) or 0)
+        if tot >= 12 * 1024 * 1024 * 1024:
+            return TAIL_CACHE_BYTES_4K
+        if tot >= 4 * 1024 * 1024 * 1024:
+            return 1024 * 1024
+        return TAIL_CACHE_BYTES
+
+    def record_mirror_bw(self, url, bps_val):
+        u = str(url or '').strip()
+        if not u or bps_val <= 1024:
+            return
+        with self._mirror_bw_lock:
+            prev = self._mirror_bps.get(u, 0.0)
+            self._mirror_bps[u] = float(bps_val) if prev <= 0 else (prev * 0.55 + float(bps_val) * 0.45)
+            self._mirror_fail_at.pop(u, None)
+
+    def mark_mirror_failed(self, url):
+        u = str(url or '').strip()
+        if u:
+            with self._mirror_bw_lock:
+                self._mirror_fail_at[u] = time.monotonic()
+                self._mirror_bps[u] = 0.0
 
     def close_handoff(self):
         with self._handoff_lock:
@@ -1274,12 +1310,28 @@ class StreamSession:
                 self.backup_urls.append(u)
 
     def seek_candidates(self, primary_seek=''):
-        """Returns ordered unique range-capable candidate URLs for HTTP 206 seeking."""
-        out = []
+        """Returns ordered unique range-capable candidate URLs, promoting faster healthy mirrors."""
+        raw = []
         for u in ([primary_seek, self.seek_url, self.stream_url] + list(self.backup_urls)):
-            if u and is_range_capable(u) and u not in out:
-                out.append(u)
-        return out
+            if u and is_range_capable(u) and u not in raw:
+                raw.append(u)
+        if len(raw) <= 1:
+            return raw
+        now_m = time.monotonic()
+        with self._mirror_bw_lock:
+            bps_snap = dict(self._mirror_bps)
+            fail_snap = dict(self._mirror_fail_at)
+        if not any(bps_snap.get(u, 0.0) > 0 or (now_m - fail_snap.get(u, 0.0)) < 25.0 for u in raw if u in fail_snap or u in bps_snap):
+            return raw
+
+        def _rank(idx_u):
+            idx, u = idx_u
+            f_ts = fail_snap.get(u, 0.0)
+            failed_recent = 1 if (f_ts > 0.0 and (now_m - f_ts) < 25.0) else 0
+            bps = bps_snap.get(u, 0.0)
+            return (failed_recent, 0 if bps > 0 else 1, -bps, idx)
+
+        return [u for _, u in sorted(enumerate(raw), key=_rank)]
 
     def open_seek_range(self, primary_seek, range_hdr, cur_pos=0, timeout=4.5):
         """Opens a byte-range request, rejecting silent HTTP 200 full-file fallbacks and failing over fast."""
@@ -1317,6 +1369,7 @@ class StreamSession:
                 except Exception:
                     pass
             except Exception as exc:
+                self.mark_mirror_failed(cand_url)
                 last_err = exc
         if last_416 is not None:
             return last_416
@@ -1437,7 +1490,7 @@ class StreamSession:
             t_head.start()
             t_probe.start()
             t_head.join()
-            t_probe.join()
+            t_probe.join(timeout=0.15 if self.total_size else 1.2)
 
             if not self.is_sub and seek_probe['total']:
                 self.total_size = seek_probe['total']
@@ -1447,9 +1500,10 @@ class StreamSession:
             self._maybe_start_tail_async()
 
     def _fetch_tail(self, tail_url):
-        ts = max(0, self.total_size - TAIL_CACHE_BYTES)
+        tail_len = self.adaptive_tail_bytes(self.total_size)
+        ts = max(0, self.total_size - tail_len)
         try:
-            resp, st, _used_url = self.open_seek_range(tail_url, self.upstream_range(ts, self.total_size - 1), cur_pos=ts, timeout=4.5)
+            resp, st, _used_url = self.open_seek_range(tail_url, self.upstream_range(ts, self.total_size - 1), cur_pos=ts, timeout=5.0)
             with resp:
                 if st not in (200, 206):
                     self.tail_failed_at = time.time()
@@ -1462,12 +1516,12 @@ class StreamSession:
                         if actual_total <= self.total_size:
                             self.total_size = actual_total
                 self.tail_start = ts
-                self.tail_buf = resp.read()
+                self.tail_buf = self._read_exact(resp, self.total_size - ts)
         except Exception:
             self.tail_failed_at = time.time()
 
-    def prefetch_ahead(self, start_offset, primary_seek='', blocks=2):
-        """Background-prefetches upcoming aligned LRU blocks after a seek or stream start."""
+    def prefetch_ahead(self, start_offset, primary_seek='', blocks=4):
+        """Background-prefetches upcoming aligned LRU blocks in parallel across range connections."""
         if self.compress_method == 8 or not self.total_size or start_offset < 0:
             return
         if not self.seek_candidates(primary_seek):
@@ -1490,17 +1544,24 @@ class StreamSession:
         def _worker(blk_idx, blk_start):
             acquired = False
             try:
-                acquired = self._prefetch_sem.acquire(blocking=False)
+                acquired = self._prefetch_sem.acquire(timeout=2.5)
                 if not acquired:
                     return
+                with self.lru_lock:
+                    if blk_idx in self.lru:
+                        return
                 blk_end = min(self.total_size - 1, blk_start + LRU_BLOCK_SIZE - 1)
                 if blk_end < blk_start:
                     return
-                resp, st, _ = self.open_seek_range(primary_seek, self.upstream_range(blk_start, blk_end), cur_pos=blk_start, timeout=4.5)
+                t0 = time.monotonic()
+                resp, st, used_u = self.open_seek_range(primary_seek, self.upstream_range(blk_start, blk_end), cur_pos=blk_start, timeout=5.0)
                 with resp:
                     if st in (200, 206):
                         data = self._read_exact(resp, blk_end - blk_start + 1)
                         if data:
+                            dt = max(0.004, time.monotonic() - t0)
+                            self.record_mirror_bw(used_u, len(data) / dt)
+                            _record_stream_bw(len(data), dt)
                             self.put_lru_bytes(blk_start, data)
             except Exception:
                 pass
@@ -1509,9 +1570,29 @@ class StreamSession:
                     self._prefetch_sem.release()
                 with self.lru_lock:
                     self._prefetch_inflight.discard(blk_idx)
+                    self._block_cond.notify_all()
 
         for b_idx, b_start in to_fetch:
             threading.Thread(target=_worker, args=(b_idx, b_start), daemon=True).start()
+
+    def wait_or_get_block(self, blk_idx, timeout=3.5):
+        """Returns cached aligned LRU block or coalesces on its in-flight parallel fetch."""
+        deadline = time.monotonic() + max(0.05, float(timeout or 0.05))
+        with self.lru_lock:
+            blk = self.lru.get(blk_idx)
+            if blk is not None:
+                self.lru.move_to_end(blk_idx)
+                return blk
+            while blk_idx in self._prefetch_inflight:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    break
+                self._block_cond.wait(timeout=rem)
+                blk = self.lru.get(blk_idx)
+                if blk is not None:
+                    self.lru.move_to_end(blk_idx)
+                    return blk
+            return None
 
     def put_lru_bytes(self, offset, data):
         """Stores aligned 1MB blocks touched by streaming or read-ahead prefetch."""
@@ -1532,6 +1613,7 @@ class StreamSession:
                         self.lru.popitem(last=False)
                 cur += take
                 pos += take
+            self._block_cond.notify_all()
 
     def get_lru_slice(self, s, max_len):
         blk_idx = s // LRU_BLOCK_SIZE
@@ -3523,6 +3605,8 @@ def check_app_update():
         min_apk_code = 0
         sha256 = ""
         notes = ""
+        apk_ver_manifest = ""
+        exe_ver_manifest = ""
         if isinstance(remote, dict) and 'tag_name' in remote and 'assets' in remote:
             latest = str(remote.get('tag_name', '') or '').lstrip('vV').strip() or APP_VERSION
             notes = str(remote.get('body', '') or '').strip()
@@ -3537,6 +3621,8 @@ def check_app_update():
                     apk_sha256 = str(m_json.get('apk_sha256', '') or '').strip().lower()
                     py_sha256 = str(m_json.get('py_sha256', '') or '').strip().lower()
                     min_apk_code = int(m_json.get('min_apk_version_code', 0) or 0)
+                    apk_ver_manifest = str(m_json.get('apk_version', '') or '').lstrip('vV').strip()
+                    exe_ver_manifest = str(m_json.get('exe_version', '') or '').lstrip('vV').strip()
                     if m_json.get('version'):
                         latest = str(m_json['version']).lstrip('vV').strip()
                     if m_json.get('download_url'):
@@ -3565,6 +3651,8 @@ def check_app_update():
                     py_dl_url = str(py_asset.get('browser_download_url', '') or '').strip()
         elif isinstance(remote, dict):
             latest = str(remote.get('version', APP_VERSION) or APP_VERSION).lstrip('vV').strip()
+            apk_ver_manifest = str(remote.get('apk_version', '') or '').lstrip('vV').strip()
+            exe_ver_manifest = str(remote.get('exe_version', '') or '').lstrip('vV').strip()
             dl_url = str(remote.get('download_url', '') or '').strip()
             apk_dl_url = str(remote.get('apk_download_url', '') or '').strip()
             apk_sha256 = str(remote.get('apk_sha256', '') or '').strip().lower()
@@ -3575,7 +3663,12 @@ def check_app_update():
             notes = str(remote.get('notes', '') or '').strip()
 
         cur_apk_code = int(info.get("apk_version_code", 0) or 0)
-        ota_supported = bool(py_dl_url) and (cur_apk_code > 0) and (min_apk_code <= cur_apk_code)
+        on_android = cur_apk_code > 0
+        if on_android and apk_ver_manifest:
+            latest = apk_ver_manifest
+        elif (not on_android) and exe_ver_manifest:
+            latest = exe_ver_manifest
+        ota_supported = bool(py_dl_url) and on_android and (min_apk_code <= cur_apk_code)
         avail = bool(latest) and (_parse_ver_tuple(latest) > _parse_ver_tuple(APP_VERSION))
         return {
             **info,
@@ -4301,6 +4394,29 @@ def _resolve_hubcloud_search_recover(html, current_url):
 
 # ── Main Link Resolver ─────────────────────────────────────────────────────────
 
+_HOP_CACHE_LOCK = threading.Lock()
+_HOP_HTML_CACHE = OrderedDict()  # {url: (ts, html, final_url)}
+
+
+def _fetch_hop_html_cached(url, referer=None, timeout=8):
+    """Caches intermediate HubDrive/HubCloud/GamerXYT/HBLInks pages for 5m to slash tap latency."""
+    u_key = normalize_url(url)
+    now = time.time()
+    with _HOP_CACHE_LOCK:
+        hit = _HOP_HTML_CACHE.get(u_key)
+        if hit and (now - hit[0]) < 300:
+            _HOP_HTML_CACHE.move_to_end(u_key)
+            return hit[1], hit[2]
+    html, final_u = fetch_html(u_key, referer=referer, timeout=timeout)
+    if html and len(html) > 120:
+        with _HOP_CACHE_LOCK:
+            _HOP_HTML_CACHE[u_key] = (time.time(), html, final_u)
+            _HOP_HTML_CACHE.move_to_end(u_key)
+            while len(_HOP_HTML_CACHE) > 200:
+                _HOP_HTML_CACHE.popitem(last=False)
+    return html, final_u
+
+
 def resolve_hubcloud(input_url):
     input_url = normalize_url(input_url)
     """Resolves HubCloud / HubDrive / HBLInks / HubCDN / HDHub4u / HDStream4u links into seekable streams."""
@@ -4317,7 +4433,7 @@ def resolve_hubcloud(input_url):
 
         # If it's an HDHub4u or 4KHDHub post link
         if re.search(r'hdhub4u\.[a-z]+/', input_url, re.I) or _is_4khdhub_url(input_url):
-            details = parse_movie_details(input_url)
+            details = _get_movie_details_cached(input_url, decode_gm=False) or parse_movie_details(input_url, decode_gm=False)
             if details.get('is_series'):
                 return details
             if details.get('qualities'):
@@ -4355,7 +4471,7 @@ def resolve_hubcloud(input_url):
                 }
             return {"success": False, "error": "Could not resolve HDStream4u link."}
 
-        html, current_url = fetch_html(input_url)
+        html, current_url = _fetch_hop_html_cached(input_url, timeout=8)
 
         # Step 0a: HubDrive /packs/ season pack HTML page -> list individual episodes + zip option
         if 'hubdrive.' in current_url.lower() and '/packs/' in current_url.lower():
@@ -4379,7 +4495,7 @@ def resolve_hubcloud(input_url):
         if m_hubcloud and '/drive/admin' not in m_hubcloud.group(1):
             target_hubcloud = m_hubcloud.group(1)
             print(f"[Resolver] Followed HubDrive to: {target_hubcloud}")
-            html, current_url = fetch_html(target_hubcloud, referer=input_url)
+            html, current_url = _fetch_hop_html_cached(target_hubcloud, referer=input_url, timeout=8)
 
         # Title and file size detection (prefer HubCloud page metadata over HubDrive wrapper CSS/header)
         title_m = re.search(r'<title>(.*?)</title>', html, re.I)
@@ -4405,7 +4521,7 @@ def resolve_hubcloud(input_url):
         if m_gamer:
             gamer_url = m_gamer.group(1).replace('&amp;', '&')
             print(f"[Resolver] Followed HubCloud to GamerXYT: {gamer_url[:60]}")
-            html, current_url = fetch_html(gamer_url, referer=current_url)
+            html, current_url = _fetch_hop_html_cached(gamer_url, referer=current_url, timeout=8)
 
         # Step 3: Collect candidate mirror links first, then resolve & probe ALL in parallel (~2s vs 12s+)
         raw_specs = []
@@ -4494,7 +4610,7 @@ def resolve_hubcloud(input_url):
                 fut_map = {ex.submit(_probe_spec, spec): idx for idx, spec in enumerate(raw_specs)}
                 pending = set(fut_map.keys())
                 results_by_idx = {}
-                hard_deadline = time.monotonic() + 4.5
+                hard_deadline = time.monotonic() + 3.6
                 grace_deadline = None
                 while pending:
                     now_m = time.monotonic()
@@ -4519,9 +4635,9 @@ def resolve_hubcloud(input_url):
                         if probed and probed.get('alive'):
                             t_now = time.monotonic()
                             if not is_zip and probed.get('type') in ('r2', 'r2_dev'):
-                                target_grace = t_now + 0.12
+                                target_grace = t_now + 0.08
                             else:
-                                target_grace = t_now + (1.5 if is_zip else 0.55)
+                                target_grace = t_now + (1.2 if is_zip else 0.35)
                             if grace_deadline is None or target_grace < grace_deadline:
                                 grace_deadline = target_grace
                 for idx in sorted(results_by_idx.keys()):
@@ -6314,6 +6430,113 @@ body.sh-vip-4k-locked .sh-4k-card-locked .shelf-poster { filter: brightness(0.76
 .remote-btn-play { background: linear-gradient(135deg, var(--vlc), var(--netflix)); border: none; color: #fff; }
 .range-slider { width: 100%; accent-color: var(--netflix); cursor: pointer; height: 6px; }
 
+/* ── Netflix / Prime Movie Detail Page ───────────────────────── */
+.modal-overlay.sh-full-page .settings-dialog.sh-detail-shell {
+    max-width: 960px !important;
+}
+#movieDetailPageModal .settings-dialog { background: var(--bg) !important; }
+.sh-detail-hero {
+    position: relative; min-height: 290px; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    background: #06070c;
+}
+.sh-detail-backdrop {
+    position: absolute; inset: -16px; background-size: cover; background-position: center 20%;
+    filter: blur(18px) brightness(0.45) saturate(1.15); transform: scale(1.08);
+    pointer-events: none;
+}
+.sh-detail-scrim {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(5,6,11,0.72) 0%, rgba(5,6,11,0.35) 38%, rgba(5,6,11,0.92) 84%, var(--bg) 100%);
+}
+.sh-detail-topbar {
+    position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 12px 14px;
+}
+.sh-detail-topbar-title {
+    flex: 1; min-width: 0; text-align: center; font-size: 0.85rem; font-weight: 700; color: rgba(255,255,255,0.85);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sh-detail-navbtn {
+    display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 12px;
+    border-radius: 999px; border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(9,11,18,0.68); backdrop-filter: blur(10px);
+    color: #fff; font-size: 0.78rem; font-weight: 700; cursor: pointer; flex-shrink: 0;
+}
+.sh-detail-navbtn.active { background: rgba(229,9,20,0.86); border-color: rgba(255,255,255,0.3); }
+.sh-detail-hero-inner {
+    position: relative; z-index: 2; display: flex; gap: 14px; align-items: flex-end;
+    padding: 18px 16px 16px;
+}
+.sh-detail-poster {
+    width: 104px; aspect-ratio: 2/3; object-fit: cover; border-radius: 10px; flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 14px 32px rgba(0,0,0,0.75);
+    background: var(--surface-2);
+}
+.sh-detail-hero-meta { flex: 1; min-width: 0; }
+.sh-detail-kicker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.sh-detail-pill {
+    display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 5px;
+    font-size: 0.66rem; font-weight: 800; letter-spacing: 0.3px;
+    background: rgba(255,255,255,0.12); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.14);
+}
+.sh-detail-pill.red { background: var(--netflix); border-color: transparent; color: #fff; }
+.sh-detail-title {
+    font-size: 1.28rem; font-weight: 900; line-height: 1.22; color: #fff;
+    letter-spacing: -0.3px; margin-bottom: 8px; word-break: break-word;
+}
+.sh-detail-stat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.sh-detail-resume-chip {
+    font-size: 0.72rem; font-weight: 700; color: #fde68a;
+    background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.35);
+    padding: 3px 8px; border-radius: 6px;
+}
+.sh-detail-body { padding: 8px 14px 48px; display: flex; flex-direction: column; gap: 14px; }
+.sh-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sh-detail-play-btn {
+    flex: 1 1 210px; min-height: 48px; padding: 11px 18px; border-radius: 10px; border: none;
+    background: var(--netflix); color: #fff; font-size: 0.95rem; font-weight: 800;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    box-shadow: 0 10px 26px rgba(229,9,20,0.34);
+}
+.sh-detail-play-btn:active { transform: scale(0.985); }
+.sh-detail-sec-btn {
+    flex: 1 1 130px; min-height: 46px; padding: 10px 14px; border-radius: 10px;
+    border: 1px solid var(--border-strong); background: var(--surface-solid); color: var(--text);
+    font-size: 0.85rem; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+}
+.sh-detail-sec-btn:active { transform: scale(0.985); }
+.sh-detail-qualities-wrap {
+    background: var(--surface-solid); border: 1px solid var(--border);
+    border-radius: 12px; padding: 11px 12px;
+}
+.sh-detail-sec-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 0.84rem; font-weight: 800; color: var(--text);
+}
+.sh-detail-q-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.sh-q-chip {
+    padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: var(--bg); color: var(--text-muted); font-size: 0.76rem; font-weight: 700;
+    cursor: pointer; transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+.sh-q-chip.active {
+    background: rgba(229,9,20,0.18); border-color: var(--netflix); color: #fff;
+}
+.sh-q-chip.locked-4k {
+    border-color: rgba(234,179,8,0.42); color: #fde047; background: rgba(234,179,8,0.08);
+}
+.sh-detail-story { font-size: 0.84rem; line-height: 1.55; color: var(--text-muted); }
+.sh-detail-more { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
+@media (min-width: 680px) {
+    .sh-detail-hero { min-height: 340px; }
+    .sh-detail-hero-inner { padding: 24px 22px 20px; gap: 18px; }
+    .sh-detail-poster { width: 132px; }
+    .sh-detail-title { font-size: 1.65rem; }
+    .sh-detail-body { padding: 12px 22px 56px; }
+}
+
 /* ── Responsive & Overflow Safety Guards (Phone / Tablet / PC) ── */
 html, body { max-width: 100%; overflow-x: hidden; }
 .hero-stage, .hero-card, .hero-inner > *, .app-shell, .app-shell > *, .command-grid > *, .ott-rails-wrap, .ott-rail, .rail-track-wrap, .glass-card, .theater-main, .details-main, .link-input-wrap, .input-group, .quality-row {
@@ -6946,7 +7169,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16"/><path d="M17 4v16"/><path d="M2 12h20"/></svg>
                 4K Cinema Vault
             </button>
-            <button class="smart-pill" id="btnAppVersionChip" onclick="openSettingsModal()" style="margin-left:auto;" title="Settings, Profile, Themes &amp; Updates">v2.5.5 &bull; Settings</button>
+            <button class="smart-pill" id="btnAppVersionChip" onclick="openSettingsModal()" style="margin-left:auto;" title="Settings, Profile, Themes &amp; Updates">Settings &bull; Updates</button>
         </div>
         <div class="search-grid" id="searchGrid"></div>
         <div class="load-more-wrap">
@@ -7597,6 +7820,84 @@ html, body { max-width: 100%; overflow-x: hidden; }
     </div>
 </div>
 
+<!-- Sub-Page 8: Netflix / Prime Video Dedicated Movie & Web Series Detail Page -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="movieDetailPageModal" role="dialog" aria-modal="true" aria-labelledby="detailPageTitle">
+    <div class="settings-dialog sh-detail-shell">
+        <div class="sh-detail-hero">
+            <div class="sh-detail-backdrop" id="detailHeroBg"></div>
+            <div class="sh-detail-scrim"></div>
+            <div class="sh-detail-topbar">
+                <button type="button" class="sh-detail-navbtn" id="btnDetailBack" onclick="closeMovieDetailPage()" aria-label="Back">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+                    <span>Back</span>
+                </button>
+                <div class="sh-detail-topbar-title" id="detailTopbarTitle"></div>
+                <button type="button" class="sh-detail-navbtn" id="btnDetailFav" onclick="toggleActiveFavorite()" aria-label="Save to My List">+ My List</button>
+            </div>
+            <div class="sh-detail-hero-inner">
+                <img id="detailHeroPoster" class="sh-detail-poster" src="" alt="" style="display:none;">
+                <div class="sh-detail-hero-meta">
+                    <div class="sh-detail-kicker" id="detailPageBadges"></div>
+                    <h1 class="sh-detail-title" id="detailPageTitle">Loading...</h1>
+                    <div class="sh-detail-stat-row">
+                        <a id="detailHeroImdbBadge" class="imdb-pill" target="_blank" href="#" style="display:none;"></a>
+                        <button id="detailHeroTrailerBtn" class="trailer-pill" type="button" onclick="openTrailerModal()" style="display:none;">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                            Trailer
+                        </button>
+                        <span class="sh-detail-resume-chip" id="detailResumeHint" style="display:none;"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="sh-detail-body">
+            <div class="sh-detail-actions" id="detailActionBar">
+                <button type="button" class="sh-detail-play-btn" id="btnDetailPlay" onclick="playFromDetailPage(false)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                    <span id="btnDetailPlayLabel">Play</span>
+                </button>
+                <button type="button" class="sh-detail-sec-btn" id="btnDetailStartOver" onclick="playFromDetailPage(true)" style="display:none;" title="Play from beginning">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                    <span>Start Over</span>
+                </button>
+                <button type="button" class="sh-detail-sec-btn" id="btnDetailDownload" onclick="openDownloadPickerFromDetails()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Download</span>
+                </button>
+            </div>
+
+            <div class="sh-detail-qualities-wrap" id="detailQualityWrap" style="display:none;">
+                <div class="sh-detail-sec-head">
+                    <span>Quality &amp; Audio</span>
+                    <span id="detailQualityStatus" style="font-size:0.72rem;color:var(--text-muted);font-weight:500;">Loading links...</span>
+                </div>
+                <div class="sh-detail-q-chips" id="detailQualityChips"></div>
+            </div>
+
+            <p class="sh-detail-story" id="detailPageStory" style="display:none;"></p>
+            <div class="screenshots-strip" id="detailPageShots" style="display:none;margin-top:4px;"></div>
+
+            <div id="detailSeriesSection" style="display:none;margin-top:6px;">
+                <div class="sh-detail-sec-head" style="margin-bottom:8px;">
+                    <span>Episodes &amp; Seasons</span>
+                    <span id="detailSeriesCount" style="font-size:0.72rem;color:var(--text-muted);font-weight:500;"></span>
+                </div>
+                <select id="detailSeasonSelect" class="select-control" onchange="onDetailSeasonChange()"></select>
+                <div id="detailEpisodesList" class="ep-list" style="max-height:none;overflow:visible;"></div>
+            </div>
+
+            <div class="sh-detail-more" id="detailMoreSection" style="display:none;">
+                <div class="sh-detail-sec-head" style="margin-bottom:10px;">
+                    <span>More Like This</span>
+                    <span style="font-size:0.72rem;color:var(--text-muted);font-weight:500;">Recommended Movies &amp; Series</span>
+                </div>
+                <div class="search-grid" id="detailMoreGrid"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Download Quality & Audio Language Picker Modal -->
 <div class="modal-overlay" id="downloadPickerModal" onclick="if(event.target===this) closeDownloadPicker()" role="dialog" aria-modal="true" aria-labelledby="dlPickerTitle">
     <div class="modal-dialog" style="max-width:500px;width:96%;text-align:left;padding:18px;">
@@ -7939,12 +8240,13 @@ html, body { max-width: 100%; overflow-x: hidden; }
     }
 
     window.__shAndroidHandleBack = function() {
-        const modals = ['vipUnlockModal', 'startupUpdateModal', 'downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'hub4kPageModal', 'profilePageModal', 'themePageModal', 'dlSettingsPageModal', 'toolsPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'settingsModalOverlay'];
+        const modals = ['vipUnlockModal', 'startupUpdateModal', 'downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'movieDetailPageModal', 'hub4kPageModal', 'profilePageModal', 'themePageModal', 'dlSettingsPageModal', 'toolsPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'settingsModalOverlay'];
         for (const id of modals) {
             const el = document.getElementById(id);
             if (el && el.classList.contains('open')) {
                 if (id === 'vipUnlockModal') closeVipUnlockModal();
                 else if (id === 'startupUpdateModal') closeStartupUpdateModal(true);
+                else if (id === 'movieDetailPageModal') closeMovieDetailPage();
                 else if (id === 'hub4kPageModal') closeHub4kModal();
                 else if (id === 'downloadPickerModal') closeDownloadPicker();
                 else if (id === 'inlineWebPlayerModal') closeInlinePlayer();
@@ -8005,6 +8307,12 @@ html, body { max-width: 100%; overflow-x: hidden; }
     window.__shRefreshProgressFromAndroid = function() {
         try { syncProgressFromServer(); } catch (e) {}
         try { refreshDownloadsState(); } catch (e) {}
+        try {
+            if (_isDetailPageOpen() && currentMovieMeta) {
+                _refreshDetailPlayCta();
+                if (activeSeriesData) renderSeriesEpisodes();
+            }
+        } catch (e) {}
     };
 
     window.__shPlayNextFromAndroid = async function(encodedPayloadJson) {
@@ -8117,13 +8425,19 @@ html, body { max-width: 100%; overflow-x: hidden; }
         toggleFavorite(item);
     }
     function updateFavActiveButton() {
-        const btn = document.getElementById('btnFavActive');
-        if (!btn) return;
         const item = currentMovieMeta || { title: activeTitle, url: document.getElementById('urlInput').value.trim() };
         const fav = isFavorited(item);
-        btn.textContent = fav ? 'Saved Fav' : 'Save Fav';
-        btn.style.background = fav ? 'rgba(229,9,20,0.24)' : '';
-        btn.style.color = fav ? '#fca5a5' : '';
+        const btn = document.getElementById('btnFavActive');
+        if (btn) {
+            btn.textContent = fav ? 'Saved Fav' : 'Save Fav';
+            btn.style.background = fav ? 'rgba(229,9,20,0.24)' : '';
+            btn.style.color = fav ? '#fca5a5' : '';
+        }
+        const dBtn = document.getElementById('btnDetailFav');
+        if (dBtn) {
+            dBtn.textContent = fav ? '✓ In My List' : '+ My List';
+            dBtn.classList.toggle('active', fav);
+        }
     }
     function markWatched(key) {
         if (!key) return;
@@ -8250,6 +8564,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 <button class="shelf-del" onclick="removeLibraryItem(${idx}, event)" title="Remove">&times;</button>
                 <div class="shelf-info">${esc(cleanHeroTitle(item.title))}</div>
             `;
+            card.addEventListener('pointerdown', () => _prewarmCardItem(item), { passive: true });
+            card.addEventListener('mouseenter', () => _prewarmCardItem(item), { passive: true });
             card.onclick = () => {
                 openTitleNetflixStyle(item);
             };
@@ -8499,6 +8815,18 @@ html, body { max-width: 100%; overflow-x: hidden; }
         clearInterval(heroTimer);
     }
 
+    function _prewarmCardItem(m) {
+        if (!m || !m.permalink) return;
+        if (!window._cardPrewarmed) window._cardPrewarmed = {};
+        if (window._cardPrewarmed[m.permalink]) return;
+        window._cardPrewarmed[m.permalink] = true;
+        fetch('/api/prewarm', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ movie_permalink: m.permalink })
+        }).catch(() => {});
+    }
+
     function createPosterCard(m, cardClass) {
         const card = document.createElement('article');
         const rawBadges = String(m.badges || 'HD').replace(/^(?:📺\s*)?SERIES\s*•\s*/ui, '').trim();
@@ -8552,6 +8880,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
         card.querySelector('.fav-btn').onclick = (e) => toggleFavorite(m, e);
         const dlBtn = card.querySelector('.card-dl-btn');
         if (dlBtn) dlBtn.onclick = (e) => quickOpenMovieDownload(m, e);
+        card.addEventListener('pointerdown', () => _prewarmCardItem(m), { passive: true });
+        card.addEventListener('mouseenter', () => _prewarmCardItem(m), { passive: true });
         card.onclick = () => openTitleNetflixStyle(m);
         card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTitleNetflixStyle(m); } };
         return card;
@@ -9078,6 +9408,51 @@ html, body { max-width: 100%; overflow-x: hidden; }
         playZipEntry(zipIdx);
     }
 
+    let detailNavStack = [];
+    let _detailReqToken = 0;
+    let selectedDetailQualityIdx = -1;
+
+    function _isDetailPageOpen() {
+        const el = document.getElementById('movieDetailPageModal');
+        return Boolean(el && el.classList.contains('open'));
+    }
+
+    function _syncSeasonSelects(details, activeVal) {
+        ['seasonSelect', 'detailSeasonSelect'].forEach(id => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            sel.innerHTML = '';
+            (details.seasons || []).forEach((s, idx) => {
+                const opt = document.createElement('option');
+                opt.value = 'season:' + idx;
+                opt.textContent = `${cleanDisplayTitle(s.title)} (${(s.episodes || []).length} Episodes)`;
+                sel.appendChild(opt);
+            });
+            if (activeZipEntries && activeZipEntries.length) {
+                const opt = document.createElement('option');
+                opt.value = 'zip_unpacked';
+                opt.textContent = `Pack Episodes (${activeZipEntries.length} Episodes)`;
+                sel.insertBefore(opt, sel.firstChild);
+            }
+            if (details.packs && details.packs.length) {
+                const opt = document.createElement('option');
+                opt.value = 'packs';
+                opt.textContent = `Season Packs (${details.packs.length} Packs — Direct Episode Streaming)`;
+                sel.appendChild(opt);
+            }
+            if (activeVal && Array.from(sel.options).some(o => o.value === activeVal)) {
+                sel.value = activeVal;
+            }
+        });
+    }
+
+    function onDetailSeasonChange() {
+        const dSel = document.getElementById('detailSeasonSelect');
+        const mSel = document.getElementById('seasonSelect');
+        if (dSel && mSel) mSel.value = dSel.value;
+        renderSeriesEpisodes();
+    }
+
     async function unpackSeriesPackInline(packIdx, silentAuto) {
         const pack = activeSeriesData && (activeSeriesData.packs || [])[packIdx];
         if (!silentAuto) {
@@ -9088,11 +9463,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
             if (!okVip) return;
         }
         if (!pack || !pack.link) return;
-        const list = document.getElementById('episodesList');
-        const seasonSelect = document.getElementById('seasonSelect');
-        if (list) {
-            list.innerHTML = `<div class="ep-row"><div class="ep-info"><div class="ep-title">Unpacking episodes from ${esc(cleanDisplayTitle(pack.title))}...</div><div class="ep-meta">Loading individual episodes for 1-tap playback</div></div></div>`;
-        }
+        const msgHtml = `<div class="ep-row"><div class="ep-info"><div class="ep-title">Unpacking episodes from ${esc(cleanDisplayTitle(pack.title))}...</div><div class="ep-meta">Loading individual episodes for 1-tap playback</div></div></div>`;
+        ['episodesList', 'detailEpisodesList'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = msgHtml;
+        });
         try {
             const resp = await fetch('/api/resolve', {
                 method: 'POST',
@@ -9106,40 +9481,27 @@ html, body { max-width: 100%; overflow-x: hidden; }
                     if (!silentAuto) window.openVipUnlockModal(false, Boolean(data.upgrade_4k_required));
                 }
                 if (!silentAuto) showToast((data && data.error) || 'Failed to load pack episodes', 'err');
-                if (list) list.innerHTML = `<div class="ep-row"><div class="ep-info"><div class="ep-title">Could not unpack season pack — please try another pack</div><div class="ep-meta">${esc((data && data.error) || 'Server unavailable')}</div></div></div>`;
+                const errHtml = `<div class="ep-row"><div class="ep-info"><div class="ep-title">Could not unpack season pack — please try another pack</div><div class="ep-meta">${esc((data && data.error) || 'Server unavailable')}</div></div></div>`;
+                ['episodesList', 'detailEpisodesList'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.innerHTML = errHtml;
+                });
                 return;
             }
             if (data.is_series && data.seasons && data.seasons.length) {
                 activeSeriesData.seasons = data.seasons;
-                seasonSelect.innerHTML = '';
-                data.seasons.forEach((s, idx) => {
-                    const opt = document.createElement('option');
-                    opt.value = 'season:' + idx;
-                    opt.textContent = `${cleanDisplayTitle(s.title)} (${(s.episodes || []).length} Episodes)`;
-                    seasonSelect.appendChild(opt);
-                });
-                if (activeSeriesData.packs && activeSeriesData.packs.length) {
-                    const opt = document.createElement('option');
-                    opt.value = 'packs';
-                    opt.textContent = `Season Packs (${activeSeriesData.packs.length} Packs)`;
-                    seasonSelect.appendChild(opt);
-                }
-                seasonSelect.value = 'season:0';
+                _syncSeasonSelects(activeSeriesData, 'season:0');
                 renderSeriesEpisodes();
+                _refreshDetailPlayCta();
                 return;
             }
             if (data.is_zip && data.zip_entries && data.zip_entries.length) {
                 activeZipEntries = data.zip_entries;
                 activeZipTitle = data.zip_title || pack.title || 'Season Pack';
                 activeSeriesData._unpackedZipTitle = cleanDisplayTitle(pack.title);
-                if (!Array.from(seasonSelect.options).some(o => o.value === 'zip_unpacked')) {
-                    const opt = document.createElement('option');
-                    opt.value = 'zip_unpacked';
-                    opt.textContent = `Pack Episodes (${activeZipEntries.length} Episodes)`;
-                    seasonSelect.insertBefore(opt, seasonSelect.firstChild);
-                }
-                seasonSelect.value = 'zip_unpacked';
+                _syncSeasonSelects(activeSeriesData, 'zip_unpacked');
                 renderSeriesEpisodes();
+                _refreshDetailPlayCta();
                 return;
             }
             // Direct single movie/episode fallback inside pack
@@ -9172,97 +9534,104 @@ html, body { max-width: 100%; overflow-x: hidden; }
         const poster = document.getElementById('detailPoster');
         const movieBox = document.getElementById('movieQualityBox');
         const seriesBox = document.getElementById('seriesPanel');
-        const seasonSelect = document.getElementById('seasonSelect');
 
         if (posterUrl) { poster.src = posterUrl; poster.style.display = 'block'; }
         else { poster.style.display = 'none'; }
         if (details.title) title.textContent = cleanDisplayTitle(details.title);
         renderDetailMeta(details.meta);
-        panel.style.display = 'block';
-        movieBox.style.display = 'none';
-        seriesBox.style.display = 'block';
-        seasonSelect.innerHTML = '';
-
-        (details.seasons || []).forEach((s, idx) => {
-            const opt = document.createElement('option');
-            opt.value = 'season:' + idx;
-            opt.textContent = `${cleanDisplayTitle(s.title)} (${s.episodes.length} Episodes)`;
-            seasonSelect.appendChild(opt);
-        });
-
-        if (details.packs && details.packs.length) {
-            const opt = document.createElement('option');
-            opt.value = 'packs';
-            opt.textContent = `Season Packs (${details.packs.length} Packs — Direct Episode Streaming)`;
-            seasonSelect.appendChild(opt);
+        _syncSeasonSelects(details, (details.seasons && details.seasons.length) ? 'season:0' : 'packs');
+        if (!_isDetailPageOpen()) {
+            panel.style.display = 'block';
+            movieBox.style.display = 'none';
+            seriesBox.style.display = 'block';
         }
-
         renderSeriesEpisodes();
-        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!_isDetailPageOpen()) {
+            panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
 
         // Auto-unpack pack-only series (e.g. Blade Runner 2099 / The Good Doctor) immediately
         if ((!details.seasons || !details.seasons.length) && details.packs && details.packs.length) {
             const bestP = _pickLightestPackIdx(details.packs);
             if (bestP >= 0) unpackSeriesPackInline(bestP, true);
         } else if (details.seasons && details.seasons.length && details.seasons[0].episodes && details.seasons[0].episodes.length) {
-            // Silently pre-warm Episode 1 in background while user views episodes
-            const firstEp = details.seasons[0].episodes[0];
-            if (firstEp && firstEp.link && /^https?:\/\//i.test(firstEp.link) && !/\.test\//i.test(firstEp.link)) {
-                fetch('/api/prewarm', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ url: firstEp.link })
-                }).catch(() => {});
-            }
+            // Silently pre-warm top 2 episodes (and resumed episode) in background while user views list
+            const warmEps = details.seasons[0].episodes.slice(0, 2);
+            warmEps.forEach(ep => {
+                if (ep && ep.link && /^https?:\/\//i.test(ep.link) && !/\.test\//i.test(ep.link)) {
+                    fetch('/api/prewarm', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ url: ep.link })
+                    }).catch(() => {});
+                }
+            });
         }
     }
 
     function renderSeriesEpisodes() {
-        const val = document.getElementById('seasonSelect').value;
-        const list = document.getElementById('episodesList');
-        list.innerHTML = '';
+        const dSel = document.getElementById('detailSeasonSelect');
+        const mSel = document.getElementById('seasonSelect');
+        const val = (_isDetailPageOpen() && dSel && dSel.value) ? dSel.value : (mSel ? mSel.value : 'season:0');
+        if (mSel && mSel.value !== val) mSel.value = val;
+        if (dSel && dSel.value !== val) dSel.value = val;
+
+        const targets = ['episodesList', 'detailEpisodesList'].map(id => document.getElementById(id)).filter(Boolean);
+        const cntEl = document.getElementById('detailSeriesCount');
+        targets.forEach(el => { el.innerHTML = ''; });
         if (!activeSeriesData) return;
 
+        const appendRowToAll = (buildFn) => {
+            targets.forEach(t => t.appendChild(buildFn()));
+        };
+
         if (val === 'zip_unpacked' && activeZipEntries.length) {
+            if (cntEl) cntEl.textContent = `${activeZipEntries.length} Episodes`;
             activeZipEntries.forEach((ep, zIdx) => {
-                const row = document.createElement('div');
-                row.className = 'ep-row' + (zIdx === activeZipIndex ? ' active' : '');
                 const seekTag = ep.seekable ? 'Seekable' : 'Sequential';
                 const wTag = isWatched(ep.sid || ep.name) ? '<span class="watched-chip">Watched</span>' : '';
                 const is4kLockedEp = Boolean(vipState.active && !vipState.allow_4k && (_is4kVaultItem(currentMovieMeta) || (_is4kText(ep.name) && !_hasHdNon4kText(ep.name))));
                 const k4Tag = is4kLockedEp ? '<span class="watched-chip" style="background:rgba(234,179,8,0.2);color:#fde047;border-color:rgba(234,179,8,0.45);">4K 6M+</span>' : '';
-                row.innerHTML = `
-                    <div class="ep-info">
-                        <div class="ep-title">${zIdx + 1}. ${esc(ep.name)}${wTag}${k4Tag}</div>
-                        <div class="ep-meta">${esc(ep.size || 'HD')} &bull; ${seekTag}</div>
-                    </div>
-                    <div class="ep-actions">
-                        <button class="btn-sm btn-copy-sm" onclick="openDownloadPickerForZipEp(${zIdx})" title="Download Offline" aria-label="Download Offline">${_SH_ICONS.download}</button>
-                        <button class="btn-sm btn-vlc-sm" onclick="playZipEpisodeDirect(${zIdx})">${is4kLockedEp ? 'Upgrade 4K' : 'Play'}</button>
-                    </div>
-                `;
-                list.appendChild(row);
+                appendRowToAll(() => {
+                    const row = document.createElement('div');
+                    row.className = 'ep-row' + (zIdx === activeZipIndex ? ' active' : '');
+                    row.innerHTML = `
+                        <div class="ep-info">
+                            <div class="ep-title">${zIdx + 1}. ${esc(ep.name)}${wTag}${k4Tag}</div>
+                            <div class="ep-meta">${esc(ep.size || 'HD')} &bull; ${seekTag}</div>
+                        </div>
+                        <div class="ep-actions">
+                            <button class="btn-sm btn-copy-sm" onclick="openDownloadPickerForZipEp(${zIdx})" title="Download Offline" aria-label="Download Offline">${_SH_ICONS.download}</button>
+                            <button class="btn-sm btn-vlc-sm" onclick="playZipEpisodeDirect(${zIdx})">${is4kLockedEp ? 'Upgrade 4K' : 'Play'}</button>
+                        </div>
+                    `;
+                    return row;
+                });
             });
             return;
         }
 
         if (val === 'packs') {
-            (activeSeriesData.packs || []).forEach((p, pIdx) => {
-                const row = document.createElement('div');
-                row.className = 'ep-row';
+            const pks = activeSeriesData.packs || [];
+            if (cntEl) cntEl.textContent = `${pks.length} Packs`;
+            pks.forEach((p, pIdx) => {
                 const wTag = isWatched(p.link) ? '<span class="watched-chip">Watched</span>' : '';
                 const is4kLockedPk = Boolean(vipState.active && !vipState.allow_4k && (_is4kVaultItem(currentMovieMeta) || (_is4kText(p.title) && !_hasHdNon4kText(p.title))));
                 const k4Tag = is4kLockedPk ? '<span class="watched-chip" style="background:rgba(234,179,8,0.2);color:#fde047;border-color:rgba(234,179,8,0.45);">4K 6M+</span>' : '';
-                row.innerHTML = `
-                    <div class="ep-info">
-                        <div class="ep-title">${esc(cleanDisplayTitle(p.title))}${wTag}${k4Tag}</div>
-                        <div class="ep-meta">Season Pack — tap to load episodes</div>
-                    </div>
-                    <div class="ep-actions">
-                        <button class="btn-sm btn-vlc-sm" onclick="unpackSeriesPackInline(${pIdx}, false)">${is4kLockedPk ? 'Upgrade 4K' : 'Open Pack'}</button>
-                    </div>
-                `;
-                list.appendChild(row);
+                appendRowToAll(() => {
+                    const row = document.createElement('div');
+                    row.className = 'ep-row';
+                    row.innerHTML = `
+                        <div class="ep-info">
+                            <div class="ep-title">${esc(cleanDisplayTitle(p.title))}${wTag}${k4Tag}</div>
+                            <div class="ep-meta">Season Pack — tap to load episodes</div>
+                        </div>
+                        <div class="ep-actions">
+                            <button class="btn-sm btn-vlc-sm" onclick="unpackSeriesPackInline(${pIdx}, false)">${is4kLockedPk ? 'Upgrade 4K' : 'Open Pack'}</button>
+                        </div>
+                    `;
+                    return row;
+                });
             });
             return;
         }
@@ -9271,26 +9640,29 @@ html, body { max-width: 100%; overflow-x: hidden; }
         activeSeriesSeasonIdx = idx;
         const season = (activeSeriesData.seasons || [])[idx];
         if (!season) return;
+        if (cntEl) cntEl.textContent = `${season.episodes.length} Episodes`;
         season.episodes.forEach((ep, epIdx) => {
-            const row = document.createElement('div');
-            row.className = 'ep-row' + (epIdx === activeSeriesEpIdx ? ' active' : '');
             const wTag = isWatched(ep.link) ? '<span class="watched-chip">Watched</span>' : '';
             const offDone = offlineDownloadsList.some(d => d.status === 'completed' && d.hdhub_link === ep.link);
             const offTag = offDone ? '<span class="watched-chip" style="background:rgba(16,185,129,0.2);color:#6ee7b7;border-color:rgba(16,185,129,0.4);">Offline</span>' : '';
             const is4kLockedEp = Boolean(vipState.active && !vipState.allow_4k && (_is4kVaultItem(currentMovieMeta) || (_is4kText(ep.title) && !_hasHdNon4kText(ep.title))));
             const k4Tag = is4kLockedEp ? '<span class="watched-chip" style="background:rgba(234,179,8,0.2);color:#fde047;border-color:rgba(234,179,8,0.45);">4K 6M+</span>' : '';
             const qBadge = (ep.qualities && ep.qualities.length > 1) ? ` • ${ep.qualities.length} Qualities` : '';
-            row.innerHTML = `
-                <div class="ep-info">
-                    <div class="ep-title">${esc(ep.ep_label)} &bull; ${esc(ep.title)}${wTag}${offTag}${k4Tag}</div>
-                    <div class="ep-meta">${ep.size ? 'Size: ' + esc(ep.size) : 'HD / 4K Stream'}${qBadge}</div>
-                </div>
-                <div class="ep-actions">
-                    <button class="btn-sm btn-copy-sm" onclick="openDownloadPickerForEpisode(${idx}, ${epIdx})" title="Download Offline" aria-label="Download Offline">${_SH_ICONS.download}</button>
-                    <button class="btn-sm btn-vlc-sm" onclick="pickSeriesLink('${encodeURIComponent(ep.link)}', ${idx}, ${epIdx})">${is4kLockedEp ? 'Upgrade 4K' : 'Play'}</button>
-                </div>
-            `;
-            list.appendChild(row);
+            appendRowToAll(() => {
+                const row = document.createElement('div');
+                row.className = 'ep-row' + (epIdx === activeSeriesEpIdx ? ' active' : '');
+                row.innerHTML = `
+                    <div class="ep-info">
+                        <div class="ep-title">${esc(ep.ep_label)} &bull; ${esc(ep.title)}${wTag}${offTag}${k4Tag}</div>
+                        <div class="ep-meta">${ep.size ? 'Size: ' + esc(ep.size) : 'HD / 4K Stream'}${qBadge}</div>
+                    </div>
+                    <div class="ep-actions">
+                        <button class="btn-sm btn-copy-sm" onclick="openDownloadPickerForEpisode(${idx}, ${epIdx})" title="Download Offline" aria-label="Download Offline">${_SH_ICONS.download}</button>
+                        <button class="btn-sm btn-vlc-sm" onclick="pickSeriesLink('${encodeURIComponent(ep.link)}', ${idx}, ${epIdx})">${is4kLockedEp ? 'Upgrade 4K' : 'Play'}</button>
+                    </div>
+                `;
+                return row;
+            });
         });
     }
 
@@ -9320,6 +9692,383 @@ html, body { max-width: 100%; overflow-x: hidden; }
         return true;
     }
 
+    function _pickDefaultDetailEpisode() {
+        if (!activeSeriesData) return null;
+        if (activeZipEntries && activeZipEntries.length) {
+            const zi = activeZipIndex >= 0 ? activeZipIndex : 0;
+            return { type: 'zip', zipIdx: zi, label: `Ep ${zi + 1}` };
+        }
+        const seasons = activeSeriesData.seasons || [];
+        if (!seasons.length) return null;
+        let bestS = 0, bestE = 0, bestTs = -1;
+        const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
+        seasons.forEach((sea, si) => {
+            (sea.episodes || []).forEach((ep, ei) => {
+                const k = pKey ? `${pKey}::ep::${ep.ep_label || ''}` : ep.link;
+                const pr = getProgressForKey(k) || getProgressForKey(ep.link);
+                if (pr && Number(pr.updated_at || 0) > bestTs) {
+                    bestTs = Number(pr.updated_at || 0);
+                    bestS = si; bestE = ei;
+                }
+            });
+        });
+        const epObj = seasons[bestS] && seasons[bestS].episodes ? seasons[bestS].episodes[bestE] : null;
+        if (!epObj) return null;
+        return { type: 'ep', sIdx: bestS, epIdx: bestE, ep: epObj };
+    }
+
+    function _refreshDetailPlayCta() {
+        const lblEl = document.getElementById('btnDetailPlayLabel');
+        const startBtn = document.getElementById('btnDetailStartOver');
+        const hintEl = document.getElementById('detailResumeHint');
+        const dlBtn = document.getElementById('btnDetailDownload');
+        if (!lblEl || !currentMovieMeta) return;
+        if (activeSeriesData) {
+            const pick = _pickDefaultDetailEpisode();
+            if (pick && pick.type === 'zip') {
+                lblEl.textContent = `Play ${pick.label}`;
+                if (startBtn) startBtn.style.display = 'none';
+                if (hintEl) hintEl.style.display = 'none';
+                if (dlBtn) dlBtn.onclick = () => openDownloadPickerForZipEp(pick.zipIdx);
+                return;
+            }
+            if (pick && pick.type === 'ep') {
+                const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
+                const epKey = pKey ? `${pKey}::ep::${pick.ep.ep_label || ''}` : pick.ep.link;
+                const pr = getProgressForKey(epKey) || getProgressForKey(pick.ep.link);
+                if (pr && pr.position_sec >= 10 && pr.pct < 95) {
+                    lblEl.textContent = `Resume ${pick.ep.ep_label} (${fmtResumeShort(pr.position_sec)})`;
+                    if (hintEl) { hintEl.textContent = `${pick.ep.ep_label} • ${fmtResumeShort(pr.position_sec)}`; hintEl.style.display = 'inline-flex'; }
+                } else {
+                    lblEl.textContent = `Play ${pick.ep.ep_label}`;
+                    if (hintEl) hintEl.style.display = 'none';
+                }
+                if (startBtn) startBtn.style.display = 'none';
+                if (dlBtn) dlBtn.onclick = () => openDownloadPickerForEpisode(pick.sIdx, pick.epIdx);
+                return;
+            }
+        }
+        const prog = getProgressForItem(currentMovieMeta);
+        if (dlBtn) dlBtn.onclick = () => openDownloadPickerFromDetails();
+        if (prog && prog.position_sec >= 10 && prog.pct < 95) {
+            const tShort = fmtResumeShort(prog.position_sec);
+            lblEl.textContent = `Resume (${tShort})`;
+            if (startBtn) startBtn.style.display = 'inline-flex';
+            if (hintEl) { hintEl.textContent = `${prog.ep_label ? prog.ep_label + ' • ' : ''}Left at ${tShort}`; hintEl.style.display = 'inline-flex'; }
+        } else {
+            lblEl.textContent = _isLikelySeriesItem(currentMovieMeta) ? 'Play Episode 1' : 'Play Movie';
+            if (startBtn) startBtn.style.display = 'none';
+            if (hintEl) hintEl.style.display = 'none';
+        }
+    }
+
+    function selectDetailQualityChip(idx) {
+        selectedDetailQualityIdx = idx;
+        document.querySelectorAll('#detailQualityChips .sh-q-chip').forEach(b => {
+            b.classList.toggle('active', Number(b.dataset.qidx) === idx);
+        });
+        if (idx >= 0 && currentDetailsQualities[idx] && currentDetailsQualities[idx].link) {
+            const q = currentDetailsQualities[idx];
+            fetch('/api/prewarm', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: q.link })
+            }).catch(() => {});
+        }
+    }
+
+    function renderDetailQualityChips(details, movie) {
+        const wrap = document.getElementById('detailQualityWrap');
+        const box = document.getElementById('detailQualityChips');
+        const st = document.getElementById('detailQualityStatus');
+        if (!wrap || !box) return;
+        const quals = (details && details.qualities) || [];
+        if (!quals.length) {
+            wrap.style.display = 'none';
+            box.innerHTML = '';
+            return;
+        }
+        wrap.style.display = 'block';
+        box.innerHTML = '';
+        const prefQ = String((userSettingsState.download_prefs && userSettingsState.download_prefs.stream_quality) || 'auto').toLowerCase();
+        const isAuto = !prefQ || prefQ === 'auto' || prefQ === 'ask';
+
+        const autoBtn = document.createElement('button');
+        autoBtn.type = 'button';
+        autoBtn.className = 'sh-q-chip' + (isAuto ? ' active' : '');
+        autoBtn.dataset.qidx = '-1';
+        autoBtn.textContent = 'Auto (Fastest)';
+        autoBtn.onclick = () => selectDetailQualityChip(-1);
+        box.appendChild(autoBtn);
+        selectedDetailQualityIdx = isAuto ? -1 : 0;
+
+        quals.forEach((q, qi) => {
+            const info = _inferQualityTag(q.title);
+            const is4kQual = _is4kVaultItem(movie) || (_is4kText(q.title) && !_hasHdNon4kText(q.title));
+            const locked4kQual = Boolean(vipState.active && !vipState.allow_4k && is4kQual);
+            if (!isAuto && !locked4kQual && selectedDetailQualityIdx === 0) {
+                if (String(q.title || '').toLowerCase().includes(prefQ)) {
+                    selectedDetailQualityIdx = qi;
+                }
+            }
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sh-q-chip' + (locked4kQual ? ' locked-4k' : '');
+            btn.dataset.qidx = String(qi);
+            const tagParts = [info.res, info.size].filter(Boolean);
+            btn.textContent = locked4kQual ? `4K Locked (6M+)` : (tagParts.join(' • ') || cleanDisplayTitle(q.title).slice(0, 28));
+            btn.title = q.title;
+            btn.onclick = () => {
+                if (locked4kQual) {
+                    require4kAccess(() => openMovieDetailPage(movie, { fromStack: true }));
+                    return;
+                }
+                selectDetailQualityChip(qi);
+            };
+            box.appendChild(btn);
+        });
+        selectDetailQualityChip(selectedDetailQualityIdx);
+        if (st) st.textContent = `${quals.length} option${quals.length > 1 ? 's' : ''}`;
+    }
+
+    function renderDetailMoreMovies(movie) {
+        const sec = document.getElementById('detailMoreSection');
+        const grid = document.getElementById('detailMoreGrid');
+        if (!sec || !grid) return;
+        const poolMap = new Map();
+        const addPool = (arr) => {
+            (arr || []).forEach(it => {
+                if (it && it.permalink && it.permalink !== movie.permalink && !poolMap.has(it.permalink)) {
+                    poolMap.set(it.permalink, it);
+                }
+            });
+        };
+        addPool(catalogItems);
+        addPool(hub4kItems);
+        if (ottHubData && typeof ottHubData === 'object') {
+            Object.values(ottHubData).forEach(arr => addPool(arr));
+        }
+        const stopW = new Set(['the','and','for','with','dual','hindi','english','full','movie','series','season','hdhub4u','4khdhub','1080p','720p','480p','2160p','uhd','web','bluray']);
+        const words = String(cleanHeroTitle(movie.title) || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !stopW.has(w));
+        const wantSeries = _isLikelySeriesItem(movie);
+        const scored = Array.from(poolMap.values()).map((it, idx) => {
+            let s = 0;
+            if (Boolean(it.is_series) === wantSeries) s += 30;
+            if (movie.source && it.source === movie.source) s += 20;
+            const hay = `${it.title || ''} ${it.badges || ''}`.toLowerCase();
+            words.forEach(w => { if (hay.includes(w)) s += 15; });
+            return { it, s, idx };
+        });
+        scored.sort((a, b) => (b.s - a.s) || (a.idx - b.idx));
+        const picks = scored.slice(0, 12).map(x => x.it);
+        if (!picks.length) {
+            sec.style.display = 'none';
+            return;
+        }
+        sec.style.display = 'block';
+        grid.innerHTML = '';
+        picks.forEach(item => {
+            const card = createPosterCard(item, 'movie-card');
+            card.onclick = () => openMovieDetailPage(item, { pushCurrent: true });
+            card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMovieDetailPage(item, { pushCurrent: true }); } };
+            grid.appendChild(card);
+        });
+    }
+
+    async function openMovieDetailPage(movie, opts) {
+        if (!movie) return;
+        const okVip = _is4kExclusiveItem(movie)
+            ? require4kAccess(() => openMovieDetailPage(movie, opts))
+            : requireVipAccess(() => openMovieDetailPage(movie, opts));
+        if (!okVip) return;
+        opts = opts || {};
+        if (opts.pushCurrent && currentMovieMeta && currentMovieMeta.permalink && currentMovieMeta.permalink !== movie.permalink) {
+            detailNavStack.push(currentMovieMeta);
+        } else if (!opts.fromStack) {
+            detailNavStack = [];
+        }
+
+        const myToken = ++_detailReqToken;
+        currentMovieMeta = movie;
+        activeImdbId = movie.imdb_id || '';
+        activeSeriesData = null;
+        activeSeriesSeasonIdx = 0;
+        activeSeriesEpIdx = -1;
+        activeZipEntries = [];
+        activeZipIndex = -1;
+        currentDetailsQualities = [];
+        selectedDetailQualityIdx = -1;
+        activeSubFilePath = '';
+        activeSubKey = '';
+        activeSubVttUrl = '';
+        activeSubLabel = '';
+        saveToHistory(movie);
+
+        const ov = document.getElementById('movieDetailPageModal');
+        if (ov) ov.classList.add('open');
+        _syncFullPageView();
+        window.scrollTo(0, 0);
+
+        const titleTxt = cleanHeroTitle(movie.title || 'StreamHub Cinema');
+        const bgEl = document.getElementById('detailHeroBg');
+        const postEl = document.getElementById('detailHeroPoster');
+        const topTitle = document.getElementById('detailTopbarTitle');
+        const hTitle = document.getElementById('detailPageTitle');
+        const badgesEl = document.getElementById('detailPageBadges');
+        const imdbEl = document.getElementById('detailHeroImdbBadge');
+        const trBtn = document.getElementById('detailHeroTrailerBtn');
+        const storyEl = document.getElementById('detailPageStory');
+        const shotsEl = document.getElementById('detailPageShots');
+        const qWrap = document.getElementById('detailQualityWrap');
+        const sSec = document.getElementById('detailSeriesSection');
+        const actBar = document.getElementById('detailActionBar');
+
+        if (topTitle) topTitle.textContent = titleTxt;
+        if (hTitle) hTitle.textContent = titleTxt;
+        const upUrl = _upgradeBackdropUrl(movie.thumbnail || '');
+        if (bgEl) bgEl.style.backgroundImage = upUrl ? `url("${upUrl}")` : '';
+        if (postEl) {
+            if (movie.thumbnail) { postEl.src = movie.thumbnail; postEl.style.display = 'block'; }
+            else { postEl.style.display = 'none'; }
+        }
+        if (badgesEl) {
+            const pills = [];
+            pills.push(`<span class="sh-detail-pill red">${_isLikelySeriesItem(movie) ? 'SERIES' : 'MOVIE'}</span>`);
+            if (movie.card_tag) pills.push(`<span class="sh-detail-pill">${esc(movie.card_tag)}</span>`);
+            if (movie.badges) pills.push(`<span class="sh-detail-pill">${esc(cleanDisplayTitle(movie.badges))}</span>`);
+            badgesEl.innerHTML = pills.join('');
+        }
+        if (imdbEl) imdbEl.style.display = 'none';
+        if (trBtn) trBtn.style.display = 'none';
+        if (storyEl) { storyEl.style.display = 'none'; storyEl.textContent = ''; }
+        if (shotsEl) { shotsEl.style.display = 'none'; shotsEl.innerHTML = ''; }
+        if (qWrap) qWrap.style.display = 'none';
+        if (sSec) sSec.style.display = 'none';
+        if (actBar) actBar.style.display = 'flex';
+        updateFavActiveButton();
+        _refreshDetailPlayCta();
+        renderDetailMoreMovies(movie);
+
+        if (movie.permalink) {
+            fetch('/api/prewarm', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ movie_permalink: movie.permalink })
+            }).catch(() => {});
+        }
+        try {
+            const resp = await fetch('/api/movie?fast=1&url=' + encodeURIComponent(movie.permalink || ''));
+            const details = await resp.json();
+            if (myToken !== _detailReqToken) return;
+            if (details && details.title && hTitle) {
+                const ct = cleanHeroTitle(details.title);
+                if (ct) { hTitle.textContent = ct; if (topTitle) topTitle.textContent = ct; }
+            }
+            const meta = (details && details.meta) || {};
+            activeImdbId = meta.imdb_id || activeImdbId;
+            if (meta.poster && postEl && (!postEl.src || postEl.style.display === 'none')) {
+                postEl.src = meta.poster;
+                postEl.style.display = 'block';
+                if (bgEl && !bgEl.style.backgroundImage) bgEl.style.backgroundImage = `url("${_upgradeBackdropUrl(meta.poster)}")`;
+            }
+            if (imdbEl && meta.imdb_rating) {
+                imdbEl.textContent = 'IMDb ' + meta.imdb_rating;
+                imdbEl.href = meta.imdb_url || '#';
+                imdbEl.style.display = 'inline-flex';
+            }
+            if (trBtn && meta.trailer_url) {
+                activeTrailerUrl = meta.trailer_url;
+                trBtn.style.display = 'inline-flex';
+            }
+            if (storyEl && meta.storyline) {
+                storyEl.textContent = meta.storyline;
+                storyEl.style.display = 'block';
+            }
+            if (shotsEl && meta.screenshots && meta.screenshots.length) {
+                shotsEl.innerHTML = meta.screenshots.map(s => `<img src="${esc(s)}" alt="Preview" loading="lazy">`).join('');
+                shotsEl.style.display = 'flex';
+            }
+            if (details && details.is_series) {
+                activeSeriesData = details;
+                if (sSec) sSec.style.display = 'block';
+                renderSeriesPanel(details, movie.thumbnail || meta.poster || '');
+                _refreshDetailPlayCta();
+                return;
+            }
+            currentDetailsQualities = (details && details.qualities) || [];
+            renderDetailQualityChips(details, movie);
+            _refreshDetailPlayCta();
+            if (!currentDetailsQualities.length) {
+                showToast((details && details.error) || 'No active streaming link found', 'err');
+            }
+        } catch (e) {
+            if (myToken === _detailReqToken) {
+                showToast('Could not load details: ' + e.message, 'err');
+            }
+        }
+    }
+
+    function closeMovieDetailPage() {
+        _detailReqToken++;
+        if (detailNavStack.length) {
+            const prev = detailNavStack.pop();
+            openMovieDetailPage(prev, { fromStack: true });
+            return;
+        }
+        const ov = document.getElementById('movieDetailPageModal');
+        if (ov) ov.classList.remove('open');
+        _syncFullPageView();
+    }
+
+    function playFromDetailPage(startZero) {
+        if (!currentMovieMeta) return;
+        if (activeSeriesData) {
+            const pick = _pickDefaultDetailEpisode();
+            if (pick && pick.type === 'zip') {
+                playZipEpisodeDirect(pick.zipIdx);
+                return;
+            }
+            if (pick && pick.type === 'ep') {
+                pickSeriesLink(encodeURIComponent(pick.ep.link), pick.sIdx, pick.epIdx);
+                return;
+            }
+            if (activeSeriesData.packs && activeSeriesData.packs.length) {
+                const bestP = _pickLightestPackIdx(activeSeriesData.packs);
+                if (bestP >= 0) unpackSeriesPackInline(bestP, false);
+                return;
+            }
+        }
+        const qList = currentDetailsQualities || [];
+        const selIdx = (selectedDetailQualityIdx >= 0 && selectedDetailQualityIdx < qList.length) ? selectedDetailQualityIdx : null;
+        const chosenQ = selIdx !== null ? qList[selIdx] : null;
+        const allQual4kOnly = _is4kVaultItem(currentMovieMeta) || (qList.length > 0 && qList.every(q => _is4kText(q.title) && !_hasHdNon4kText(q.title)));
+        const sel4k = chosenQ && _is4kText(chosenQ.title) && !_hasHdNon4kText(chosenQ.title);
+        if (vipState.active && !vipState.allow_4k && (allQual4kOnly || sel4k)) {
+            require4kAccess(() => playFromDetailPage(startZero));
+            return;
+        }
+        if (isAndroidApp()) {
+            const prevProg = getProgressForItem(currentMovieMeta);
+            const startSec = startZero ? 0 : ((prevProg && prevProg.position_sec >= 10 && prevProg.pct < 95) ? Math.floor(prevProg.position_sec) : 0);
+            launchAndroidDirectStream({
+                movie_permalink: currentMovieMeta.permalink || '',
+                hdhub_link: chosenQ ? chosenQ.link : '',
+                selected_quality_id: selIdx,
+                quality_options: qList.map(q => ({ title: q.title, link: q.link })),
+                title: cleanHeroTitle((currentMovieMeta.title) || 'StreamHub Cinema'),
+                media_key: currentMovieMeta.permalink || currentMovieMeta.title || '',
+                start_time: startSec
+            });
+            return;
+        }
+        if (chosenQ && chosenQ.link) {
+            document.getElementById('urlInput').value = chosenQ.link;
+            resolveLink();
+        } else {
+            useSelectedQuality();
+        }
+    }
+
     function openTitleNetflixStyle(movie) {
         if (!movie) return;
         const okVip = _is4kExclusiveItem(movie)
@@ -9341,18 +10090,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
             resolveLink();
             return;
         }
-        if (isAndroidApp() && !_isLikelySeriesItem(movie)) {
-            currentMovieMeta = movie;
-            saveToHistory(movie);
-            markWatched(movie.permalink);
-            const prevProg = getProgressForItem(movie);
-            const startSec = (prevProg && prevProg.position_sec >= 10 && prevProg.pct < 95) ? Math.floor(prevProg.position_sec) : 0;
-            launchAndroidDirectStream({
-                movie_permalink: movie.permalink,
-                title: cleanHeroTitle(movie.title || 'StreamHub Cinema'),
-                media_key: movie.permalink,
-                start_time: startSec
-            });
+        if (isAndroidApp()) {
+            openMovieDetailPage(movie);
             return;
         }
         loadMovieDetails(movie);
@@ -9370,7 +10109,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         }
         showToast('Loading download qualities...');
         try {
-            const resp = await fetch('/api/movie?url=' + encodeURIComponent(movie.permalink));
+            const resp = await fetch('/api/movie?fast=1&url=' + encodeURIComponent(movie.permalink));
             const details = await resp.json();
             if (details && details.is_series) {
                 loadMovieDetails(movie);
@@ -9516,7 +10255,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
             }).catch(() => {});
         }
         try {
-            const resp = await fetch('/api/movie?url=' + encodeURIComponent(movie.permalink));
+            const resp = await fetch('/api/movie?fast=1&url=' + encodeURIComponent(movie.permalink));
             const details = await resp.json();
             if (details.is_series) {
                 renderSeriesPanel(details, movie.thumbnail);
@@ -10728,8 +11467,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
     }
 
     const SH_FULL_PAGES = [
-        'vipUnlockModal', 'startupUpdateModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
-        'dlSettingsPageModal', 'toolsPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'hub4kPageModal'
+        'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
+        'dlSettingsPageModal', 'toolsPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
+        'vipUnlockModal', 'startupUpdateModal'
     ];
 
     let vipState = {
@@ -11283,6 +12023,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
     function openHub4kMovie(movie) {
         if (!require4kAccess(() => openHub4kMovie(movie))) return;
+        if (isAndroidApp()) {
+            openMovieDetailPage(movie);
+            return;
+        }
         _savedMainScrollY = 0;
         closeHub4kModal();
         openTitleNetflixStyle(movie);
@@ -11749,6 +12493,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 list.push({ label: (selOpt && selOpt.textContent) || 'Selected Quality', hdhub_link: sel.value, size_label: '', quality_label: 'HD' });
             }
         }
+        if (!list.length && currentMovieMeta && currentMovieMeta.permalink) {
+            quickOpenMovieDownload(currentMovieMeta);
+            return;
+        }
         const cardTitleEl = document.getElementById('movieCardTitle');
         openDownloadPicker({
             title: currentMovieMeta ? currentMovieMeta.title : ((cardTitleEl && cardTitleEl.textContent) || 'Movie'),
@@ -11756,6 +12504,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
             media_key: currentMovieMeta ? (currentMovieMeta.permalink || currentMovieMeta.title) : '',
             options: list
         });
+        if (_isDetailPageOpen() && selectedDetailQualityIdx >= 0 && selectedDetailQualityIdx < list.length) {
+            dlPickerState.selectedIdx = selectedDetailQualityIdx;
+            renderDownloadPickerChoices();
+        }
     }
 
     function openDownloadPickerForEpisode(sIdx, epIdx) {
@@ -12840,8 +13592,47 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Length', str(end_b - start_b + 1))
         self.end_headers()
 
+    def _stream_parallel_blocks(self, sess, primary_seek, cur_pos, eff_end):
+        """Streams aligned 1MB blocks via 4 concurrent range workers so 50-90GB 4K remuxes stay smooth.
+        Returns None on client disconnect, or next unread byte offset if fallback is needed."""
+        chunks_written = 0
+        try:
+            while eff_end is None or cur_pos <= eff_end:
+                if sess.total_size and cur_pos >= sess.total_size:
+                    break
+                blk_idx = cur_pos // LRU_BLOCK_SIZE
+                blk_off = cur_pos % LRU_BLOCK_SIZE
+                with sess.lru_lock:
+                    has_cur = blk_idx in sess.lru
+                    cur_inflight = blk_idx in sess._prefetch_inflight
+                if not has_cur and not cur_inflight:
+                    sess.prefetch_ahead(blk_idx * LRU_BLOCK_SIZE, primary_seek, blocks=6)
+                else:
+                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=6)
+                blk = sess.wait_or_get_block(blk_idx, timeout=4.5)
+                if blk is None or blk_off >= len(blk):
+                    return cur_pos
+                avail = len(blk) - blk_off
+                want = min(avail, eff_end - cur_pos + 1) if eff_end is not None else avail
+                if want <= 0:
+                    break
+                end_slice = blk_off + want
+                pos = blk_off
+                while pos < end_slice:
+                    step = min(65536 if chunks_written < 4 else 131072, end_slice - pos)
+                    self.wfile.write(blk[pos:pos + step])
+                    chunks_written += 1
+                    pos += step
+                    if chunks_written <= 4:
+                        self.wfile.flush()
+                cur_pos += want
+                sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=6)
+            return cur_pos
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            return None
+
     def _pipe_and_cache(self, sess, upstream_url, resp, cur_pos, end_byte):
-        """Streams response bytes non-blockingly via read1(), caches 2MB LRU blocks, and auto-resumes across mirrors."""
+        """Streams response bytes non-blockingly via read1(), caches 1MB LRU blocks, and auto-resumes across mirrors."""
         can_resume = bool(is_range_capable(upstream_url) or sess.seek_candidates(upstream_url))
         blk_idx = cur_pos // LRU_BLOCK_SIZE
         blk_off = cur_pos % LRU_BLOCK_SIZE
@@ -12860,7 +13651,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         if end_byte is not None:
                             rem = end_byte - cur_pos + 1
                             if rem <= 0:
-                                _record_stream_bw(bw_bytes, time.time() - bw_t0)
+                                elapsed = time.time() - bw_t0
+                                _record_stream_bw(bw_bytes, elapsed)
+                                if bw_bytes >= 32768 and elapsed > 0.001:
+                                    sess.record_mirror_bw(upstream_url, bw_bytes / elapsed)
                                 return
                             want = min(want, rem)
                         chunk = read_fn(want)
@@ -12870,7 +13664,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         chunks_written += 1
                         bw_bytes += len(chunk)
                         if bw_bytes >= 524288:
-                            _record_stream_bw(bw_bytes, time.time() - bw_t0)
+                            elapsed = time.time() - bw_t0
+                            _record_stream_bw(bw_bytes, elapsed)
+                            if elapsed > 0.001:
+                                sess.record_mirror_bw(upstream_url, bw_bytes / elapsed)
                             bw_bytes = 0
                             bw_t0 = time.time()
                         if chunks_written <= 4:
@@ -12878,7 +13675,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                 self.wfile.flush()
                             except Exception:
                                 return
-                        # Accumulate aligned 2MB blocks for instant recent seeks
+                        # Accumulate aligned 1MB blocks for instant recent seeks
                         pos = 0
                         while pos < len(chunk):
                             c_idx = cur_pos // LRU_BLOCK_SIZE
@@ -12899,6 +13696,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             if len(blk_buf) == LRU_BLOCK_SIZE:
                                 sess.put_lru_bytes(blk_idx * LRU_BLOCK_SIZE, bytes(blk_buf))
                                 blk_buf = None
+                                if can_resume and (end_byte is None or (end_byte - cur_pos) > LRU_BLOCK_SIZE):
+                                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, upstream_url, blocks=4)
                 finally:
                     try:
                         resp.close()
@@ -13105,14 +13904,16 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     pass
                 return
 
+            tail_probe_win = max(2 * 1024 * 1024, sess.adaptive_tail_bytes(total_sz) + 2 * 1024 * 1024)
+
             # Fast-fail duplicate MKV tail probes if worker quota is exhausted on tail
-            if total_sz and start_byte >= max(0, total_sz - 2 * 1024 * 1024) and not sess.tail_buf and (time.time() - sess.tail_failed_at) < 20.0:
+            if total_sz and start_byte >= max(0, total_sz - tail_probe_win) and not sess.tail_buf and (time.time() - sess.tail_failed_at) < 20.0:
                 self.send_response(416)
                 self.send_header('Content-Range', f'bytes */{total_sz}')
                 self.end_headers()
                 return
 
-            # 2. Instant Header Cache Hit (0..3MB) + Seamless Upstream Continuation (Google CDN 30MB/s or R2)
+            # 2. Instant Header Cache Hit + Parallel 4K Block Delivery or Seamless CDN Continuation
             if sess.head_buf and start_byte < len(sess.head_buf):
                 eff_end = end_byte if end_byte is not None else (total_sz - 1 if total_sz else len(sess.head_buf) - 1)
                 self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
@@ -13128,12 +13929,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 if cur_pos > eff_end:
                     return
 
-                # Continue streaming past head_buf from fast raw_target (Google CDN handoff or R2)
+                if is_range_capable(raw_target) and total_sz and total_sz >= 3 * 1024 * 1024 * 1024 and (eff_end - cur_pos) >= LRU_BLOCK_SIZE:
+                    next_pos = self._stream_parallel_blocks(sess, raw_target, cur_pos, eff_end)
+                    if next_pos is None or next_pos > eff_end:
+                        return
+                    cur_pos = next_pos
+
+                # Continue streaming past head_buf / parallel blocks
                 try:
                     if is_range_capable(raw_target):
                         resp, st = open_upstream_range(raw_target, range_hdr=sess.upstream_range(cur_pos, eff_end), hedges=(3, 4), timeout=6)
                         if eff_end is None or (eff_end - cur_pos) > LRU_BLOCK_SIZE:
-                            sess.prefetch_ahead(cur_pos + LRU_BLOCK_SIZE, seek_target or '', blocks=2)
+                            sess.prefetch_ahead(cur_pos + LRU_BLOCK_SIZE, seek_target or '', blocks=4)
                     else:
                         # Reuse live Google CDN socket from ensure_init() when starting sequentially at cur_pos
                         resp = sess.take_handoff_stream(cur_pos)
@@ -13150,10 +13957,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._pipe_and_cache(sess, raw_target, resp, cur_pos, eff_end)
                 return
 
-            # 3. Mid-file / Seek Requests (>= head_buf): Check 1MB LRU RAM Cache first, else Seek Upstream across mirrors
+            # 3. Mid-file / Seek Requests (>= head_buf): Check LRU Cache first, then Parallel Range Delivery
             lru_hit = sess.get_lru_slice(start_byte, (end_byte - start_byte + 1) if end_byte is not None else LRU_BLOCK_SIZE)
             seek_upstream = seek_cands[0] if seek_cands else ''
-            is_tail_probe = bool(total_sz and start_byte >= max(0, total_sz - 2 * 1024 * 1024))
+            is_tail_probe = bool(total_sz and start_byte >= max(0, total_sz - tail_probe_win))
 
             if not lru_hit and not seek_upstream:
                 self.send_response(416)
@@ -13175,18 +13982,29 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     return
                 cur_pos += len(lru_hit)
                 if not is_tail_probe:
-                    sess.prefetch_ahead(cur_pos, seek_target or '', blocks=2)
+                    sess.prefetch_ahead(cur_pos, seek_upstream or seek_target or '', blocks=6)
                 if end_byte is not None and cur_pos > eff_end:
                     return
 
             if not seek_upstream:
                 return
 
+            # Fast multi-connection block pipeline for mid-movie seeks & 50-90GB 4K playback
+            if total_sz and not is_tail_probe and (end_byte is None or (end_byte - cur_pos) >= LRU_BLOCK_SIZE):
+                eff_end = end_byte if end_byte is not None else (total_sz - 1)
+                if not headers_sent:
+                    self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
+                    headers_sent = True
+                next_pos = self._stream_parallel_blocks(sess, seek_upstream, cur_pos, eff_end)
+                if next_pos is None or next_pos > eff_end:
+                    return
+                cur_pos = next_pos
+
             rng_str = sess.upstream_range(cur_pos, end_byte)
             try:
                 resp, st, seek_upstream = sess.open_seek_range(seek_target or '', rng_str, cur_pos=cur_pos, timeout=4.5)
             except Exception:
-                if total_sz and start_byte >= max(0, total_sz - 2 * 1024 * 1024):
+                if total_sz and start_byte >= max(0, total_sz - tail_probe_win):
                     sess.tail_failed_at = time.time()
                     if not headers_sent:
                         self.send_response(416)
@@ -13221,7 +14039,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         end_byte = cur_pos + int(cl) - 1
 
             # Cache tail automatically if this was a tail request that succeeded
-            if total_sz and start_byte >= max(0, total_sz - 2 * 1024 * 1024) and not sess.tail_buf and end_byte is not None and (end_byte - cur_pos + 1) <= 2 * 1024 * 1024:
+            if total_sz and start_byte >= max(0, total_sz - tail_probe_win) and not sess.tail_buf and end_byte is not None and (end_byte - cur_pos + 1) <= 3 * 1024 * 1024:
                 tail_data = resp.read()
                 resp.close()
                 if cur_pos == start_byte and tail_data:
@@ -13240,7 +14058,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr))
 
             if not is_tail_probe and (end_byte is None or (end_byte - cur_pos) > 262144):
-                sess.prefetch_ahead(cur_pos + LRU_BLOCK_SIZE, seek_target or '', blocks=2)
+                sess.prefetch_ahead(cur_pos + LRU_BLOCK_SIZE, seek_target or '', blocks=6)
             self._pipe_and_cache(sess, seek_upstream, resp, cur_pos, end_byte)
             return
 
@@ -13564,10 +14382,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(svg)
             return
 
-        # 4KHDHub + HDHub4u Movie / Series Details API
+        # 4KHDHub + HDHub4u Movie / Series Details API (fast=1 skips slow sync GreenMotors batch decode)
         if path == '/api/movie':
             url = qp.get('url', [''])[0]
-            self._json(parse_movie_details(url))
+            fast_mode = qp.get('fast', ['0'])[0].strip().lower() in ('1', 'true', 'yes')
+            res = _get_movie_details_cached(url, decode_gm=(not fast_mode)) or parse_movie_details(url, decode_gm=(not fast_mode))
+            self._json(res)
             return
 
         # Active LAN IP Info for QR & Phone Sharing
@@ -14470,20 +15290,24 @@ def _prewarm_episode_async(hdhub_link):
     threading.Thread(target=_bg, daemon=True).start()
 
 _MOVIE_PREWARM_LOCK = threading.Lock()
-_MOVIE_PREWARM_TS = {}  # {permalink: ts}
+_MOVIE_PREWARM_TS = {}      # {permalink: ts}
+_MOVIE_PREWARM_EVENTS = {}  # {permalink: threading.Event}
 
 
 def _prewarm_movie_async(permalink):
-    """Pre-resolves a movie/series details & top stream URL + head buffer in background."""
+    """Pre-resolves a movie/series details & top stream URL + head/Cues buffer in background."""
     url = str(permalink or '').strip()
     if not url:
         return
     now = time.time()
+    ev = None
     with _MOVIE_PREWARM_LOCK:
         prev_ts = _MOVIE_PREWARM_TS.get(url, 0.0)
-        if (now - prev_ts) < 900.0:
+        if (now - prev_ts) < 900.0 or url in _MOVIE_PREWARM_EVENTS:
             return
         _MOVIE_PREWARM_TS[url] = now
+        ev = threading.Event()
+        _MOVIE_PREWARM_EVENTS[url] = ev
         if len(_MOVIE_PREWARM_TS) > 120:
             for k in list(_MOVIE_PREWARM_TS.keys())[:40]:
                 _MOVIE_PREWARM_TS.pop(k, None)
@@ -14508,16 +15332,23 @@ def _prewarm_movie_async(permalink):
                     _prewarm_episode_async(q_built[ranked[0]]['hdhub_link'])
             elif details.get('is_series') and details.get('seasons'):
                 eps = (details['seasons'][0] or {}).get('episodes') or []
-                if eps and eps[0].get('link'):
-                    _prewarm_episode_async(eps[0]['link'])
+                for ep in eps[:2]:
+                    if ep and ep.get('link'):
+                        _prewarm_episode_async(ep['link'])
         except Exception:
             pass
+        finally:
+            with _MOVIE_PREWARM_LOCK:
+                if _MOVIE_PREWARM_EVENTS.get(url) is ev:
+                    _MOVIE_PREWARM_EVENTS.pop(url, None)
+            if ev is not None:
+                ev.set()
 
     threading.Thread(target=_bg, daemon=True).start()
 
 
 def _prewarm_catalog_top_async(items):
-    """Warms top 2 non-4K catalog/hero items sequentially in background so first tap opens fast."""
+    """Warms top 3 catalog/hero items in background so first tap opens fast."""
     cands = []
     allow_4k_cur = is_4k_unlocked()
     for it in (items or []):
@@ -14527,7 +15358,7 @@ def _prewarm_catalog_top_async(items):
         if not allow_4k_cur and (_is_4khdhub_url(lnk) or _is_4k_marker(str(it.get('title', '') or ''))):
             continue
         cands.append(lnk)
-        if len(cands) >= 2:
+        if len(cands) >= 3:
             break
     if not cands:
         return
@@ -14536,7 +15367,7 @@ def _prewarm_catalog_top_async(items):
         for lnk in cands:
             try:
                 _prewarm_movie_async(lnk)
-                time.sleep(0.4)
+                time.sleep(0.25)
             except Exception:
                 pass
 
@@ -14608,6 +15439,14 @@ def _prepare_play_target(body, srv_port=None):
             if not backups:
                 backups = sinfo.get('backup_urls') or []
 
+    # Wait briefly if detail-page prewarm is already in flight for this movie
+    if not is_offline_local and not stream_url and movie_permalink:
+        with _MOVIE_PREWARM_LOCK:
+            m_ev = _MOVIE_PREWARM_EVENTS.get(movie_permalink)
+        if m_ev is not None:
+            m_ev.wait(timeout=3.5)
+
+    resolved_size_str = ''
     # Direct Netflix-style movie_permalink background resolution & best-quality selection
     details_obj = None
     raw_q_source = list(incoming_q_opts)
@@ -14733,7 +15572,8 @@ def _prepare_play_target(body, srv_port=None):
                 s_tmp = get_short_stream(cand_sid)
                 if s_tmp:
                     cand_backups = s_tmp.get('backup_urls') or []
-            if cand_cm == 0 and '.m3u8' not in cand_url and len(cand_links) > 1:
+            mirrors_verified_alive = any(bool(m.get('alive')) for m in (r_try.get('mirrors') or []))
+            if cand_cm == 0 and '.m3u8' not in cand_url and len(cand_links) > 1 and not mirrors_verified_alive:
                 sess_chk = get_stream_session(
                     cand_url, cand_seek,
                     int(r_try.get('base_offset', 0) or 0),
@@ -14762,6 +15602,7 @@ def _prepare_play_target(body, srv_port=None):
         sub_sz = resolved.get('sub_size', None)
         cm = int(resolved.get('compress_method', 0) or 0)
         sid_val = str(resolved.get('sid', '') or '')
+        resolved_size_str = str(resolved.get('size', '') or '')
         if not title_val or title_val == 'StreamHub Cinema':
             title_val = str(resolved.get('title') or 'StreamHub Cinema')
         if sid_val and not backups:
@@ -14776,6 +15617,13 @@ def _prepare_play_target(body, srv_port=None):
 
     if not is_offline_local and not stream_url:
         return None, {"success": False, "message": "Stream URL missing"}
+
+    est_size_gb = 0.0
+    if quality_options and selected_q_id is not None and 0 <= int(selected_q_id) < len(quality_options):
+        est_size_gb = float(quality_options[int(selected_q_id)].get('size_gb', 0) or 0)
+    if est_size_gb <= 0.0:
+        est_size_gb = float(_parse_quality_option_meta(f"{resolved_size_str} {body.get('size', '')} {title_val}").get('size_gb', 0) or 0)
+    is_4k_stream = bool(est_size_gb >= 15.0 or _is_4k_marker(f"{active_quality_label} {title_val}"))
 
     use_port = int(srv_port or PORT)
     duration_ms_hint = 0
@@ -14916,6 +15764,8 @@ def _prepare_play_target(body, srv_port=None):
         "next_episode": next_ep_obj,
         "auto_mode": is_auto_mode,
         "allow_4k": allow_4k_cur,
+        "is_4k": is_4k_stream,
+        "estimated_size_gb": round(est_size_gb, 2),
         "active_quality_label": active_quality_label,
         "selected_quality_id": int(selected_q_id or 0),
         "quality_options": quality_options,
