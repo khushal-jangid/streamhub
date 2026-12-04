@@ -403,7 +403,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "2.6.5"
+APP_VERSION = "2.6.6"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8037,12 +8037,12 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 <div class="settings-card-title"><span>How to Buy &amp; Activate Your Key</span></div>
                 <div style="font-size:0.78rem;color:var(--text-muted);line-height:1.55;margin-bottom:10px;">
                     1. Select any plan card above and tap <strong style="color:#fff;">Buy Plan via Email</strong>.<br>
-                    2. Your default email app opens automatically with <strong style="color:#fde047;">khushalsharma4543@gmail.com</strong>, your chosen plan details, and your Device ID pre-filled.<br>
+                    2. Your default email app opens automatically with <strong style="color:#fde047;">keymail@hilmail.co</strong>, your chosen plan details, and your Device ID pre-filled.<br>
                     3. Send the email, receive payment &amp; activation details, then enter your VIP Access Key at the top of this page to unlock immediately.
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                    <a id="vipSupportMailLink" href="mailto:khushalsharma4543@gmail.com?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '6m', event)" class="btn-sm btn-vlc-sm" style="min-height:38px;padding:0 14px;text-decoration:none;">Email Support (khushalsharma4543@gmail.com)</a>
-                    <button type="button" class="btn-sm btn-copy-sm" style="min-height:38px;padding:0 12px;" onclick="copyTextFallback('khushalsharma4543@gmail.com', 'Support email copied to clipboard')">Copy Support Email</button>
+                    <a id="vipSupportMailLink" href="mailto:keymail@hilmail.co?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '6m', event)" class="btn-sm btn-vlc-sm" style="min-height:38px;padding:0 14px;text-decoration:none;">Email Support (keymail@hilmail.co)</a>
+                    <button type="button" class="btn-sm btn-copy-sm" style="min-height:38px;padding:0 12px;" onclick="copyTextFallback('keymail@hilmail.co', 'Support email copied to clipboard')">Copy Support Email</button>
                 </div>
             </section>
         </div>
@@ -11473,7 +11473,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
     ];
 
     let vipState = {
-        active: false, remaining_sec: 0, unlockUntilPerfMs: 0, code: '', label: '',
+        active: false, is_trial: false, remaining_sec: 0, unlockUntilPerfMs: 0, code: '', label: '',
         max_devices: 1, allow_4k: false, allow_download: false, price_inr: null, device_id: '', reason: '',
         plans: [
             { id: '15d', name: '15 Days', validity: '15 Days', sub: 'HD / 1080p Streaming', duration_seconds: 1296000, price_inr: 29, allow_4k: false, allow_download: false, badge: 'Streaming Only' },
@@ -11483,7 +11483,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
             { id: '1y', name: '1 Year', validity: '365 Days (1 Year)', sub: 'All 4K + Downloads', duration_seconds: 31536000, price_inr: 349, allow_4k: true, allow_download: true, badge: 'Best Value • 4K' }
         ]
     };
-    const VIP_PURCHASE_EMAIL = 'khushalsharma4543@gmail.com';
+    const VIP_PURCHASE_EMAIL = 'keymail@hilmail.co';
     let pendingVipAction = null;
     let vipTickerTimer = null;
     let selectedPlanIdUi = '6m';
@@ -11699,7 +11699,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
             const remTxt = _fmtVipRem(rem, compactNav);
             let nextTxt = 'VIP Locked';
             if (isActive) {
-                if (vipState.allow_4k) nextTxt = compactNav ? `4K ${remTxt}` : `4K VIP ${remTxt}`;
+                if (vipState.is_trial) nextTxt = compactNav ? `Trial ${remTxt}` : `Free Trial ${remTxt}`;
+                else if (vipState.allow_4k) nextTxt = compactNav ? `4K ${remTxt}` : `4K VIP ${remTxt}`;
                 else if (vipState.allow_download) nextTxt = compactNav ? `DL ${remTxt}` : `VIP+DL ${remTxt}`;
                 else nextTxt = compactNav ? `HD ${remTxt}` : `HD VIP ${remTxt}`;
             }
@@ -11714,18 +11715,23 @@ html, body { max-width: 100%; overflow-x: hidden; }
             const stPill = document.getElementById('vipModalStatePill');
             if (stPill) {
                 if (!isActive) stPill.textContent = 'Status: Locked';
+                else if (vipState.is_trial) stPill.textContent = `1h Free Trial • ${_fmtVipRem(rem)} left`;
                 else if (vipState.allow_4k) stPill.textContent = `4K VIP • ${_fmtVipRem(rem)} left`;
                 else if (vipState.allow_download) stPill.textContent = `DL VIP • ${_fmtVipRem(rem)} (4K Locked)`;
                 else stPill.textContent = `HD VIP • ${_fmtVipRem(rem)} (DL & 4K Locked)`;
             }
             const activeBox = document.getElementById('vipActiveBox');
             if (activeBox && isActive) {
-                const tierSummary = vipState.allow_4k
-                    ? 'ALL FEATURES + 4K ULTRA + DOWNLOADS UNLOCKED'
-                    : (vipState.allow_download
-                        ? 'HD/1080p STREAMING + OFFLINE DOWNLOADS (4K Locked)'
-                        : 'HD/1080p STREAMING ONLY (Downloads Need 3M+ • 4K Needs 6M+)');
-                activeBox.textContent = `Key: ${vipState.code}\nPlan: ${vipState.label || 'VIP Pass'}\nAccess Tier: ${tierSummary}\nTime Left: ${_fmtVipRem(rem)} | Device 1/${vipState.max_devices || 1}`;
+                if (vipState.is_trial) {
+                    activeBox.textContent = `Plan: 1-Hour Free Trial\nAccess Tier: FULL PREVIEW (HD + 4K + DOWNLOADS)\nTime Left: ${_fmtVipRem(rem)}\nEnter a VIP Access Key below anytime to keep watching after trial.`;
+                } else {
+                    const tierSummary = vipState.allow_4k
+                        ? 'ALL FEATURES + 4K ULTRA + DOWNLOADS UNLOCKED'
+                        : (vipState.allow_download
+                            ? 'HD/1080p STREAMING + OFFLINE DOWNLOADS (4K Locked)'
+                            : 'HD/1080p STREAMING ONLY (Downloads Need 3M+ • 4K Needs 6M+)');
+                    activeBox.textContent = `Key: ${vipState.code}\nPlan: ${vipState.label || 'VIP Pass'}\nAccess Tier: ${tierSummary}\nTime Left: ${_fmtVipRem(rem)} | Device 1/${vipState.max_devices || 1}`;
+                }
             }
         }
         return true;
@@ -11738,15 +11744,17 @@ html, body { max-width: 100%; overflow-x: hidden; }
         const isActive = Boolean(vipState.active && rem > 0);
         if (!isActive && vipState.active) {
             vipState.active = false;
+            vipState.is_trial = false;
             vipState.allow_4k = false;
             vipState.allow_download = false;
             vipState.remaining_sec = 0;
             vipState.reason = vipState.reason || 'VIP Key has expired — please enter a new key';
         }
+        const isTrial = Boolean(isActive && vipState.is_trial);
         const is4kLocked = isActive && !vipState.allow_4k;
         const isDlLocked = isActive && !vipState.allow_download;
 
-        const bodyKey = `${isActive ? 1 : 0}|${is4kLocked ? 1 : 0}|${isDlLocked ? 1 : 0}|${vipState.code}|${vipState.device_id}|${upgMode}`;
+        const bodyKey = `${isActive ? 1 : 0}|${isTrial ? 1 : 0}|${is4kLocked ? 1 : 0}|${isDlLocked ? 1 : 0}|${vipState.code}|${vipState.device_id}|${upgMode}`;
         const stateChanged = (bodyKey !== _lastVipBodyKey);
         if (stateChanged) {
             _lastVipBodyKey = bodyKey;
@@ -11756,7 +11764,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
             const navPill = document.getElementById('btnVipNavPill');
             if (navPill) {
-                navPill.classList.toggle('unlocked', isActive && vipState.allow_4k);
+                navPill.classList.toggle('unlocked', isActive && vipState.allow_4k && !isTrial);
                 navPill.classList.toggle('hd-only', is4kLocked);
             }
             _syncHeroVipState();
@@ -11777,7 +11785,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
             }
             const entryWrap = document.getElementById('vipKeyEntryWrap');
             const activeWrap = document.getElementById('vipActiveWrap');
-            const showEntry = (!isActive) || (is4kLocked && upgMode === '4k') || (isDlLocked && upgMode === 'download');
+            const showEntry = (!isActive) || isTrial || (is4kLocked && upgMode === '4k') || (isDlLocked && upgMode === 'download');
             if (entryWrap) entryWrap.style.display = showEntry ? 'block' : 'none';
             if (activeWrap) activeWrap.style.display = isActive ? 'block' : 'none';
             const desc = document.getElementById('vipModalDesc');
@@ -11786,6 +11794,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
                     desc.textContent = '4K UHD & Cinema Vault are locked on your current plan. Upgrade with a 6 Months (Rs 199) or 1 Year (Rs 349) Access Key below:';
                 } else if (isDlLocked && upgMode === 'download') {
                     desc.textContent = 'Offline Downloads are locked on 15 Days and 1 Month plans. Upgrade with a 3 Months (Rs 119), 6 Months (Rs 199), or 1 Year (Rs 349) Access Key below:';
+                } else if (isTrial) {
+                    desc.textContent = '1-Hour Free Trial is active — explore all movies, 4K streams, and downloads! Enter a VIP Access Key below anytime to stay unlocked after the trial ends.';
                 } else if (isActive) {
                     if (vipState.allow_4k) desc.textContent = '4K Ultra VIP is active — all HD/1080p streams, offline downloads, and 4K HDR Cinema Vault titles are unlocked!';
                     else if (vipState.allow_download) desc.textContent = 'Offline Downloads VIP is active — HD/1080p streaming & offline downloads are unlocked (6M/1Y plan required for 4K).';
@@ -11807,6 +11817,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         const menuSub = document.getElementById('menuSubVip');
         if (menuSub) {
             if (!isActive) menuSub.textContent = 'Locked • Plans from Rs 29 (15 Days)';
+            else if (isTrial) menuSub.textContent = `1h Free Trial • ${_fmtVipRem(rem)} left`;
             else if (vipState.allow_4k) menuSub.textContent = `4K Ultra + Downloads • ${_fmtVipRem(rem)} left (${vipState.code})`;
             else if (vipState.allow_download) menuSub.textContent = `HD + Downloads (4K Locked) • ${_fmtVipRem(rem)} left (${vipState.code})`;
             else menuSub.textContent = `HD Streaming Only (DL & 4K Locked) • ${_fmtVipRem(rem)} left (${vipState.code})`;
@@ -11833,17 +11844,21 @@ html, body { max-width: 100%; overflow-x: hidden; }
             if (rem <= 0) {
                 clearInterval(vipTickerTimer);
                 vipTickerTimer = null;
+                const wasTrialExp = Boolean(vipState.is_trial);
                 vipState.active = false;
+                vipState.is_trial = false;
                 vipState.allow_4k = false;
                 vipState.allow_download = false;
                 vipState.remaining_sec = 0;
-                vipState.reason = 'VIP Key time expired — please enter a new key';
+                vipState.reason = wasTrialExp
+                    ? 'Free 1-hour preview expired — enter a VIP Access Key to continue'
+                    : 'VIP Key time expired — please enter a new key';
                 applyVipUiState(false, true);
                 try {
                     const iw = document.getElementById('inlineWebPlayerModal');
                     if (iw && iw.classList.contains('open')) closeInlinePlayer();
                 } catch (e) {}
-                showToast('VIP Key expired! Please enter a new key', 'err');
+                showToast(wasTrialExp ? '1-hour free preview ended — enter a VIP Key to continue' : 'VIP Key expired! Please enter a new key', 'err');
                 fetch('/api/vip/status').catch(() => {});
                 return;
             }
@@ -11857,6 +11872,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         const wasActive = vipState.active;
         const rem = Math.max(0, Number(d.remaining_sec || 0));
         vipState.active = Boolean(d.active && rem > 0);
+        vipState.is_trial = Boolean(vipState.active && d.is_trial);
         vipState.allow_4k = Boolean(vipState.active && d.allow_4k);
         vipState.allow_download = Boolean(vipState.active && d.allow_download);
         vipState.price_inr = d.price_inr !== undefined ? d.price_inr : vipState.price_inr;
@@ -15905,6 +15921,8 @@ FIREBASE_API_KEY = "AIzaSyCy53BV5obtOcXykp5d5tFv9A8vvAalaaM"
 FIREBASE_FIRESTORE_BASE = f"https://firestore.googleapis.com/v1/projects/{FIREBASE_PROJECT_ID}/databases/(default)/documents"
 VIP_4K_CUTOFF_SEC = 7776000  # Strictly > 90 days (3 months) unlocks 4K Ultra
 VIP_DOWNLOAD_CUTOFF_SEC = 7776000  # >= 90 days (3 months) unlocks Offline Downloads
+VIP_FREE_TRIAL_SECONDS = 3600  # 1 hour automatic first-launch preview
+VIP_FREE_TRIAL_CODE = "SHVIP-TRIAL-1H"
 VIP_PLANS_META = [
     {"id": "15d", "name": "15 Days", "validity": "15 Days", "sub": "HD / 1080p Streaming", "duration_seconds": 1296000, "price_inr": 29, "allow_4k": False, "allow_download": False, "badge": "Streaming Only"},
     {"id": "30d", "name": "1 Month", "validity": "30 Days", "sub": "HD / 1080p Streaming", "duration_seconds": 2592000, "price_inr": 49, "allow_4k": False, "allow_download": False, "badge": "Streaming Only"},
@@ -15916,10 +15934,12 @@ VIP_PLANS_META = [
 def _is_4k_marker(txt):
     return bool(re.search(r'(?:2160p|ds4k|uhd|(?<![a-z0-9])4k(?:uhd|hdr|sdr|remux|bluray)?(?![a-z0-9]))', str(txt or ''), re.I))
 
+_VIP_INIT_LOCK = threading.Lock()
 _VIP_LOCK = threading.Lock()
 _VIP_RUNTIME = {
     "loaded": False,
     "active": False,
+    "is_trial": False,
     "code": "",
     "label": "",
     "duration_seconds": 0,
@@ -16107,17 +16127,19 @@ def _fs_decode_vip_doc(doc):
         "label": str(_val(flds.get("label")) or ""),
     }
 
-def _vip_persist_session(code="", label="", duration_seconds=0, max_devices=1, allow_4k=None, allow_download=None, price_inr=None, device_id="", activated_epoch=0.0, expires_epoch=0.0, remaining_sec=0.0, reason=""):
+def _vip_persist_session(code="", label="", duration_seconds=0, max_devices=1, allow_4k=None, allow_download=None, price_inr=None, device_id="", activated_epoch=0.0, expires_epoch=0.0, remaining_sec=0.0, reason="", is_trial=False):
     mono_now = time.monotonic()
     wall_now = time.time()
     dur_i = int(duration_seconds or 0)
     eff_4k = (dur_i > VIP_4K_CUTOFF_SEC) if allow_4k is None else bool(allow_4k)
     eff_dl = bool((dur_i >= VIP_DOWNLOAD_CUTOFF_SEC) or eff_4k) if allow_download is None else bool(allow_download or eff_4k)
     active = bool(code and remaining_sec > 0.05)
+    eff_trial = bool(active and is_trial)
     with _VIP_LOCK:
         _VIP_RUNTIME.update({
             "loaded": True,
             "active": active,
+            "is_trial": eff_trial,
             "code": code if active else "",
             "label": label if active else "",
             "duration_seconds": dur_i,
@@ -16146,6 +16168,7 @@ def _vip_persist_session(code="", label="", duration_seconds=0, max_devices=1, a
                 "activated_epoch": float(activated_epoch or 0.0),
                 "expires_epoch": float(expires_epoch or 0.0),
                 "expires_wall_est": wall_now + remaining_sec,
+                "is_trial": eff_trial,
             }
         })
     else:
@@ -16155,42 +16178,87 @@ def _vip_load_persisted_once():
     with _VIP_LOCK:
         if _VIP_RUNTIME["loaded"]:
             return
-        _VIP_RUNTIME["loaded"] = True
-        _VIP_RUNTIME["device_id"] = _get_vip_device_id()
-    cfg = _load_app_config()
-    sess = cfg.get("vip_session")
-    if not isinstance(sess, dict) or not sess.get("code"):
-        return
-    rem = float(sess.get("expires_wall_est", 0) or 0) - time.time()
-    if rem > 0.2:
-        dur_i = int(sess.get("duration_seconds") or 0)
-        eff_4k = bool(sess["allow_4k"]) if "allow_4k" in sess else (dur_i > VIP_4K_CUTOFF_SEC)
-        eff_dl = bool(sess["allow_download"]) if "allow_download" in sess else bool(dur_i >= VIP_DOWNLOAD_CUTOFF_SEC or eff_4k)
+    with _VIP_INIT_LOCK:
         with _VIP_LOCK:
-            _VIP_RUNTIME.update({
-                "active": True,
-                "code": str(sess.get("code") or ""),
-                "label": str(sess.get("label") or ""),
-                "duration_seconds": dur_i,
-                "max_devices": int(sess.get("max_devices") or 1),
-                "allow_4k": eff_4k,
-                "allow_download": eff_dl,
-                "price_inr": sess.get("price_inr"),
-                "device_id": str(sess.get("device_id") or _get_vip_device_id()),
-                "activated_epoch": float(sess.get("activated_epoch") or 0.0),
-                "expires_epoch": float(sess.get("expires_epoch") or 0.0),
-                "unlock_until_mono": time.monotonic() + rem,
-                "last_remote_check_mono": 0.0,
-                "last_reason": "VIP Active",
+            if _VIP_RUNTIME["loaded"]:
+                return
+            dev_id = _get_vip_device_id()
+            _VIP_RUNTIME["device_id"] = dev_id
+        cfg = _load_app_config()
+        sess = cfg.get("vip_session")
+        trial_meta = cfg.get("vip_trial") if isinstance(cfg.get("vip_trial"), dict) else {}
+        if isinstance(sess, dict) and sess.get("code"):
+            is_trial_sess = bool(sess.get("is_trial")) or (str(sess.get("code") or "") == VIP_FREE_TRIAL_CODE)
+            rem = float(sess.get("expires_wall_est", 0) or 0) - time.time()
+            if is_trial_sess:
+                rem = min(float(VIP_FREE_TRIAL_SECONDS), rem)
+                if not trial_meta.get("used"):
+                    _save_app_config({"vip_trial": {"used": True, "started_wall": float(sess.get("activated_epoch") or time.time()), "expires_wall": float(sess.get("expires_wall_est") or time.time()), "duration_seconds": VIP_FREE_TRIAL_SECONDS}})
+            if rem > 0.2:
+                dur_i = int(sess.get("duration_seconds") or 0)
+                eff_4k = bool(sess["allow_4k"]) if "allow_4k" in sess else (dur_i > VIP_4K_CUTOFF_SEC)
+                eff_dl = bool(sess["allow_download"]) if "allow_download" in sess else bool(dur_i >= VIP_DOWNLOAD_CUTOFF_SEC or eff_4k)
+                with _VIP_LOCK:
+                    _VIP_RUNTIME.update({
+                        "loaded": True,
+                        "active": True,
+                        "is_trial": is_trial_sess,
+                        "code": str(sess.get("code") or ""),
+                        "label": str(sess.get("label") or ""),
+                        "duration_seconds": dur_i,
+                        "max_devices": int(sess.get("max_devices") or 1),
+                        "allow_4k": eff_4k,
+                        "allow_download": eff_dl,
+                        "price_inr": sess.get("price_inr"),
+                        "device_id": str(sess.get("device_id") or dev_id),
+                        "activated_epoch": float(sess.get("activated_epoch") or 0.0),
+                        "expires_epoch": float(sess.get("expires_epoch") or 0.0),
+                        "unlock_until_mono": time.monotonic() + rem,
+                        "last_remote_check_mono": 0.0,
+                        "last_reason": "1-Hour Free Trial active" if is_trial_sess else "VIP Active",
+                    })
+                if not is_trial_sess:
+                    threading.Thread(target=_vip_verify_remote_sync, daemon=True).start()
+            else:
+                _vip_persist_session(
+                    reason="Free 1-hour trial expired — enter a VIP Access Key to continue" if is_trial_sess else "VIP Key has expired — please enter a new key"
+                )
+            return
+
+        if not trial_meta.get("used"):
+            wall_now = time.time()
+            exp_wall = wall_now + float(VIP_FREE_TRIAL_SECONDS)
+            _save_app_config({
+                "vip_trial": {
+                    "used": True,
+                    "started_wall": wall_now,
+                    "expires_wall": exp_wall,
+                    "duration_seconds": VIP_FREE_TRIAL_SECONDS,
+                }
             })
-        threading.Thread(target=_vip_verify_remote_sync, daemon=True).start()
-    else:
-        _vip_persist_session(reason="VIP Key has expired — please enter a new key")
+            _vip_persist_session(
+                code=VIP_FREE_TRIAL_CODE,
+                label="1-Hour Free Trial",
+                duration_seconds=VIP_FREE_TRIAL_SECONDS,
+                max_devices=1,
+                allow_4k=True,
+                allow_download=True,
+                price_inr=0,
+                device_id=dev_id,
+                activated_epoch=wall_now,
+                expires_epoch=exp_wall,
+                remaining_sec=float(VIP_FREE_TRIAL_SECONDS),
+                reason="1-Hour Free Trial active",
+                is_trial=True,
+            )
+        else:
+            with _VIP_LOCK:
+                _VIP_RUNTIME["loaded"] = True
 
 def _vip_verify_remote_sync():
     with _VIP_LOCK:
         code = _VIP_RUNTIME.get("code", "")
-        if not code:
+        if not code or _VIP_RUNTIME.get("is_trial") or code == VIP_FREE_TRIAL_CODE:
             return
         dev_id = _VIP_RUNTIME.get("device_id") or _get_vip_device_id()
     id_tok, _, auth_err = _firebase_ensure_token()
@@ -16327,19 +16395,25 @@ def activate_vip_key(raw_key):
         _vip_persist_session(reason="VIP Key expired immediately upon activation")
         return {"success": False, "expired": True, "error": "This VIP Key has already expired"}
 
+    cfg_trial = _load_app_config().get("vip_trial")
+    if not (isinstance(cfg_trial, dict) and cfg_trial.get("used")):
+        _save_app_config({"vip_trial": {"used": True, "started_wall": time.time(), "expires_wall": time.time(), "duration_seconds": VIP_FREE_TRIAL_SECONDS}})
     _vip_persist_session(
         code=code, label=parsed["label"] or (f"{dur}s Test" if dur < 120 else "VIP Pass"),
         duration_seconds=dur, max_devices=max_dev,
         allow_4k=parsed["allow_4k"], allow_download=parsed["allow_download"], price_inr=parsed["price_inr"],
         device_id=dev_id, activated_epoch=act_ep, expires_epoch=exp_ep, remaining_sec=rem,
-        reason="VIP Unlocked!",
+        reason="VIP Unlocked!", is_trial=False,
     )
     st = get_vip_status(verify_remote=False)
     st["message"] = f"VIP Unlocked! ({st.get('label') or code})"
     return st
 
 def deactivate_vip_session():
-    _vip_persist_session(reason="VIP Key has been locked")
+    cfg_trial = _load_app_config().get("vip_trial")
+    if not (isinstance(cfg_trial, dict) and cfg_trial.get("used")):
+        _save_app_config({"vip_trial": {"used": True, "started_wall": time.time(), "expires_wall": time.time(), "duration_seconds": VIP_FREE_TRIAL_SECONDS}})
+    _vip_persist_session(reason="VIP Key has been locked", is_trial=False)
     return get_vip_status(verify_remote=False)
 
 def get_vip_status(verify_remote=False):
@@ -16350,26 +16424,36 @@ def get_vip_status(verify_remote=False):
     need_bg_sync = False
     with _VIP_LOCK:
         act = bool(_VIP_RUNTIME["active"])
+        is_trial = bool(act and _VIP_RUNTIME.get("is_trial"))
         rem = max(0.0, _VIP_RUNTIME["unlock_until_mono"] - mono_now) if act else 0.0
+        if is_trial:
+            rem = min(float(VIP_FREE_TRIAL_SECONDS), rem)
         if act and rem <= 0.0:
             _VIP_RUNTIME["active"] = False
+            _VIP_RUNTIME["is_trial"] = False
             _VIP_RUNTIME["code"] = ""
             _VIP_RUNTIME["allow_4k"] = False
             _VIP_RUNTIME["allow_download"] = False
             _VIP_RUNTIME["price_inr"] = None
             _VIP_RUNTIME["unlock_until_mono"] = 0.0
-            _VIP_RUNTIME["last_reason"] = "VIP Key time expired — please enter a new key"
+            _VIP_RUNTIME["last_reason"] = (
+                "Free 1-hour trial expired — enter a VIP Access Key to continue"
+                if is_trial else
+                "VIP Key time expired — please enter a new key"
+            )
             act = False
+            is_trial = False
             need_bg_sync = False
             should_clear_disk = True
         else:
             should_clear_disk = False
-            if act and (mono_now - _VIP_RUNTIME["last_remote_check_mono"]) > 20.0:
+            if act and not is_trial and (mono_now - _VIP_RUNTIME["last_remote_check_mono"]) > 20.0:
                 _VIP_RUNTIME["last_remote_check_mono"] = mono_now
                 need_bg_sync = True
         res = {
             "success": True,
             "active": act,
+            "is_trial": bool(act and is_trial),
             "remaining_sec": round(rem, 2),
             "code": _VIP_RUNTIME["code"] if act else "",
             "label": _VIP_RUNTIME["label"] if act else "",

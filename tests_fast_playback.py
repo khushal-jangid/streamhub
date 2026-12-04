@@ -1,5 +1,8 @@
 import http.server
 import socketserver
+import json
+import os
+import tempfile
 import threading
 import time
 import unittest
@@ -423,6 +426,188 @@ class FastBackendResolutionTests(unittest.TestCase):
         self.assertIsNone(err)
         self.assertTrue(cfg.get("is_4k"))
         self.assertGreaterEqual(float(cfg.get("estimated_size_gb", 0)), 60.0)
+
+
+class FreeTrialAndEmailTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._orig_dir = app._APP_DATA_DIR
+        self._orig_cfg = app._CONFIG_FILE
+        app._APP_DATA_DIR = self._tmp.name
+        app._CONFIG_FILE = os.path.join(self._tmp.name, "streamhub_config.json")
+        with app._VIP_LOCK:
+            self._orig_runtime = dict(app._VIP_RUNTIME)
+            app._VIP_RUNTIME.update({
+                "loaded": False,
+                "active": False,
+                "is_trial": False,
+                "code": "",
+                "label": "",
+                "duration_seconds": 0,
+                "max_devices": 1,
+                "allow_4k": False,
+                "allow_download": False,
+                "price_inr": None,
+                "device_id": "",
+                "activated_epoch": 0.0,
+                "expires_epoch": 0.0,
+                "unlock_until_mono": 0.0,
+                "last_remote_check_mono": 0.0,
+                "last_reason": "Enter a VIP Access Key to unlock StreamHub",
+            })
+
+    def tearDown(self):
+        with app._VIP_LOCK:
+            app._VIP_RUNTIME.clear()
+            app._VIP_RUNTIME.update(self._orig_runtime)
+        app._APP_DATA_DIR = self._orig_dir
+        app._CONFIG_FILE = self._orig_cfg
+        self._tmp.cleanup()
+
+    def _reset_loaded(self):
+        with app._VIP_LOCK:
+            app._VIP_RUNTIME.update({
+                "loaded": False,
+                "active": False,
+                "is_trial": False,
+                "code": "",
+                "label": "",
+                "duration_seconds": 0,
+                "allow_4k": False,
+                "allow_download": False,
+                "unlock_until_mono": 0.0,
+                "last_remote_check_mono": 0.0,
+            })
+
+    def test_fresh_device_auto_starts_1h_free_trial_once(self):
+        with mock.patch("time.time", return_value=1_000_000.0), mock.patch("time.monotonic", return_value=500.0):
+            st = app.get_vip_status(verify_remote=False)
+            ok, err = app._require_vip_or_error()
+
+        self.assertTrue(st["active"])
+        self.assertTrue(st.get("is_trial"))
+        self.assertTrue(st["allow_4k"])
+        self.assertTrue(st["allow_download"])
+        self.assertEqual(st["duration_seconds"], 3600)
+        self.assertGreater(st["remaining_sec"], 3590)
+        self.assertLessEqual(st["remaining_sec"], 3600)
+        self.assertTrue(ok)
+        self.assertIsNone(err)
+
+        saved = app._load_app_config()
+        self.assertTrue(saved.get("vip_trial", {}).get("used"))
+        self.assertTrue(saved.get("vip_session", {}).get("is_trial"))
+
+    def test_trial_persists_remaining_and_never_resets_after_expiry(self):
+        with mock.patch("time.time", return_value=2_000_000.0), mock.patch("time.monotonic", return_value=100.0):
+            st0 = app.get_vip_status(verify_remote=False)
+            self.assertTrue(st0["active"])
+
+        # Simulate app restart 30 minutes later -> ~1800s left
+        self._reset_loaded()
+        with mock.patch("time.time", return_value=2_001_800.0), mock.patch("time.monotonic", return_value=200.0):
+            st_mid = app.get_vip_status(verify_remote=False)
+        self.assertTrue(st_mid["active"])
+        self.assertTrue(st_mid.get("is_trial"))
+        self.assertAlmostEqual(st_mid["remaining_sec"], 1800.0, delta=2.0)
+
+        # Simulate restart after 1 hour expired -> must lock and stay locked forever
+        self._reset_loaded()
+        with mock.patch("time.time", return_value=2_003_601.0), mock.patch("time.monotonic", return_value=300.0):
+            st_exp = app.get_vip_status(verify_remote=False)
+            ok, err = app._require_vip_or_error()
+        self.assertFalse(st_exp["active"])
+        self.assertFalse(st_exp.get("is_trial"))
+        self.assertEqual(st_exp["remaining_sec"], 0)
+        self.assertFalse(st_exp["allow_4k"])
+        self.assertFalse(st_exp["allow_download"])
+        self.assertFalse(ok)
+        self.assertTrue(err.get("vip_required"))
+
+        # Another restart later -> still locked, never re-granted
+        self._reset_loaded()
+        with mock.patch("time.time", return_value=2_010_000.0), mock.patch("time.monotonic", return_value=400.0):
+            st_again = app.get_vip_status(verify_remote=False)
+        self.assertFalse(st_again["active"])
+
+    def test_trial_clamps_clock_rollback_and_skips_remote_firestore_sync(self):
+        with mock.patch("time.time", return_value=3_000_000.0), mock.patch("time.monotonic", return_value=10.0):
+            app.get_vip_status(verify_remote=False)
+
+        self._reset_loaded()
+        with mock.patch("time.time", return_value=2_990_000.0), mock.patch("time.monotonic", return_value=20.0):
+            st_clamped = app.get_vip_status(verify_remote=False)
+        self.assertTrue(st_clamped["active"])
+        self.assertLessEqual(st_clamped["remaining_sec"], 3600)
+
+        with (
+            mock.patch("time.monotonic", return_value=25.0),
+            mock.patch.object(app, "_firebase_ensure_token") as tok_mock,
+            mock.patch.object(app, "_firestore_request") as fs_mock,
+        ):
+            app._vip_verify_remote_sync()
+            self.assertTrue(app.is_vip_active())
+        tok_mock.assert_not_called()
+        fs_mock.assert_not_called()
+
+    def test_paid_session_priority_and_deactivate_does_not_regrant_trial(self):
+        app._save_app_config({
+            "vip_device_id": "dev_test_paid",
+            "vip_session": {
+                "code": "SHVIP-30D-ABCD-EFGH",
+                "label": "1 Month Popular",
+                "duration_seconds": 2592000,
+                "max_devices": 1,
+                "allow_4k": False,
+                "allow_download": False,
+                "price_inr": 49,
+                "device_id": "dev_test_paid",
+                "activated_epoch": 4_000_000.0,
+                "expires_epoch": 6_592_000.0,
+                "expires_wall_est": 6_592_000.0,
+                "is_trial": False,
+            },
+        })
+        with (
+            mock.patch("time.time", return_value=4_000_100.0),
+            mock.patch("time.monotonic", return_value=50.0),
+            mock.patch.object(app, "_vip_verify_remote_sync"),
+        ):
+            st_paid = app.get_vip_status(verify_remote=False)
+        self.assertTrue(st_paid["active"])
+        self.assertFalse(st_paid.get("is_trial"))
+        self.assertEqual(st_paid["code"], "SHVIP-30D-ABCD-EFGH")
+
+        # Fresh trial then Lock App (Test) -> stays locked across reload
+        self._reset_loaded()
+        os.remove(app._CONFIG_FILE)
+        with mock.patch("time.time", return_value=5_000_000.0), mock.patch("time.monotonic", return_value=60.0):
+            started = app.get_vip_status(verify_remote=False)
+            self.assertTrue(started["active"])
+            self.assertTrue(started.get("is_trial"))
+            locked = app.deactivate_vip_session()
+        self.assertFalse(locked["active"])
+        self._reset_loaded()
+        with mock.patch("time.time", return_value=5_000_100.0), mock.patch("time.monotonic", return_value=70.0):
+            after_reload = app.get_vip_status(verify_remote=False)
+        self.assertFalse(after_reload["active"])
+
+    def test_support_email_updated_and_app_version_bumped(self):
+        self.assertEqual(app.APP_VERSION, "2.6.6")
+        base_dir = os.path.dirname(os.path.abspath(app.__file__))
+        with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
+            py_src = f.read()
+        self.assertIn("keymail@hilmail.co", py_src)
+        self.assertNotIn("khushalsharma4543@gmail.com", py_src)
+
+        kt_path = os.path.join(
+            os.path.dirname(base_dir),
+            "StreamHubAndroid", "app", "src", "main", "kotlin", "com", "streamhub", "app", "MainActivity.kt",
+        )
+        with open(kt_path, "r", encoding="utf-8") as f:
+            kt_src = f.read()
+        self.assertIn("keymail@hilmail.co", kt_src)
+        self.assertNotIn("khushalsharma4543@gmail.com", kt_src)
 
 
 if __name__ == "__main__":
