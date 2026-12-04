@@ -593,7 +593,7 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertFalse(after_reload["active"])
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "2.6.7")
+        self.assertEqual(app.APP_VERSION, "2.6.8")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -624,6 +624,139 @@ class FreeTrialAndEmailTests(unittest.TestCase):
             "Video &amp; sound quality",
         ):
             self.assertIn(token, app.HTML_PAGE)
+
+    def test_parse_hdhub4u_series_post_adjacent_heading_episodes(self):
+        html = """
+        <html><head><title>Panchayat (Season 5) WEB-DL - HDHub4u</title></head><body><main>
+        <h4><a href="https://hubdrive.blog/packs/mvpeigel">4K/2160p SDR WEB-DL PACK [32.2GB]</a></h4>
+        <h4><span><strong>EPiSODE 1</strong></span></h4>
+        <h4><span>720p – <a href="https://hubdrive.blog/file/ep1_720">Drive</a> | <a href="https://hubcdn.club/file/ep1_720i">Instant</a></span></h4>
+        <h4><span>1080p – <a href="https://hubdrive.blog/file/ep1_1080">Drive</a></span></h4>
+        <hr />
+        <h4><span><strong>EPiSODE 2</strong></span></h4>
+        <h4><span>720p – <a href="https://hubdrive.blog/file/ep2_720">Drive</a></span></h4>
+        <h4><span>1080p – <a href="https://hubdrive.blog/file/ep2_1080">Drive</a></span></h4>
+        </main></body></html>
+        """
+        parsed = app._parse_hdhub4u_series_post(
+            "https://hdhub4u.cl/panchayat-season-5/",
+            html,
+            decode_gm=False,
+        )
+        self.assertIsNotNone(parsed)
+        self.assertTrue(parsed.get("is_series"))
+        self.assertGreaterEqual(len(parsed.get("packs") or []), 1)
+        seasons = parsed.get("seasons") or []
+        self.assertGreaterEqual(len(seasons), 1)
+        ep0 = seasons[0]["episodes"][0]
+        self.assertEqual(ep0["ep_label"], "EP-01")
+        self.assertTrue(any("1080" in str(q.get("title", "")).lower() for q in (ep0.get("qualities") or [])))
+
+    def test_prepare_play_target_preserves_tapped_4k_series_episode_over_packs(self):
+        pack_details = {
+            "success": True,
+            "is_series": True,
+            "title": "Panchayat (Season 5)",
+            "seasons": [],
+            "packs": [
+                {"title": "4K/2160p SDR WEB-DL PACK [32.2GB]", "link": "https://hubdrive.blog/packs/mvpeigel"},
+                {"title": "480p x264 [1.2GB]", "link": "https://hblinks.lol/archives/123706"},
+            ],
+            "qualities": [
+                {"title": "4K/2160p SDR WEB-DL PACK [32.2GB]", "link": "https://hubdrive.blog/packs/mvpeigel"},
+                {"title": "480p x264 [1.2GB]", "link": "https://hblinks.lol/archives/123706"},
+            ],
+        }
+        resolved_calls = []
+
+        def _fake_resolve(link):
+            resolved_calls.append(link)
+            if link == "https://hubdrive.blog/file/ep1_4k":
+                return {
+                    "success": True,
+                    "title": "Panchayat.S05E01.4K.2160p.SDR.AMZN.WEB-DL.Hindi.DDP5.1.HEVC",
+                    "size": "3.91 GB",
+                    "sid": "ep14k",
+                    "stream_url": "https://pub-fast.r2.dev/panchayat_s05e01_4k.mkv",
+                    "seek_url": "https://pub-fast.r2.dev/panchayat_s05e01_4k.mkv",
+                    "compress_method": 0,
+                    "mirrors": [{"type": "r2", "alive": True, "url": "https://pub-fast.r2.dev/panchayat_s05e01_4k.mkv"}],
+                }
+            return {
+                "success": True,
+                "title": "Panchayat.S05.480p.zip",
+                "compress_method": 8,
+                "stream_url": "https://pub-fast.r2.dev/panchayat_480p.zip",
+                "seek_url": "",
+                "base_offset": 226,
+                "sub_size": 164499766,
+            }
+
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", return_value=pack_details),
+            mock.patch.object(app, "_resolve_episode_cached", side_effect=_fake_resolve),
+            mock.patch.object(app.StreamSession, "ensure_init", return_value=None),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({
+                "hdhub_link": "https://hubdrive.blog/file/ep1_4k",
+                "movie_permalink": "https://hdhub4u.cl/panchayat-season-5/",
+                "title": "Panchayat",
+                "ep_label": "EP-01",
+                "preferred_quality": "auto",
+            }, srv_port=5050)
+
+        self.assertIsNone(err)
+        self.assertEqual(resolved_calls, ["https://hubdrive.blog/file/ep1_4k"])
+        self.assertTrue(cfg.get("seekable"))
+        self.assertTrue(cfg.get("is_4k"))
+        self.assertEqual(cfg.get("active_quality_label"), "4K UHD")
+
+    def test_stream_handler_sends_503_instead_of_empty_206_when_seek_mirror_fails(self):
+        import urllib.parse
+        import urllib.request
+
+        app._SESSIONS.clear()
+        fake_upstream = "http://127.0.0.1:1/dead.mkv"
+        sess = app.get_stream_session(fake_upstream, fake_upstream)
+        sess.total_size = 50 * 1024 * 1024
+        sess.head_buf = b"\x1a\x45\xdf\xa3" + b"0" * 1020
+        sess.initialized = True
+
+        srv = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            q_u = urllib.parse.quote(fake_upstream, safe="")
+            url = f"http://127.0.0.1:{srv.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+            req = urllib.request.Request(url, headers={"Range": "bytes=10485760-14680063"})
+            with mock.patch.object(sess, "open_seek_range", side_effect=RuntimeError("503 upstream down")):
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    r = urllib.request.urlopen(req, timeout=8)
+                    r.read()
+            self.assertEqual(ctx.exception.code, 503)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_stream_session_4k_expands_head_and_avoids_20s_tail_lockout(self):
+        big_media = b"\x1a\x45\xdf\xa3" + (b"X" * (600 * 1024))
+        srv = _TestServer(media_bytes=big_media)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            u = f"http://127.0.0.1:{srv.server_port}/remux4k.mkv"
+            sess = app.StreamSession(u, seek_url=u)
+            with mock.patch.object(sess, "adaptive_head_bytes", return_value=app.HEAD_CACHE_BYTES_4K):
+                sess.ensure_init()
+            self.assertGreaterEqual(len(sess.head_buf), app.HEAD_CACHE_BYTES_4K)
+            self.assertLessEqual(app.TAIL_FAIL_COOLDOWN_SEC, 3.0)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

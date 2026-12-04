@@ -403,7 +403,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "2.6.7"
+APP_VERSION = "2.6.8"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -537,7 +537,7 @@ class _PooledHTTPResponse:
     def read(self, amt=None):
         return self._resp.read(amt)
 
-    def read1(self, amt=32768):
+    def read1(self, amt=65536):
         fn = getattr(self._resp, 'read1', None)
         if fn is not None:
             return fn(amt)
@@ -587,7 +587,7 @@ class _PooledHTTPResponse:
 class _HttpPool:
     """Thread-safe HTTP/1.1 keep-alive pool with redirect following and stale-socket recovery."""
 
-    def __init__(self, max_per_host=4, max_hosts=32, idle_ttl=40.0):
+    def __init__(self, max_per_host=12, max_hosts=48, idle_ttl=60.0):
         self._lock = threading.Lock()
         self._idle = OrderedDict()
         self._max_per_host = max_per_host
@@ -977,12 +977,13 @@ def check_link_alive(url, referer=None):
 
 # ── High-Speed Stream Cache & Hedged Seek Proxy ────────────────────────────────
 
-HEAD_CACHE_BYTES    = 256 * 1024       # 256 KB default header buffer for fast startup
-HEAD_CACHE_BYTES_4K = 512 * 1024       # 512 KB header buffer for large >=12GB 4K remuxes
-TAIL_CACHE_BYTES    = 512 * 1024       # 512 KB normal EOF Cues index
-TAIL_CACHE_BYTES_4K = 2 * 1024 * 1024  # 2 MB EOF Cues index for >=12GB 4K remuxes
-LRU_BLOCK_SIZE      = 1024 * 1024      # 1 MB aligned LRU blocks for fast parallel read/seek
-MAX_LRU_BLOCKS      = 48               # ~48 MB sliding RAM cache per movie (safe on Android)
+HEAD_CACHE_BYTES      = 256 * 1024       # 256 KB default header buffer for fast startup
+HEAD_CACHE_BYTES_4K   = 512 * 1024       # 512 KB header buffer for large >=12GB 4K remuxes
+TAIL_CACHE_BYTES      = 512 * 1024       # 512 KB normal EOF Cues index
+TAIL_CACHE_BYTES_4K   = 2 * 1024 * 1024  # 2 MB EOF Cues index for >=12GB 4K remuxes
+TAIL_FAIL_COOLDOWN_SEC = 2.0             # Brief cooldown before retrying failed EOF tail probes
+LRU_BLOCK_SIZE        = 1024 * 1024      # 1 MB aligned LRU blocks for fast parallel read/seek
+MAX_LRU_BLOCKS        = 96               # ~96 MB sliding RAM lookahead cache for 90GB 4K remuxes
 MAX_SESSIONS        = 2
 
 _BW_LOCK = threading.Lock()
@@ -1234,7 +1235,7 @@ class StreamSession:
         self._handoff_pos = 0
         self._handoff_ts = 0.0
         self._prefetch_inflight = set()
-        self._prefetch_sem = threading.Semaphore(4)
+        self._prefetch_sem = threading.Semaphore(6)
         self._mirror_bw_lock = threading.Lock()
         self._mirror_bps = {}
         self._mirror_fail_at = {}
@@ -1333,13 +1334,13 @@ class StreamSession:
 
         return [u for _, u in sorted(enumerate(raw), key=_rank)]
 
-    def open_seek_range(self, primary_seek, range_hdr, cur_pos=0, timeout=4.5):
+    def open_seek_range(self, primary_seek, range_hdr, cur_pos=0, timeout=4.5, hedges=(3, 4)):
         """Opens a byte-range request, rejecting silent HTTP 200 full-file fallbacks and failing over fast."""
         last_err = None
         last_416 = None
         for cand_url in self.seek_candidates(primary_seek):
             try:
-                resp, st = open_upstream_range(cand_url, range_hdr=range_hdr, hedges=(3, 4), timeout=timeout)
+                resp, st = open_upstream_range(cand_url, range_hdr=range_hdr, hedges=hedges, timeout=timeout)
                 if cur_pos > 0 and st == 200:
                     # Upstream ignored Range and returned byte 0; never corrupt a seek response
                     try:
@@ -1495,6 +1496,31 @@ class StreamSession:
             if not self.is_sub and seek_probe['total']:
                 self.total_size = seek_probe['total']
 
+            # Expand head buffer up to 512KB for large 4K MKVs or when Tracks/Duration exceed 256KB
+            want_head = self.adaptive_head_bytes(self.total_size)
+            if self.sub_size is not None:
+                want_head = min(want_head, self.sub_size)
+            elif self.total_size:
+                want_head = min(want_head, self.total_size)
+            if self.head_buf and len(self.head_buf) < want_head and self.seek_candidates(self.seek_url or ''):
+                try:
+                    ext_start = len(self.head_buf)
+                    ext_end = want_head - 1
+                    resp_ext, st_ext, _ = self.open_seek_range(
+                        self.seek_url or '',
+                        self.upstream_range(ext_start, ext_end),
+                        cur_pos=ext_start,
+                        timeout=4.5,
+                        hedges=(2, 3),
+                    )
+                    with resp_ext:
+                        if st_ext in (200, 206):
+                            extra = self._read_exact(resp_ext, ext_end - ext_start + 1)
+                            if extra:
+                                self.head_buf += extra
+                except Exception:
+                    pass
+
             self.media_info = parse_mkv_media_info(self.head_buf, self.tail_buf)
             self.initialized = True
             self._maybe_start_tail_async()
@@ -1517,10 +1543,13 @@ class StreamSession:
                             self.total_size = actual_total
                 self.tail_start = ts
                 self.tail_buf = self._read_exact(resp, self.total_size - ts)
+                self.tail_failed_at = 0.0
+                if self.tail_buf and (not (self.media_info or {}).get('duration_sec') or not (self.media_info or {}).get('audio_tracks')):
+                    self.media_info = parse_mkv_media_info(self.head_buf, self.tail_buf)
         except Exception:
             self.tail_failed_at = time.time()
 
-    def prefetch_ahead(self, start_offset, primary_seek='', blocks=4):
+    def prefetch_ahead(self, start_offset, primary_seek='', blocks=8):
         """Background-prefetches upcoming aligned LRU blocks in parallel across range connections."""
         if self.compress_method == 8 or not self.total_size or start_offset < 0:
             return
@@ -1554,7 +1583,7 @@ class StreamSession:
                 if blk_end < blk_start:
                     return
                 t0 = time.monotonic()
-                resp, st, used_u = self.open_seek_range(primary_seek, self.upstream_range(blk_start, blk_end), cur_pos=blk_start, timeout=5.0)
+                resp, st, used_u = self.open_seek_range(primary_seek, self.upstream_range(blk_start, blk_end), cur_pos=blk_start, timeout=5.0, hedges=(2, 3))
                 with resp:
                     if st in (200, 206):
                         data = self._read_exact(resp, blk_end - blk_start + 1)
@@ -2985,7 +3014,7 @@ def get_latest_hdhub4u_movies(page=1, category='', filter_links=True, max_items=
 
     if not merged and not cat:
         try:
-            merged = fetch_4khdhub_catalog(page=p) or []
+            merged = get_latest_4k_movies(page=p) or []
         except Exception:
             pass
 
@@ -3030,7 +3059,7 @@ def get_home_hub(force_refresh=False):
 
     if not out.get("latest"):
         try:
-            fb_cards = fetch_4khdhub_catalog(page=1) or []
+            fb_cards = get_latest_4k_movies(page=1) or []
             if fb_cards:
                 out["latest"] = fb_cards
         except Exception:
@@ -4000,7 +4029,10 @@ def _parse_hdhub4u_series_post(post_url, html, decode_gm=True):
     seen_pack = set()
     ep_dl_rows = []
     ep_hls_rows = []
+    ep_multi_map = {}  # {ep_num: [(q_lbl, link), ...]}
+    ep_hl_single = {}  # {ep_num: hls_link}
     ep_counter = 0
+    pending_ep_num = None
 
     for hm in re.finditer(r'<h[1-6][^>]*>(.*?)</h[1-6]>', body, re.S | re.I):
         block = hm.group(1)
@@ -4011,13 +4043,15 @@ def _parse_hdhub4u_series_post(post_url, html, decode_gm=True):
             if any(k in href.lower() for k in _SKIP_LINK_WORDS):
                 continue
             anchors.append((_clean_tag_text(am.group(2)), href))
-        if not anchors:
-            continue
 
         ep_m = re.search(r'\bEPiSODE\s*0*(\d+)\b', plain, re.I)
         if ep_m:
             ep_counter += 1
             ep_num = int(ep_m.group(1))
+            if not anchors:
+                pending_ep_num = ep_num
+                continue
+            pending_ep_num = None
             ep_lbl = f"EP-{ep_num:02d}"
             dl_link = None
             hls_link = None
@@ -4043,6 +4077,39 @@ def _parse_hdhub4u_series_post(post_url, html, decode_gm=True):
                 })
             continue
 
+        # Multi-heading episode format: <h4>EPiSODE 1</h4> followed by <h4>720p - Drive | Instant</h4>, <h4>1080p - Drive</h4>
+        if pending_ep_num is not None and anchors:
+            pl_low = plain.lower()
+            is_pack_row = any(
+                '/packs/' in href.lower() or re.search(r'\bpack\b', atxt.lower())
+                for atxt, href in anchors
+            )
+            if not is_pack_row:
+                q_tag = '4K' if re.search(r'2160p|4k|uhd', pl_low) else (
+                    '1080p' if '1080p' in pl_low else (
+                        '720p' if '720p' in pl_low else ('480p' if '480p' in pl_low else 'HD')
+                    )
+                )
+                picked_dl = None
+                for atxt, href in anchors:
+                    lh = href.lower()
+                    if 'hdstream4u.com' in lh and pending_ep_num not in ep_hl_single:
+                        ep_hl_single[pending_ep_num] = href
+                    elif any(h in lh for h in ('greenmotors.', 'hblinks.', 'hubcloud.', 'hubdrive.', 'hubcdn.')):
+                        if not picked_dl or 'hubcloud.' in lh or 'hubdrive.' in lh:
+                            if 'hubcloud.' in lh:
+                                picked_dl = href
+                            elif not picked_dl and ('hubdrive.' in lh or 'greenmotors.' in lh or 'hblinks.' in lh or 'hubcdn.' in lh):
+                                picked_dl = href
+                if picked_dl:
+                    ep_multi_map.setdefault(pending_ep_num, []).append((q_tag, picked_dl))
+                continue
+        if any(q in plain.lower() for q in ('pack', 'zip', 'season')):
+            pending_ep_num = None
+
+        if not anchors:
+            continue
+
         # Season / Complete Pack rows above single episodes
         for atxt, href in anchors:
             pu = urllib.parse.urlparse(href)
@@ -4061,6 +4128,36 @@ def _parse_hdhub4u_series_post(post_url, html, decode_gm=True):
                 "title": atxt or "Season Pack",
                 "size": sz_m.group(1).strip() if sz_m else "",
                 "link": href
+            })
+
+    if not ep_dl_rows and ep_multi_map:
+        all_multi_links = [lnk for pairs in ep_multi_map.values() for _, lnk in pairs]
+        gm_multi_map = _decode_greenmotors_map(all_multi_links) if decode_gm else {}
+        for en in sorted(ep_multi_map.keys()):
+            pairs = ep_multi_map[en]
+            ep_lbl = f"EP-{en:02d}"
+            q_list = []
+            for qt, raw_lnk in pairs:
+                fin_lnk = gm_multi_map.get(raw_lnk, raw_lnk)
+                if decode_gm and 'greenmotors.' in raw_lnk and not _is_playable_resolved_host(fin_lnk):
+                    continue
+                q_list.append({"title": f"{ep_lbl} {qt}", "link": fin_lnk})
+            if q_list:
+                # Prefer fastest-start quality as primary row link while exposing all qualities inside player
+                pref_lnk = q_list[0]["link"]
+                ep_dl_rows.append({
+                    "ep_label": ep_lbl,
+                    "title": f"Episode {en} ({' / '.join(q['title'].split()[-1] for q in q_list)})",
+                    "size": "Multi-Quality",
+                    "link": pref_lnk,
+                    "qualities": q_list,
+                })
+        for en in sorted(ep_hl_single.keys()):
+            ep_hls_rows.append({
+                "ep_label": f"EP-{en:02d}",
+                "title": f"Episode {en} (Instant HLS Stream)",
+                "size": "Adaptive HLS",
+                "link": ep_hl_single[en],
             })
 
     if packs and decode_gm:
@@ -4610,7 +4707,7 @@ def resolve_hubcloud(input_url):
                 fut_map = {ex.submit(_probe_spec, spec): idx for idx, spec in enumerate(raw_specs)}
                 pending = set(fut_map.keys())
                 results_by_idx = {}
-                hard_deadline = time.monotonic() + 3.6
+                hard_deadline = time.monotonic() + 5.5
                 grace_deadline = None
                 while pending:
                     now_m = time.monotonic()
@@ -4744,13 +4841,13 @@ def resolve_hubcloud(input_url):
         ]
         fallback_range_urls = alive_range_urls + extra_range_urls
 
-        # Prefer R2 (30MB/s + native 206) > Google CDN paired with Range mirror (alive OR hedged worker/pd/r2) > PixelDrain > Worker
+        # Prefer R2 (30MB/s + native 206) > Google CDN paired with VERIFIED alive Range mirror > PixelDrain > Worker
         if r2_m:
             best_stream_url = r2_m['url']
             seek_stream_url = r2_m['url']
         elif google_cdn_m:
             best_stream_url = google_cdn_m['url']
-            seek_cand = worker_m or pd_m or any_worker_m or pd_any_m or r2_any_m
+            seek_cand = worker_m or pd_m
             seek_stream_url = seek_cand['url'] if seek_cand else None
         elif pd_m:
             best_stream_url = pd_m['url']
@@ -4761,7 +4858,7 @@ def resolve_hubcloud(input_url):
         else:
             working_mirrors = [m for m in mirrors if m['alive']]
             best_stream_url = working_mirrors[0]['url'] if working_mirrors else (mirrors[0]['url'] if mirrors else None)
-            seek_cand = r2_any_m or worker_m or pd_m or any_worker_m or pd_any_m
+            seek_cand = worker_m or pd_m or r2_m
             seek_stream_url = seek_cand['url'] if seek_cand else (best_stream_url if is_range_capable(best_stream_url) else None)
 
         if not best_stream_url:
@@ -9602,7 +9699,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 return;
             }
             if (data.is_series && data.seasons && data.seasons.length) {
-                activeSeriesData.seasons = data.seasons;
+                const prevSeasons = Array.isArray(activeSeriesData.seasons) ? activeSeriesData.seasons : [];
+                const seenT = new Set(data.seasons.map(s => s && s.title).filter(Boolean));
+                activeSeriesData.seasons = [...data.seasons, ...prevSeasons.filter(s => s && !seenT.has(s.title))];
                 _syncSeasonSelects(activeSeriesData, 'season:0');
                 renderSeriesEpisodes();
                 _refreshDetailPlayCta();
@@ -13786,10 +13885,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Length', str(end_b - start_b + 1))
         self.end_headers()
 
-    def _stream_parallel_blocks(self, sess, primary_seek, cur_pos, eff_end):
-        """Streams aligned 1MB blocks via 4 concurrent range workers so 50-90GB 4K remuxes stay smooth.
+    def _stream_parallel_blocks(self, sess, primary_seek, cur_pos, eff_end, send_headers_fn=None):
+        """Streams aligned 1MB blocks via concurrent range workers so 50-90GB 4K remuxes stay smooth.
         Returns None on client disconnect, or next unread byte offset if fallback is needed."""
         chunks_written = 0
+        headers_dispatched = (send_headers_fn is None)
         try:
             while eff_end is None or cur_pos <= eff_end:
                 if sess.total_size and cur_pos >= sess.total_size:
@@ -13800,9 +13900,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     has_cur = blk_idx in sess.lru
                     cur_inflight = blk_idx in sess._prefetch_inflight
                 if not has_cur and not cur_inflight:
-                    sess.prefetch_ahead(blk_idx * LRU_BLOCK_SIZE, primary_seek, blocks=6)
+                    sess.prefetch_ahead(blk_idx * LRU_BLOCK_SIZE, primary_seek, blocks=8)
                 else:
-                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=6)
+                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=8)
                 blk = sess.wait_or_get_block(blk_idx, timeout=4.5)
                 if blk is None or blk_off >= len(blk):
                     return cur_pos
@@ -13810,17 +13910,20 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 want = min(avail, eff_end - cur_pos + 1) if eff_end is not None else avail
                 if want <= 0:
                     break
+                if not headers_dispatched:
+                    send_headers_fn()
+                    headers_dispatched = True
                 end_slice = blk_off + want
                 pos = blk_off
                 while pos < end_slice:
-                    step = min(65536 if chunks_written < 4 else 131072, end_slice - pos)
+                    step = min(65536 if chunks_written < 2 else 262144, end_slice - pos)
                     self.wfile.write(blk[pos:pos + step])
                     chunks_written += 1
                     pos += step
                     if chunks_written <= 4:
                         self.wfile.flush()
                 cur_pos += want
-                sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=6)
+                sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=8)
             return cur_pos
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
             return None
@@ -13841,7 +13944,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 try:
                     read_fn = getattr(resp, 'read1', resp.read)
                     while True:
-                        want = 65536 if chunks_written < 4 else 131072
+                        want = 65536 if chunks_written < 2 else 262144
                         if end_byte is not None:
                             rem = end_byte - cur_pos + 1
                             if rem <= 0:
@@ -13891,7 +13994,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                 sess.put_lru_bytes(blk_idx * LRU_BLOCK_SIZE, bytes(blk_buf))
                                 blk_buf = None
                                 if can_resume and (end_byte is None or (end_byte - cur_pos) > LRU_BLOCK_SIZE):
-                                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, upstream_url, blocks=4)
+                                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, upstream_url, blocks=8)
                 finally:
                     try:
                         resp.close()
@@ -14100,8 +14203,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
             tail_probe_win = max(2 * 1024 * 1024, sess.adaptive_tail_bytes(total_sz) + 2 * 1024 * 1024)
 
-            # Fast-fail duplicate MKV tail probes if worker quota is exhausted on tail
-            if total_sz and start_byte >= max(0, total_sz - tail_probe_win) and not sess.tail_buf and (time.time() - sess.tail_failed_at) < 20.0:
+            # Fast-fail duplicate MKV tail probes briefly if worker quota is exhausted on tail
+            if total_sz and start_byte >= max(0, total_sz - tail_probe_win) and not sess.tail_buf and (time.time() - sess.tail_failed_at) < TAIL_FAIL_COOLDOWN_SEC:
                 self.send_response(416)
                 self.send_header('Content-Range', f'bytes */{total_sz}')
                 self.end_headers()
@@ -14186,10 +14289,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             # Fast multi-connection block pipeline for mid-movie seeks & 50-90GB 4K playback
             if total_sz and not is_tail_probe and (end_byte is None or (end_byte - cur_pos) >= LRU_BLOCK_SIZE):
                 eff_end = end_byte if end_byte is not None else (total_sz - 1)
-                if not headers_sent:
-                    self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
-                    headers_sent = True
-                next_pos = self._stream_parallel_blocks(sess, seek_upstream, cur_pos, eff_end)
+                def _dispatch_seek_headers():
+                    nonlocal headers_sent
+                    if not headers_sent:
+                        self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
+                        headers_sent = True
+                next_pos = self._stream_parallel_blocks(
+                    sess, seek_upstream, cur_pos, eff_end,
+                    send_headers_fn=None if headers_sent else _dispatch_seek_headers
+                )
                 if next_pos is None or next_pos > eff_end:
                     return
                 cur_pos = next_pos
@@ -15649,8 +15757,11 @@ def _prepare_play_target(body, srv_port=None):
         if details_obj:
             if details_obj.get('title') and (not title_val or title_val == 'StreamHub Cinema'):
                 title_val = details_obj['title']
-            if details_obj.get('qualities') and not raw_q_source:
-                raw_q_source = list(details_obj['qualities'])
+            d_quals = details_obj.get('qualities') or []
+            # Never replace an explicit episode link (e.g., from an unpacked 4K series pack) with series-wide packs
+            link_is_in_dquals = bool(hdhub_link and any(str(q.get('link', '')).strip() == hdhub_link for q in d_quals))
+            if d_quals and not raw_q_source and (not hdhub_link or not details_obj.get('is_series') or link_is_in_dquals):
+                raw_q_source = list(d_quals)
             elif details_obj.get('is_series') and not hdhub_link:
                 seasons = details_obj.get('seasons') or []
                 if seasons:
@@ -15698,6 +15809,7 @@ def _prepare_play_target(body, srv_port=None):
                 f"{q_opt.get('short_label', '')} {q_opt.get('label', '')} {q_opt.get('raw_title', '')}"
             )
 
+    resolved_raw_title = ''
     # Resolve best candidate if no direct stream_url yet
     if not is_offline_local and not stream_url:
         if not allow_4k_cur and _is_4khdhub_url(movie_permalink):
@@ -15713,21 +15825,22 @@ def _prepare_play_target(body, srv_port=None):
             msg4k = "This is a 4K Ultra title — unlock with a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
             return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
 
-        if hdhub_link and (not quality_options or selected_q_id is not None or not movie_permalink):
+        if hdhub_link and (not quality_options or selected_q_id is not None or not movie_permalink or not any(q.get('hdhub_link') == hdhub_link for q in quality_options)):
             cand_indices = []
-            if quality_options:
+            if quality_options and (selected_q_id is not None or any(q.get('hdhub_link') == hdhub_link for q in quality_options)):
                 if selected_q_id is not None and 0 <= selected_q_id < len(quality_options):
                     cand_indices.append(selected_q_id)
                 for idx_q, q_opt in enumerate(quality_options):
                     if q_opt.get('hdhub_link') == hdhub_link and idx_q not in cand_indices:
                         cand_indices.insert(0, idx_q)
-            cand_indices = [i for i in cand_indices if not quality_options[i].get('locked_4k')]
-            if not cand_indices and quality_options and any(q.get('locked_4k') for q in quality_options):
-                playable_non4k = [q['id'] for q in quality_options if not q.get('locked_4k')]
-                if not playable_non4k:
-                    msg4k = "4K Ultra playback requires a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
-                    return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
-                cand_indices = playable_non4k[:4]
+            if cand_indices:
+                cand_indices = [i for i in cand_indices if not quality_options[i].get('locked_4k')]
+                if not cand_indices and any(q.get('locked_4k') for q in quality_options):
+                    playable_non4k = [q['id'] for q in quality_options if not q.get('locked_4k')]
+                    if not playable_non4k:
+                        msg4k = "4K Ultra playback requires a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
+                        return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
+                    cand_indices = playable_non4k[:4]
             if not cand_indices:
                 cand_links = [(0, hdhub_link, '')]
             else:
@@ -15797,8 +15910,12 @@ def _prepare_play_target(body, srv_port=None):
         cm = int(resolved.get('compress_method', 0) or 0)
         sid_val = str(resolved.get('sid', '') or '')
         resolved_size_str = str(resolved.get('size', '') or '')
+        resolved_raw_title = str(resolved.get('title') or '')
+        if not allow_4k_cur and not resolved.get('is_zip') and _is_4k_marker(resolved_raw_title) and not re.search(r'(?:1080p|720p|480p|360p)', resolved_raw_title, re.I):
+            msg4k = "4K Ultra playback requires a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
+            return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
         if not title_val or title_val == 'StreamHub Cinema':
-            title_val = str(resolved.get('title') or 'StreamHub Cinema')
+            title_val = resolved_raw_title or 'StreamHub Cinema'
         if sid_val and not backups:
             sinfo2 = get_short_stream(sid_val)
             if sinfo2:
@@ -15816,8 +15933,8 @@ def _prepare_play_target(body, srv_port=None):
     if quality_options and selected_q_id is not None and 0 <= int(selected_q_id) < len(quality_options):
         est_size_gb = float(quality_options[int(selected_q_id)].get('size_gb', 0) or 0)
     if est_size_gb <= 0.0:
-        est_size_gb = float(_parse_quality_option_meta(f"{resolved_size_str} {body.get('size', '')} {title_val}").get('size_gb', 0) or 0)
-    is_4k_stream = bool(est_size_gb >= 15.0 or _is_4k_marker(f"{active_quality_label} {title_val}"))
+        est_size_gb = float(_parse_quality_option_meta(f"{resolved_size_str} {body.get('size', '')} {resolved_raw_title} {title_val}").get('size_gb', 0) or 0)
+    is_4k_stream = bool(est_size_gb >= 15.0 or _is_4k_marker(f"{active_quality_label} {resolved_raw_title} {title_val}"))
 
     use_port = int(srv_port or PORT)
     duration_ms_hint = 0
@@ -15867,7 +15984,7 @@ def _prepare_play_target(body, srv_port=None):
             final_target = proxy_url
 
     if not active_quality_label:
-        active_quality_label = 'Auto HLS' if is_hls else _parse_quality_option_meta(title_val).get('short_label', 'HD')
+        active_quality_label = 'Auto HLS' if is_hls else _parse_quality_option_meta(f"{resolved_raw_title} {title_val}").get('short_label', 'HD')
     if not quality_options:
         # Expose mirror fallback options if multiple direct CDNs exist (e.g. for series episodes)
         alt_opts = [{

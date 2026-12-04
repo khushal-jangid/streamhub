@@ -1,15 +1,15 @@
 {
-    "version": "2.6.7",
-    "apk_version": "2.6.7",
+    "version": "2.6.8",
+    "apk_version": "2.6.8",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.7/StreamHub.apk",
-    "apk_sha256": "bb646fa0260a07718a73b8c9e4a2f05894a294e5f6f4ec6a76840ab637b0867b",
-    "apk_size_bytes": 78155224,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.7/streamhub_app.py",
-    "py_sha256": "e097153d8e7d1a8de669fb5cb6b9246d7ea2f02422bc5770bbc2d9017826bd51",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.8/StreamHub.apk",
+    "apk_sha256": "c6acb4c2b5fcf3637d2c9fe60a494ec28c210f2206ad397330f3b74af3392bbe",
+    "apk_size_bytes": 78159200,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.8/streamhub_app.py",
+    "py_sha256": "6b6cabffe82dbec0f8c0cdbeb3512e5e428d40296133e1b7b361e0c3812429f2",
     "min_apk_version_code": 19,
-    "notes": "v2.6.7 (Netflix-Style VIP Plan Cards UI): Redesigned the VIP Plans & Unlock screen for phone & desktop with Netflix-style gradient tier cards, Most Recommended pill, swipeable phone cards + quick tabs, and crisp quality checklists while keeping all plan charges unchanged."
+    "notes": "v2.6.8 (4K Seek, Panchayat S5 4K & 90GB Speed Engine Fix): Fixes series pack episodes being silently replaced by non-seekable 480p ZIPs; parses multi-heading web series episodes directly; prevents empty 206 responses on failed seeks; expands 4K MKV 512KB head cache & 96MB lookahead with 3.2s Android 4K buffering + SW decode fallback; verifies live seek mirrors and increases HTTP keep-alive concurrency for faster high-bitrate playback."
 }
