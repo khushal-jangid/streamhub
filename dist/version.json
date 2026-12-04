@@ -1,15 +1,15 @@
 {
-    "version": "2.6.9",
-    "apk_version": "2.6.9",
+    "version": "2.6.10",
+    "apk_version": "2.6.10",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.9/StreamHub.apk",
-    "apk_sha256": "e057adc25f8605f1380ccf7eede31c676f6aeffb4f72741f061de94946fdcde7",
-    "apk_size_bytes": 78164292,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.9/streamhub_app.py",
-    "py_sha256": "53b7a9016ccd18a39dfe0e173b067c1c267f2b9f1a9cc5ace51af59006e34132",
-    "min_apk_version_code": 23,
-    "notes": "v2.6.9 (Speed Boost & Progressive 4K Streaming Fix): Fixes v2.6.8 playback/seek stalls with progressive chunked block streaming (0.37s seek TTFB), eliminates redundant byte-0 and 4K head round-trips, pauses background prewarming during active playback, speeds up cold Home Hub loading, enables WebView poster caching, and slashes LibVLC startup/seek buffering back to fast 450-1350ms thresholds."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.10/StreamHub.apk",
+    "apk_sha256": "026c3e3ecb814e79fdf1af1f2142c770ebbda65aec113fac2b551e4c1a9765b",
+    "apk_size_bytes": 78175652,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.10/streamhub_app.py",
+    "py_sha256": "5089ff29055f8aad627d6822beaac5a84bbb728a5342e1f9bdf8a12f3641c9d9",
+    "min_apk_version_code": 24,
+    "notes": "v2.6.10 (Turbo Playback Startup & Seek Overhaul): Caches shared TLS context (~236ms saved per HTTPS socket), ranks R2/CDN mirrors by real 64KB speed and protects R2 discovery against worker/slow-CDN cutoffs, extends parallel multi-socket acceleration (4x256KB / 12-socket lookahead) down to >=16MB titles, Block-0 remainders, and unaligned mid-block seeks, adds epoch seek cancellation + EOF tail coalescing + 403 head failover, protects Cloudflare workers from rate-limit floods, and passes MKV :start-time directly on Android resume."
 }

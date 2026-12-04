@@ -427,6 +427,478 @@ class FastBackendResolutionTests(unittest.TestCase):
         self.assertTrue(cfg.get("is_4k"))
         self.assertGreaterEqual(float(cfg.get("estimated_size_gb", 0)), 60.0)
 
+    def test_http_pool_reuses_shared_ssl_context(self):
+        ctx1 = app._HTTP_POOL._ssl_context()
+        ctx2 = app._HTTP_POOL._ssl_context()
+        self.assertIsNotNone(ctx1)
+        self.assertIs(ctx1, ctx2, "_HttpPool must reuse a cached SSLContext instead of reloading root certs per socket")
+        self.assertGreaterEqual(app._HTTP_POOL._max_per_host, 20)
+
+    def test_resolve_hubcloud_prefers_faster_r2_and_seeds_mirror_bw(self):
+        fake_html = """
+        <html><head><title>Fast Ranked Movie.mkv</title></head><body>
+        <span id="size">3.2 GB</span>
+        <a href="https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/slow.mkv">FSL Server</a>
+        <a href="https://556138dca7367763ed46eecaa4284eca.r2.cloudflarestorage.com/hub3/fast.mkv">FSLv2 Server</a>
+        </body></html>
+        """
+        slow_u = "https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/slow.mkv"
+        fast_u = "https://556138dca7367763ed46eecaa4284eca.r2.cloudflarestorage.com/hub3/fast.mkv"
+
+        def _fake_fetch(u, referer=None, extra_headers=None, timeout=15):
+            return fake_html, u
+
+        def _fake_alive(u, referer=None):
+            if "ea440757" in u:
+                app._record_probe_bps(u, 110_000)
+                return True
+            if "556138dc" in u:
+                time.sleep(0.18)
+                app._record_probe_bps(u, 1_800_000)
+                return True
+            return False
+
+        with (
+            mock.patch.object(app, "fetch_html", side_effect=_fake_fetch),
+            mock.patch.object(app, "check_link_alive", side_effect=_fake_alive),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/rank_test")
+
+        self.assertTrue(res.get("success"))
+        self.assertEqual(res.get("stream_url"), fast_u, f"Expected faster FSLv2 mirror to beat slow FSL mirror, got {res.get('stream_url')}")
+        sess = app.get_stream_session(fast_u, fast_u, backup_urls=[slow_u])
+        self.assertGreater(sess._mirror_bps.get(fast_u, 0), 1_000_000)
+
+    def test_stream_session_seek_cancels_stale_epoch_and_coalesces_tail(self):
+        import urllib.parse
+        import urllib.request
+
+        media = bytes((i % 251) for i in range(12 * 1024 * 1024))
+        tail_reqs = 0
+        req_lock = threading.Lock()
+
+        class _TailCoalesceHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                nonlocal tail_reqs
+                rng = self.headers.get("Range", "")
+                start, end = 0, len(media) - 1
+                if rng.startswith("bytes="):
+                    sp, ep = rng[6:].split("-", 1)
+                    start = int(sp) if sp else 0
+                    end = min(int(ep), len(media) - 1) if ep else len(media) - 1
+                if start >= len(media) - 1024 * 1024:
+                    with req_lock:
+                        tail_reqs += 1
+                    time.sleep(0.25)
+                body = media[start:end + 1]
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(media)}")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        class _TailSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _TailSrv(("127.0.0.1", 0), _TailCoalesceHandler)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        pth = threading.Thread(target=proxy.serve_forever, daemon=True)
+        pth.start()
+        try:
+            app._SESSIONS.clear()
+            up_u = f"http://127.0.0.1:{httpd.server_port}/coalesce.mkv"
+            sess = app.get_stream_session(up_u, up_u)
+            ep0 = sess.note_foreground_seek(0)
+            ep1 = sess.note_foreground_seek(8 * 1024 * 1024)
+            self.assertGreater(ep1, ep0, "Far seek >4MB must bump seek_epoch so stale prefetch workers stop")
+
+            sess.ensure_init()
+            q_u = urllib.parse.quote(up_u, safe="")
+            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+            tail_off = len(media) - 65536
+            req = urllib.request.Request(p_url, headers={"Range": f"bytes={tail_off}-{len(media)-1}"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                got = resp.read()
+            self.assertEqual(got, media[tail_off:])
+            self.assertEqual(tail_reqs, 1, f"Expected proxy tail request to coalesce with ensure_init _fetch_tail, got {tail_reqs} upstream tail fetches")
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_stream_parallel_blocks_splits_slow_1mb_foreground_block(self):
+        import urllib.parse
+        import urllib.request
+
+        requested_ranges = []
+        fake_total = 4 * 1024 * 1024 * 1024
+
+        class _HalfTrackHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                rng = self.headers.get("Range", "")
+                requested_ranges.append(rng)
+                sp, ep = rng[6:].split("-", 1)
+                start = int(sp)
+                end = int(ep) if ep else min(start + 1024 * 1024 - 1, fake_total - 1)
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{fake_total}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                self.wfile.write(b"S" * length)
+
+        class _HalfSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _HalfSrv(("127.0.0.1", 0), _HalfTrackHandler)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        pth = threading.Thread(target=proxy.serve_forever, daemon=True)
+        pth.start()
+        try:
+            app._SESSIONS.clear()
+            up_u = f"http://127.0.0.1:{httpd.server_port}/slow_r2.mkv"
+            sess = app.get_stream_session(up_u, up_u)
+            sess.total_size = fake_total
+            sess.head_buf = b"\x1a\x45\xdf\xa3" + b"0" * 1020
+            sess.initialized = True
+            sess.record_mirror_bw(up_u, 250_000)
+
+            q_u = urllib.parse.quote(up_u, safe="")
+            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+            req = urllib.request.Request(p_url, headers={"Range": "bytes=2097152-3145727"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                got = resp.read()
+            self.assertEqual(len(got), 1048576)
+            self.assertIn("bytes=2097152-2621439", requested_ranges, f"Expected first 512KB split range on slow mirror, got {requested_ranges}")
+            self.assertIn("bytes=2621440-3145727", requested_ranges, f"Expected second 512KB split range in parallel on slow mirror, got {requested_ranges}")
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_unaligned_seek_prefix_splits_parallel_on_throttled_mirror(self):
+        import urllib.parse
+        import urllib.request
+
+        requested_ranges = []
+        fake_total = 4 * 1024 * 1024 * 1024
+
+        class _PrefixHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                rng = self.headers.get("Range", "")
+                requested_ranges.append(rng)
+                sp, ep = rng[6:].split("-", 1)
+                start = int(sp)
+                end = int(ep) if ep else min(start + 1024 * 1024 - 1, fake_total - 1)
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{fake_total}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                payload = bytes([((start + i) // 4096) % 251 for i in range(length)])
+                self.wfile.write(payload)
+
+        class _PrefixSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _PrefixSrv(("127.0.0.1", 0), _PrefixHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            app._SESSIONS.clear()
+            up_u = f"http://127.0.0.1:{httpd.server_port}/throttled.mkv"
+            sess = app.get_stream_session(up_u, up_u)
+            sess.total_size = fake_total
+            sess.head_buf = b"\x1a\x45\xdf\xa3" + b"0" * 1020
+            sess.initialized = True
+            sess.record_mirror_bw(up_u, 120_000)
+
+            start_off = 10 * 1024 * 1024 + 400_000
+            end_off = start_off + 2 * 1024 * 1024 - 1
+            q_u = urllib.parse.quote(up_u, safe="")
+            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+            req = urllib.request.Request(p_url, headers={"Range": f"bytes={start_off}-{end_off}"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                got = resp.read()
+            self.assertEqual(len(got), 2 * 1024 * 1024)
+            expected = bytes([((start_off + i) // 4096) % 251 for i in range(len(got))])
+            self.assertEqual(got, expected)
+            # 648576-byte prefix (10MB+400000 .. 11MB-1) should NOT be fetched as one unsplit request
+            align_end = 11 * 1024 * 1024 - 1
+            self.assertNotIn(f"bytes={start_off}-{align_end}", requested_ranges, f"Prefix should be split on 120KB/s mirror: {requested_ranges}")
+            prefix_reqs = [r for r in requested_ranges if r.startswith(f"bytes={start_off}-")]
+            self.assertTrue(prefix_reqs, f"Expected split prefix starting at {start_off}, got {requested_ranges}")
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_prefetch_near_block_splits_on_throttled_mirror(self):
+        requested_ranges = []
+        fake_total = 2 * 1024 * 1024 * 1024
+
+        class _PfHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                rng = self.headers.get("Range", "")
+                requested_ranges.append(rng)
+                sp, ep = rng[6:].split("-", 1)
+                start, end = int(sp), int(ep)
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{fake_total}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                self.wfile.write(b"P" * length)
+
+        class _PfSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _PfSrv(("127.0.0.1", 0), _PfHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            up_u = f"http://127.0.0.1:{httpd.server_port}/pf.mkv"
+            sess = app.StreamSession(up_u, seek_url=up_u)
+            sess.total_size = fake_total
+            sess.initialized = True
+            sess.record_mirror_bw(up_u, 110_000)
+            sess.prefetch_ahead(4 * 1024 * 1024, up_u, blocks=2)
+            blk = sess.wait_or_get_block(4, timeout=5.0)
+            self.assertIsNotNone(blk)
+            self.assertEqual(len(blk), app.LRU_BLOCK_SIZE)
+            blk4_start = 4 * 1024 * 1024
+            blk4_end = blk4_start + 1024 * 1024 - 1
+            self.assertNotIn(f"bytes={blk4_start}-{blk4_end}", requested_ranges, f"Near lookahead block should split on 110KB/s mirror: {requested_ranges}")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_ensure_init_expands_head_via_google_handoff_not_slow_seek_mirror(self):
+        seek_requests = []
+        big_stream = b"\x1a\x45\xdf\xa3" + (b"G" * (1024 * 1024))
+
+        class _HandoffHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                if "google" in self.path:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "video/x-matroska")
+                    self.send_header("Content-Length", str(len(big_stream)))
+                    self.end_headers()
+                    self.wfile.write(big_stream)
+                else:
+                    seek_requests.append(self.headers.get("Range", ""))
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes 0-1023/{len(big_stream)}")
+                    self.send_header("Content-Length", "1024")
+                    self.end_headers()
+                    self.wfile.write(big_stream[:1024])
+
+        class _HSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _HSrv(("127.0.0.1", 0), _HandoffHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            g_u = f"http://127.0.0.1:{httpd.server_port}/videoplayback?id=google"
+            s_u = f"http://127.0.0.1:{httpd.server_port}/slow_r2.mkv"
+            sess = app.StreamSession(g_u, seek_url=s_u)
+            with mock.patch.object(app, "is_range_capable", side_effect=lambda u: "videoplayback" not in (u or "")), \
+                 mock.patch.object(sess, "adaptive_head_bytes", return_value=512 * 1024):
+                sess.ensure_init()
+            self.assertGreaterEqual(len(sess.head_buf), 512 * 1024)
+            self.assertFalse(any(r.startswith("bytes=262144-") for r in seek_requests), f"Should expand via handoff instead of seek_url: {seek_requests}")
+        finally:
+            if getattr(sess, "_handoff_resp", None) is not None:
+                try:
+                    sess._handoff_resp.close()
+                except Exception:
+                    pass
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_resolve_hubcloud_waits_for_r2_over_worker_and_rejects_slow_gcdn(self):
+        fake_html = """
+        <html><head><title>4K Movie.mkv</title></head><body>
+        <span id="size">12 GB</span>
+        <a href="https://steep-butterfly.workers.dev/hub/movie.mkv">Worker Server</a>
+        <a href="https://video-downloads.googleusercontent.com/slow_cdn">Google CDN</a>
+        <a href="https://1e944b5039411ad4aa3552df9a08743d.r2.cloudflarestorage.com/hub/movie.mkv">FSLv2 Server</a>
+        </body></html>
+        """
+        r2_u = "https://1e944b5039411ad4aa3552df9a08743d.r2.cloudflarestorage.com/hub/movie.mkv"
+
+        def _fake_alive(u, referer=None):
+            if "workers.dev" in u:
+                app._record_probe_bps(u, 400_000)
+                return True
+            if "googleusercontent.com" in u:
+                time.sleep(0.15)
+                app._record_probe_bps(u, 260_000)
+                return True
+            if "r2.cloudflarestorage.com" in u:
+                time.sleep(0.75)
+                app._record_probe_bps(u, 450_000)
+                return True
+            return False
+
+        with (
+            mock.patch.object(app, "fetch_html", return_value=(fake_html, "https://hubcloud.mov/drive/xyz")),
+            mock.patch.object(app, "check_link_alive", side_effect=_fake_alive),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/xyz")
+
+        self.assertTrue(res.get("success"))
+        self.assertEqual(res.get("stream_url"), r2_u, f"Expected resolved stream to wait for faster R2 instead of worker/slow Google CDN, got {res.get('stream_url')} mirrors={res.get('mirrors')}")
+
+    def test_stream_session_fetch_head_fails_over_on_403_to_backup_r2(self):
+        media = b"\x1a\x45\xdf\xa3" + (b"R" * (512 * 1024))
+
+        class _FailoverHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                if "/worker/" in self.path:
+                    self.send_response(403)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                rng = self.headers.get("Range", "bytes=0-262143")
+                sp, ep = rng[6:].split("-", 1)
+                start, end = int(sp), min(int(ep), len(media) - 1)
+                chunk = media[start:end + 1]
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(media)}")
+                self.send_header("Content-Length", str(len(chunk)))
+                self.end_headers()
+                self.wfile.write(chunk)
+
+        class _FSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _FSrv(("127.0.0.1", 0), _FailoverHandler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            bad_u = f"http://127.0.0.1:{httpd.server_port}/worker/file.mkv"
+            good_u = f"http://127.0.0.1:{httpd.server_port}/r2/file.mkv"
+            sess = app.StreamSession(bad_u, seek_url=bad_u, backup_urls=[good_u])
+            sess.ensure_init()
+            self.assertTrue(sess.head_buf.startswith(b"\x1a\x45\xdf\xa3"), "Expected _fetch_head to fail over to backup R2 on 403")
+            self.assertEqual(sess.stream_url, good_u)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_worker_mirror_avoids_subsplit_and_excessive_prefetch(self):
+        worker_u = "https://fileshub.jiocloud3.workers.dev/movie.mkv"
+        sess = app.StreamSession(worker_u, seek_url=worker_u)
+        sess.total_size = 2 * 1024 * 1024 * 1024
+        sess.initialized = True
+        sess.record_mirror_bw(worker_u, 150_000)
+        parts = sess.compute_parallel_parts(1048576, max_parts=4, primary_seek=worker_u)
+        self.assertEqual(parts, 1, f"workers.dev should avoid parallel subsplit flooding, got {parts}")
+
+        dispatched = []
+        with mock.patch.object(app.threading, "Thread", side_effect=lambda *a, **kw: dispatched.append(kw.get("args") or a) or mock.MagicMock()):
+            sess.prefetch_ahead(4 * 1024 * 1024, worker_u, blocks=9)
+        self.assertLessEqual(len(dispatched), 2, f"workers.dev prefetch should stay <=2 blocks to avoid 429/503, got {len(dispatched)}")
+
+    def test_byte0_block0_remainder_splits_parallel_on_throttled_r2(self):
+        import urllib.parse
+        import urllib.request
+
+        requested_ranges = []
+        fake_total = 400 * 1024 * 1024  # 400 MB
+
+        class _B0Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                rng = self.headers.get("Range", "")
+                requested_ranges.append(rng)
+                sp, ep = rng[6:].split("-", 1)
+                start = int(sp)
+                end = int(ep) if ep else min(start + 1024 * 1024 - 1, fake_total - 1)
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{fake_total}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                self.wfile.write(bytes([((start + i) // 4096) % 251 for i in range(length)]))
+
+        class _B0Srv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _B0Srv(("127.0.0.1", 0), _B0Handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            app._SESSIONS.clear()
+            up_u = f"http://127.0.0.1:{httpd.server_port}/r2_480p.mkv"
+            sess = app.get_stream_session(up_u, up_u)
+            sess.total_size = fake_total
+            sess.head_buf = bytes([((i) // 4096) % 251 for i in range(app.HEAD_CACHE_BYTES)])
+            sess.initialized = True
+            sess.record_mirror_bw(up_u, 115_000)
+
+            q_u = urllib.parse.quote(up_u, safe="")
+            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+            req = urllib.request.Request(p_url, headers={"Range": "bytes=0-2097151"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                got = resp.read()
+            self.assertEqual(len(got), 2 * 1024 * 1024)
+            expected = bytes([(i // 4096) % 251 for i in range(len(got))])
+            self.assertEqual(got, expected)
+            self.assertNotIn("bytes=262144-1048575", requested_ranges, f"Block-0 768KB remainder should split parallel on 115KB/s mirror: {requested_ranges}")
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            httpd.shutdown()
+            httpd.server_close()
+
 
 class FreeTrialAndEmailTests(unittest.TestCase):
     def setUp(self):
@@ -593,7 +1065,7 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertFalse(after_reload["active"])
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "2.6.9")
+        self.assertEqual(app.APP_VERSION, "2.6.10")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
