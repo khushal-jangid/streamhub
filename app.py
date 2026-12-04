@@ -403,7 +403,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "2.6.6"
+APP_VERSION = "2.6.7"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -6247,46 +6247,150 @@ body.sh-vip-4k-locked .sh-4k-opt-card .vip-tag-hd { display: inline; color: #7dd
 body.sh-vip-locked .vip-card-lock,
 body.sh-vip-4k-locked .sh-4k-card-locked .vip-card-lock { display: inline-flex; }
 body.sh-vip-4k-locked .sh-4k-card-locked .vip-4k-lock { display: inline-flex; }
+.vip-nf-hero {
+    text-align: left; padding: 4px 2px 2px;
+}
+.vip-nf-step {
+    font-size: 0.68rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--text-muted); margin-bottom: 4px;
+}
+.vip-nf-heading {
+    font-size: 1.24rem; font-weight: 900; color: #fff; line-height: 1.22; letter-spacing: -0.3px;
+}
+.vip-nf-tabs {
+    display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    background: #141418; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px; padding: 5px; margin: 12px 0 4px;
+}
+.vip-nf-tabs::-webkit-scrollbar { display: none; }
+.vip-nf-tab {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border-radius: 999px; border: none; cursor: pointer;
+    background: transparent; color: #cbd5e1; font-size: 0.74rem; font-weight: 700;
+    white-space: nowrap; transition: background 0.16s, color 0.16s;
+}
+.vip-nf-tab.active {
+    background: #ffffff; color: #09090b; font-weight: 800;
+}
+.vip-nf-tab-badge {
+    font-size: 0.62rem; font-weight: 800; padding: 2px 6px; border-radius: 999px;
+    background: #86efac; color: #052e16; letter-spacing: 0.2px;
+}
 .vip-plans-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: 12px; margin-bottom: 12px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px; padding: 22px 2px 6px; margin-bottom: 10px;
 }
 .vip-plan-item {
-    background: var(--bg); border: 1px solid var(--border); border-radius: 14px;
-    padding: 14px; text-align: left; cursor: pointer; color: var(--text);
-    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
-    transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    position: relative; background: #0e0f14; border: 1.5px solid rgba(255,255,255,0.14);
+    border-radius: 16px; padding: 0; text-align: left; cursor: pointer; color: var(--text);
+    display: flex; flex-direction: column; justify-content: space-between;
+    transition: border-color 0.16s, transform 0.16s, box-shadow 0.16s;
+    overflow: visible;
 }
-.vip-plan-item:hover { border-color: rgba(234, 179, 8, 0.55); transform: translateY(-1px); }
-.vip-plan-item.ultra { border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.06); }
-.vip-plan-item.selected { border-color: #eab308; background: rgba(234, 179, 8, 0.14); box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.35); }
-.vip-plan-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.vip-plan-name { font-size: 0.96rem; font-weight: 800; color: #fff; }
-.vip-plan-badge {
-    font-size: 0.66rem; font-weight: 800; padding: 3px 8px; border-radius: 999px;
-    background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25);
-    white-space: nowrap;
+.vip-plan-item:hover { border-color: rgba(255,255,255,0.34); transform: translateY(-2px); }
+.vip-plan-item.selected {
+    border-color: #ffffff; box-shadow: 0 10px 28px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.22);
 }
-.vip-plan-badge.dl { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
-.vip-plan-badge.ultra { background: rgba(234, 179, 8, 0.18); color: #fde047; border-color: rgba(234, 179, 8, 0.45); }
-.vip-plan-price-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.vip-plan-price { font-size: 1.38rem; font-weight: 900; color: #fde047; line-height: 1.1; }
-.vip-plan-validity { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); }
-.vip-plan-feats { list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 0.74rem; line-height: 1.35; }
-.vip-feat-yes { color: #86efac; }
-.vip-feat-no { color: #94a3b8; opacity: 0.85; }
-.vip-plan-sub { font-size: 0.7rem; color: var(--text-muted); line-height: 1.35; }
-.vip-plan-sub.gold { color: #fde047; font-weight: 700; }
+.vip-plan-item.tier-1y.selected {
+    border-color: #e50914; box-shadow: 0 10px 30px rgba(229,9,20,0.28), 0 0 0 1px #e50914;
+}
+.vip-plan-item.tier-6m.selected {
+    border-color: #60a5fa; box-shadow: 0 10px 28px rgba(59,130,246,0.24), 0 0 0 1px #60a5fa;
+}
+.vip-plan-item.tier-3m.selected {
+    border-color: #a78bfa; box-shadow: 0 10px 28px rgba(139,92,246,0.22), 0 0 0 1px #a78bfa;
+}
+.vip-nf-rec-pill {
+    position: absolute; top: -13px; left: 50%; transform: translateX(-50%); z-index: 4;
+    background: #e50914; color: #fff; font-size: 0.67rem; font-weight: 800;
+    padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(229,9,20,0.55); letter-spacing: 0.2px;
+}
+.vip-nf-banner {
+    position: relative; overflow: hidden; border-radius: 14px 14px 0 0;
+    padding: 15px 14px 14px; color: #fff;
+    background: linear-gradient(135deg, #27272a 0%, #3f3f46 58%, #52525b 100%);
+}
+.vip-plan-item.tier-1y .vip-nf-banner { background: linear-gradient(135deg, #450a0a 0%, #991b1b 48%, #e50914 100%); }
+.vip-plan-item.tier-6m .vip-nf-banner { background: linear-gradient(135deg, #172554 0%, #1d4ed8 48%, #4f46e5 100%); }
+.vip-plan-item.tier-3m .vip-nf-banner { background: linear-gradient(135deg, #1e1b4b 0%, #4338ca 50%, #7c3aed 100%); }
+.vip-plan-item.tier-30d .vip-nf-banner { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #0284c7 100%); }
+.vip-plan-item.tier-15d .vip-nf-banner { background: linear-gradient(135deg, #18181b 0%, #3f3f46 54%, #71717a 100%); }
+.vip-nf-watermark {
+    position: absolute; right: -4px; bottom: -18px; z-index: 1; pointer-events: none;
+    font-size: 5.2rem; font-weight: 900; line-height: 0.9; letter-spacing: -2px;
+    color: rgba(255,255,255,0.13); user-select: none;
+}
+.vip-nf-banner-top {
+    position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.vip-plan-name { font-size: 0.92rem; font-weight: 800; color: #fff; }
+.vip-nf-check {
+    width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
+    display: grid; place-items: center; font-size: 0.72rem; font-weight: 900;
+    border: 1.5px solid rgba(255,255,255,0.45); background: rgba(0,0,0,0.28); color: transparent;
+}
+.vip-plan-item.selected .vip-nf-check {
+    background: #22c55e; border-color: #22c55e; color: #052e16;
+    box-shadow: 0 2px 10px rgba(34,197,94,0.5);
+}
+.vip-plan-price-row {
+    position: relative; z-index: 2; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-top: 6px;
+}
+.vip-plan-price { font-size: 1.55rem; font-weight: 900; color: #ffffff; line-height: 1.05; letter-spacing: -0.5px; }
+.vip-plan-validity { font-size: 0.74rem; font-weight: 600; color: rgba(255,255,255,0.82); }
+.vip-nf-save-pill {
+    position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 4px;
+    margin-top: 8px; padding: 3px 9px; border-radius: 6px;
+    background: rgba(0,0,0,0.46); border: 1px solid rgba(255,255,255,0.16);
+    color: #f8fafc; font-size: 0.67rem; font-weight: 700;
+}
+.vip-nf-body {
+    padding: 13px 14px 14px; display: flex; flex-direction: column; flex: 1; justify-content: space-between; gap: 10px;
+}
+.vip-nf-tier-box {
+    text-align: center; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+.vip-nf-tier-title { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.2; }
+.vip-nf-tier-sub { font-size: 0.68rem; color: var(--text-muted); margin-top: 2px; }
+.vip-plan-feats { list-style: none; display: flex; flex-direction: column; gap: 7px; font-size: 0.74rem; line-height: 1.35; }
+.vip-plan-feats li { display: flex; align-items: flex-start; gap: 7px; }
+.vip-feat-ico { flex-shrink: 0; font-weight: 900; width: 13px; text-align: center; }
+.vip-feat-yes { color: #e2e8f0; }
+.vip-feat-yes .vip-feat-ico { color: #e2e8f0; }
+.vip-feat-no { color: #71717a; opacity: 0.82; }
 .vip-plan-buy-btn {
     display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%;
-    min-height: 38px; padding: 8px 12px; border-radius: 10px; text-decoration: none;
-    font-size: 0.78rem; font-weight: 800; color: #fff; cursor: pointer;
-    background: linear-gradient(135deg, #e11d48, #be123c); border: 1px solid rgba(255,255,255,0.14);
+    min-height: 36px; padding: 7px 10px; border-radius: 9px; text-decoration: none;
+    font-size: 0.75rem; font-weight: 800; color: #e2e8f0; cursor: pointer;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+    transition: background 0.15s, border-color 0.15s;
 }
-.vip-plan-item.ultra .vip-plan-buy-btn {
-    background: linear-gradient(135deg, #d97706, #b45309);
+.vip-plan-item.selected .vip-plan-buy-btn {
+    background: #e50914; border-color: #e50914; color: #fff;
 }
-.vip-plan-buy-btn:hover { opacity: 0.94; }
+.vip-nf-cta-bar {
+    display: flex; flex-direction: column; gap: 8px; margin-top: 4px;
+}
+.vip-nf-main-cta {
+    width: 100%; min-height: 46px; border-radius: 10px; border: none; cursor: pointer;
+    background: #e50914; color: #fff; font-size: 0.92rem; font-weight: 800; letter-spacing: 0.1px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    box-shadow: 0 8px 22px rgba(229,9,20,0.34); transition: background 0.15s, transform 0.12s;
+}
+.vip-nf-main-cta:hover { background: #f40612; }
+.vip-nf-main-cta:active { transform: scale(0.99); }
+@media (max-width: 767px) {
+    .vip-plans-grid {
+        display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch; gap: 11px; scrollbar-width: none;
+        padding: 22px 4px 10px; margin-left: -2px; margin-right: -2px;
+    }
+    .vip-plans-grid::-webkit-scrollbar { display: none; }
+    .vip-plan-item {
+        flex: 0 0 77%; max-width: 276px; min-width: 232px; scroll-snap-align: center;
+    }
+}
 body.sh-vip-locked .hover-play,
 body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important; }
 body.sh-vip-locked .poster-wrap img,
@@ -7993,16 +8097,42 @@ html, body { max-width: 100%; overflow-x: hidden; }
         </div>
 
         <div class="settings-body">
-            <section class="settings-card">
-                <div class="settings-card-title">
-                    <span>Redeem VIP Access Key</span>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                        <span class="startup-ver-pill" id="vipModalStatePill">Status: Locked</span>
-                        <span class="startup-ver-pill" id="vipModalDevicePill">1 Key = 1 Device</span>
+            <section class="settings-card" style="background:#0a0a0d;border-color:rgba(255,255,255,0.12);">
+                <div class="vip-nf-hero">
+                    <div class="vip-nf-step" id="vipPlansSectionTitle">STEP 1 OF 2 &bull; CHOOSE PLAN</div>
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                        <h3 class="vip-nf-heading">Choose the plan that's right for you</h3>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <span class="startup-ver-pill" id="vipModalStatePill">Status: Locked</span>
+                            <span class="startup-ver-pill" id="vipModalDevicePill">1 Key = 1 Device</span>
+                        </div>
+                    </div>
+                    <div id="vipModalDesc" style="font-size:0.78rem;color:var(--text-muted);margin-top:6px;line-height:1.45;">
+                        15 Days &amp; 1 Month unlock HD/1080p streaming only. 3 Months unlocks Offline Movie &amp; Series Downloads. 6 Months &amp; 1 Year unlock everything including 4K UHD &amp; 4K Cinema Vault.
                     </div>
                 </div>
-                <div id="vipModalDesc" style="font-size:0.8rem;color:var(--text-muted);margin-bottom:12px;line-height:1.5;">
-                    15 Days &amp; 1 Month unlock HD/1080p streaming only. 3 Months unlocks Offline Movie &amp; Series Downloads. 6 Months &amp; 1 Year unlock everything including 4K UHD &amp; 4K Cinema Vault.
+
+                <div class="vip-nf-tabs" id="vipTierTabs" role="tablist" aria-label="Quick Plan Switcher"></div>
+                <div id="vipPlansSectionSub" style="font-size:0.71rem;color:var(--text-muted);font-weight:600;margin:2px 0 0 2px;">Swipe or tap any plan card &bull; Same plans &amp; charges</div>
+
+                <div class="vip-plans-grid" id="vipPlansGrid"></div>
+                <div id="vipSelectedPlanNote" style="display:none;font-size:0.77rem;color:#e2e8f0;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:10px 12px;margin-bottom:8px;line-height:1.45;"></div>
+
+                <div class="vip-nf-cta-bar">
+                    <button type="button" id="btnVipBuySelectedCta" class="vip-nf-main-cta" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '1y', event)">
+                        Continue &amp; Request Key via Email
+                    </button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                        <a id="vipSupportMailLink" href="mailto:keymail@hilmail.co?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '1y', event)" class="btn-sm btn-copy-sm" style="flex:1 1 160px;min-height:36px;text-decoration:none;">Email Support (keymail@hilmail.co)</a>
+                        <button type="button" class="btn-sm btn-copy-sm" style="min-height:36px;padding:0 12px;" onclick="copyTextFallback('keymail@hilmail.co', 'Support email copied to clipboard')">Copy Email</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-card">
+                <div class="settings-card-title">
+                    <span>STEP 2 OF 2 &bull; Redeem VIP Access Key</span>
+                    <span style="font-size:0.72rem;color:#86efac;font-weight:700;">Instant Activation</span>
                 </div>
 
                 <div id="vipActiveWrap" style="display:none;margin-bottom:12px;">
@@ -8022,27 +8152,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
                         <button type="button" class="btn-sm btn-copy-sm" style="min-height:44px;padding:0 16px;" onclick="closeVipUnlockModal()">Close</button>
                     </div>
                 </div>
-            </section>
 
-            <section class="settings-card">
-                <div class="settings-card-title">
-                    <span id="vipPlansSectionTitle">Choose a VIP Plan</span>
-                    <span id="vipPlansSectionSub" style="font-size:0.72rem;color:var(--text-muted);font-weight:600;">1 Key = 1 Device &bull; Instant Email Request</span>
-                </div>
-                <div class="vip-plans-grid" id="vipPlansGrid"></div>
-                <div id="vipSelectedPlanNote" style="display:none;font-size:0.78rem;color:#fde047;background:rgba(234,179,8,0.1);border:1px solid rgba(234,179,8,0.3);border-radius:10px;padding:10px 12px;line-height:1.45;"></div>
-            </section>
-
-            <section class="settings-card">
-                <div class="settings-card-title"><span>How to Buy &amp; Activate Your Key</span></div>
-                <div style="font-size:0.78rem;color:var(--text-muted);line-height:1.55;margin-bottom:10px;">
-                    1. Select any plan card above and tap <strong style="color:#fff;">Buy Plan via Email</strong>.<br>
-                    2. Your default email app opens automatically with <strong style="color:#fde047;">keymail@hilmail.co</strong>, your chosen plan details, and your Device ID pre-filled.<br>
-                    3. Send the email, receive payment &amp; activation details, then enter your VIP Access Key at the top of this page to unlock immediately.
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                    <a id="vipSupportMailLink" href="mailto:keymail@hilmail.co?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '6m', event)" class="btn-sm btn-vlc-sm" style="min-height:38px;padding:0 14px;text-decoration:none;">Email Support (keymail@hilmail.co)</a>
-                    <button type="button" class="btn-sm btn-copy-sm" style="min-height:38px;padding:0 12px;" onclick="copyTextFallback('keymail@hilmail.co', 'Support email copied to clipboard')">Copy Support Email</button>
+                <div style="font-size:0.76rem;color:var(--text-muted);line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+                    1. Select any plan card above and tap <strong style="color:#fff;">Continue / Buy via Email</strong> — your email app opens with <strong style="color:#fde047;">keymail@hilmail.co</strong>, plan details, and Device ID.<br>
+                    2. Receive your key, paste it above, and tap <strong style="color:#fff;">Unlock with Key</strong>.
                 </div>
             </section>
         </div>
@@ -11486,7 +11599,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
     const VIP_PURCHASE_EMAIL = 'keymail@hilmail.co';
     let pendingVipAction = null;
     let vipTickerTimer = null;
-    let selectedPlanIdUi = '6m';
+    let selectedPlanIdUi = '1y';
     let currentVipUpgradeMode = false;
 
     function _vipNormalizeUpgradeMode(mode) {
@@ -11549,14 +11662,23 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
     function _updateSelectedPlanNote(p) {
         const note = document.getElementById('vipSelectedPlanNote');
-        if (!note || !p) return;
-        const feats = p.allow_4k
-            ? 'HD/1080p Streaming + Offline Downloads + 4K UHD & 4K Cinema Vault Unlocked'
-            : (p.allow_download
-                ? 'HD/1080p Streaming + Offline Downloads Unlocked (4K Locked — needs 6M+)'
-                : 'HD/1080p Streaming Only (Offline Downloads need 3M+, 4K needs 6M+)');
-        note.innerHTML = `<strong>Selected: ${esc(p.name)} (&#8377;${p.price_inr})</strong> &bull; ${esc(p.validity || p.name)} &mdash; ${esc(feats)}. Tap <strong>Buy Plan via Email</strong> to request your key from ${VIP_PURCHASE_EMAIL}, then paste it above.`;
-        note.style.display = 'block';
+        if (note && p) {
+            const feats = p.allow_4k
+                ? 'HD/1080p Streaming + Offline Downloads + 4K UHD & 4K Cinema Vault Unlocked'
+                : (p.allow_download
+                    ? 'HD/1080p Streaming + Offline Downloads Unlocked (4K Locked — needs 6M+)'
+                    : 'HD/1080p Streaming Only (Offline Downloads need 3M+, 4K needs 6M+)');
+            note.innerHTML = `<strong>Selected: ${esc(p.name)} (&#8377;${p.price_inr})</strong> &bull; ${esc(p.validity || p.name)} &mdash; ${esc(feats)}. Tap below to email <strong>${VIP_PURCHASE_EMAIL}</strong> for your key.`;
+            note.style.display = 'block';
+        }
+        const cta = document.getElementById('btnVipBuySelectedCta');
+        if (cta && p) {
+            cta.textContent = `Continue with ${p.name} (₹${p.price_inr}) via Email`;
+        }
+        const supMail = document.getElementById('vipSupportMailLink');
+        if (supMail && p) {
+            supMail.href = _vipPlanMailtoUrl(p);
+        }
     }
 
     function _is4kText(txt) {
@@ -11600,54 +11722,106 @@ html, body { max-width: 100%; overflow-x: hidden; }
         }
     }
 
-    function _renderVipPlansGrid(upgradeMode) {
+    function _renderVipPlansGrid(upgradeMode, scrollSelected) {
         const grid = document.getElementById('vipPlansGrid');
+        const tabs = document.getElementById('vipTierTabs');
         if (!grid) return;
         const mode = _vipNormalizeUpgradeMode(upgradeMode);
-        const plans = vipState.plans || [];
+        const orderMap = { '1y': 0, '6m': 1, '3m': 2, '30d': 3, '15d': 4 };
+        const rawPlans = (vipState.plans || []).filter(p => {
+            if (mode === '4k' && vipState.active && !vipState.allow_4k && !p.allow_4k) return false;
+            if (mode === 'download' && vipState.active && !vipState.allow_download && !p.allow_download) return false;
+            return true;
+        });
+        const plans = [...rawPlans].sort((a, b) => (orderMap[a.id] ?? 9) - (orderMap[b.id] ?? 9));
+        if (plans.length && !plans.some(p => p.id === selectedPlanIdUi)) {
+            selectedPlanIdUi = plans[0].id;
+        }
+        const activePlanObj = plans.find(p => p.id === selectedPlanIdUi) || plans[0];
+
+        if (tabs) {
+            tabs.innerHTML = '';
+            plans.forEach(p => {
+                const tb = document.createElement('button');
+                tb.type = 'button';
+                tb.className = 'vip-nf-tab' + (selectedPlanIdUi === p.id ? ' active' : '');
+                tb.setAttribute('role', 'tab');
+                tb.setAttribute('aria-selected', selectedPlanIdUi === p.id ? 'true' : 'false');
+                const pillTag = p.id === '1y' ? '<span class="vip-nf-tab-badge">Best Value</span>' : '';
+                tb.innerHTML = `<span>${esc(p.name)} &bull; &#8377;${p.price_inr}</span>${pillTag}`;
+                tb.onclick = () => {
+                    selectedPlanIdUi = p.id;
+                    _updateSelectedPlanNote(p);
+                    _renderVipPlansGrid(mode, true);
+                };
+                tabs.appendChild(tb);
+            });
+        }
+
         grid.innerHTML = '';
+        let selectedCardEl = null;
+        const tierQualityMeta = {
+            '1y': { qual: 'Best', pill: 'All 4K + Offline • Best Value', subLabel: '365 Days', titleLabel: '1 Year VIP' },
+            '6m': { qual: 'Great', pill: '4K Ultra HD + Offline', subLabel: '180 Days', titleLabel: '6 Months VIP' },
+            '3m': { qual: 'Good', pill: 'Offline Downloads + HD', subLabel: '90 Days', titleLabel: '3 Months Plus' },
+            '30d': { qual: 'Standard', pill: 'Full HD 1080p Stream', subLabel: '30 Days', titleLabel: '1 Month HD' },
+            '15d': { qual: 'Fair', pill: 'Starter HD Pass', subLabel: '15 Days', titleLabel: '15 Days Pass' }
+        };
+
         plans.forEach(p => {
-            if (mode === '4k' && vipState.active && !vipState.allow_4k && !p.allow_4k) return;
-            if (mode === 'download' && vipState.active && !vipState.allow_download && !p.allow_download) return;
             const isDl = Boolean(p.allow_download);
             const is4k = Boolean(p.allow_4k);
+            const isSel = selectedPlanIdUi === p.id;
+            const meta = tierQualityMeta[p.id] || { qual: is4k ? 'Best' : 'Good', pill: p.badge || p.name, subLabel: p.validity || p.name, titleLabel: p.name };
             const card = document.createElement('div');
-            card.className = 'vip-plan-item' + (is4k ? ' ultra' : '') + (selectedPlanIdUi === p.id ? ' selected' : '');
+            card.className = `vip-plan-item tier-${p.id}` + (is4k ? ' ultra' : '') + (isSel ? ' selected' : '');
             card.setAttribute('role', 'button');
             card.tabIndex = 0;
-            const badgeCls = is4k ? 'ultra' : (isDl ? 'dl' : '');
-            const badgeTxt = p.badge || (is4k ? '4K + Downloads' : (isDl ? 'Offline Downloads' : 'Streaming Only'));
-            const validityTxt = p.validity || p.name;
-            const featHd = '<li class="vip-feat-yes">&#10003; Full HD / 1080p Streaming</li>';
+
+            const recHtml = (p.id === '1y') ? '<div class="vip-nf-rec-pill">Most Recommended</div>' : '';
+            const featRes = is4k
+                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>4K Ultra HD + HDR &amp; Cinema Vault</span></li>'
+                : '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>1080p Full HD Streaming</span></li>';
+            const featAudio = is4k
+                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Dolby Atmos &amp; Dual Audio</span></li>'
+                : '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Dual Audio (Hindi + English)</span></li>';
             const featDl = isDl
-                ? '<li class="vip-feat-yes">&#10003; Offline Movie &amp; Series Downloads</li>'
-                : '<li class="vip-feat-no">&#10005; Offline Downloads (Requires 3M+ Plan)</li>';
-            const feat4k = is4k
-                ? '<li class="vip-feat-yes">&#10003; 4K UHD, HDR &amp; 4K Cinema Vault</li>'
-                : '<li class="vip-feat-no">&#10005; 4K UHD &amp; Cinema Vault (Requires 6M+ Plan)</li>';
-            const featDev = '<li class="vip-feat-yes">&#10003; 1 Key = 1 Device Lock</li>';
+                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Private Offline Downloads Included</span></li>'
+                : '<li class="vip-feat-no"><span class="vip-feat-ico">&#10005;</span><span>Offline Downloads (Needs 3M+)</span></li>';
+            const featDev = '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Phone, PC &amp; Tablet (1 Key = 1 Device)</span></li>';
             const mailtoHref = _vipPlanMailtoUrl(p);
 
             card.innerHTML = `
-                <div>
-                    <div class="vip-plan-head">
-                        <div class="vip-plan-name">${esc(p.name)}</div>
-                        <span class="vip-plan-badge ${badgeCls}">${esc(badgeTxt)}</span>
+                ${recHtml}
+                <div class="vip-nf-banner">
+                    <div class="vip-nf-watermark" aria-hidden="true">S</div>
+                    <div class="vip-nf-banner-top">
+                        <div class="vip-plan-name">${esc(meta.titleLabel)}</div>
+                        <div class="vip-nf-check" aria-hidden="true">&#10003;</div>
                     </div>
-                    <div class="vip-plan-price-row" style="margin-top:6px;">
+                    <div class="vip-plan-price-row">
                         <div class="vip-plan-price">&#8377;${p.price_inr}</div>
-                        <div class="vip-plan-validity">Validity: ${esc(validityTxt)}</div>
+                        <div class="vip-plan-validity">/ ${esc(meta.subLabel)}</div>
                     </div>
-                    <ul class="vip-plan-feats" style="margin-top:10px;">
-                        ${featHd}${featDl}${feat4k}${featDev}
-                    </ul>
+                    <div class="vip-nf-save-pill">${esc(meta.pill)}</div>
                 </div>
-                <a href="${esc(mailtoHref)}" class="vip-plan-buy-btn" onclick="return buyVipPlanViaEmail('${esc(p.id)}', event)">Buy ${esc(p.name)} via Email (&#8377;${p.price_inr})</a>
+                <div class="vip-nf-body">
+                    <div>
+                        <div class="vip-nf-tier-box">
+                            <div class="vip-nf-tier-title">${esc(meta.qual)}</div>
+                            <div class="vip-nf-tier-sub">Video &amp; sound quality</div>
+                        </div>
+                        <ul class="vip-plan-feats" style="margin-top:10px;">
+                            ${featRes}${featAudio}${featDl}${featDev}
+                        </ul>
+                    </div>
+                    <a href="${esc(mailtoHref)}" class="vip-plan-buy-btn" onclick="return buyVipPlanViaEmail('${esc(p.id)}', event)">${isSel ? 'Selected &bull; ' : ''}Buy &#8377;${p.price_inr} via Email</a>
+                </div>
             `;
             const selectPlan = () => {
                 selectedPlanIdUi = p.id;
                 _updateSelectedPlanNote(p);
-                _renderVipPlansGrid(mode);
+                _renderVipPlansGrid(mode, true);
             };
             card.onclick = selectPlan;
             card.onkeydown = (e) => {
@@ -11656,8 +11830,14 @@ html, body { max-width: 100%; overflow-x: hidden; }
                     selectPlan();
                 }
             };
+            if (isSel) selectedCardEl = card;
             grid.appendChild(card);
         });
+
+        if (activePlanObj) _updateSelectedPlanNote(activePlanObj);
+        if (scrollSelected && selectedCardEl && typeof selectedCardEl.scrollIntoView === 'function') {
+            try { selectedCardEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+        }
     }
 
     function _fmtVipRem(sec, compact) {
@@ -11916,7 +12096,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         if (upgMode === 'download' && (!selectedPlanIdUi || selectedPlanIdUi === '15d' || selectedPlanIdUi === '30d')) {
             selectedPlanIdUi = '3m';
         } else if (upgMode === '4k' && (!selectedPlanIdUi || (selectedPlanIdUi !== '6m' && selectedPlanIdUi !== '1y'))) {
-            selectedPlanIdUi = '6m';
+            selectedPlanIdUi = '1y';
         }
         const ov = document.getElementById('vipUnlockModal');
         if (ov) ov.classList.add('open');
@@ -11924,10 +12104,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
         _syncFullPageView();
         if (!upgMode) refreshVipStatus(Boolean(fromPlayer));
         if (!vipState.active || upgMode) {
-            setTimeout(() => {
-                const inp = document.getElementById('vipKeyInput');
-                if (inp) inp.focus();
-            }, 90);
+            const curPlanObj = (vipState.plans || []).find(x => x.id === selectedPlanIdUi) || (vipState.plans || [])[0];
+            if (curPlanObj) _updateSelectedPlanNote(curPlanObj);
         }
     };
 

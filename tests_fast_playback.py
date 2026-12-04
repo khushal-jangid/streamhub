@@ -593,7 +593,7 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertFalse(after_reload["active"])
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "2.6.6")
+        self.assertEqual(app.APP_VERSION, "2.6.7")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -608,6 +608,22 @@ class FreeTrialAndEmailTests(unittest.TestCase):
             kt_src = f.read()
         self.assertIn("keymail@hilmail.co", kt_src)
         self.assertNotIn("khushalsharma4543@gmail.com", kt_src)
+
+    def test_netflix_vip_cards_preserve_prices_and_phone_layout(self):
+        expected_prices = {"15d": 29, "30d": 49, "3m": 119, "6m": 199, "1y": 349}
+        actual_prices = {p["id"]: p["price_inr"] for p in app.VIP_PLANS_META}
+        self.assertEqual(actual_prices, expected_prices)
+        for token in (
+            "Choose the plan that's right for you",
+            "Most Recommended",
+            "vip-nf-banner",
+            "vip-nf-watermark",
+            "vipTierTabs",
+            "btnVipBuySelectedCta",
+            "scroll-snap-type: x mandatory",
+            "Video &amp; sound quality",
+        ):
+            self.assertIn(token, app.HTML_PAGE)
 
 
 if __name__ == "__main__":
