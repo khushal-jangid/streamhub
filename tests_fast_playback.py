@@ -899,6 +899,140 @@ class FastBackendResolutionTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_4k_stream_splits_8_lookahead_blocks_for_sustained_throughput(self):
+        r2_u = "https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/movie_4k.mkv"
+        sess = app.StreamSession(r2_u, seek_url=r2_u)
+        sess.total_size = 20 * 1024 * 1024 * 1024  # 20 GB 4K
+        sess.initialized = True
+        sess.record_mirror_bw(r2_u, 100_000)
+
+        dispatched = []
+        with mock.patch.object(app.threading, "Thread", side_effect=lambda *a, **kw: dispatched.append(kw.get("args") or a) or mock.MagicMock()):
+            sess.prefetch_ahead(4 * 1024 * 1024, r2_u, blocks=12)
+
+        split4_cnt = sum(1 for args in dispatched if len(args) >= 7 and args[6] == 4)
+        self.assertGreaterEqual(split4_cnt, 8, f"Expected >=8 lookahead blocks to split 4x on 20GB 4K throttled R2, got split4={split4_cnt} out of {len(dispatched)}: {dispatched}")
+
+    def test_fetch_tail_uses_256kb_slices_and_generous_timeout_for_4k(self):
+        r2_u = "https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/holidaze_4k.mkv"
+        sess = app.StreamSession(r2_u, seek_url=r2_u)
+        sess.total_size = 20 * 1024 * 1024 * 1024
+
+        calls = []
+
+        class _FakeResp:
+            def __init__(self, n):
+                self.n = n
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, k=-1):
+                if self.n <= 0:
+                    return b""
+                take = self.n if (k is None or k < 0) else min(self.n, k)
+                self.n -= take
+                return b"T" * take
+
+        def _fake_open_seek(url, rng, cur_pos=0, timeout=4.5, hedges=(3, 4)):
+            sp, ep = rng[6:].split("-", 1)
+            sz = int(ep) - int(sp) + 1
+            calls.append((sz, timeout))
+            return _FakeResp(sz), 206, url
+
+        with mock.patch.object(sess, "open_seek_range", side_effect=_fake_open_seek):
+            sess._fetch_tail(r2_u)
+
+        self.assertTrue(sess.tail_buf and len(sess.tail_buf) == app.TAIL_CACHE_BYTES_4K)
+        self.assertTrue(all(sz <= 256 * 1024 for sz, _ in calls), f"4K tail slices must be <=256KB so slow R2 doesn't 5s-timeout: {calls}")
+        self.assertTrue(all(to >= 8.0 for _, to in calls), f"4K tail slice timeout should be >=8s on slow R2: {calls}")
+
+    def test_parse_4khdhub_movie_ranks_streamable_4k_webdl_before_huge_remux(self):
+        html_4k = """
+        <html><head><title>1917 (2019) 4K - 4KHDHub</title></head><body>
+        <div class="download-item">
+          <div class="download-header">1917 (2160p BluRay REMUX DV HDR HEVC) [68.09 GB]</div>
+          <a href="https://hubcloud.mov/drive/remux68gb">HubCloud</a>
+        </div>
+        <div class="download-item">
+          <div class="download-header">1917 (2160p BluRay DV HDR HEVC) [29.83 GB]</div>
+          <a href="https://hubcloud.mov/drive/bluray29gb">HubCloud</a>
+        </div>
+        <div class="download-item">
+          <div class="download-header">1917 (2160p WEB-DL SDR HEVC) [15.99 GB]</div>
+          <a href="https://hubcloud.mov/drive/webdl16gb">HubCloud</a>
+        </div>
+        <div class="download-item">
+          <div class="download-header">1917 (1080p WEB-DL x264) [4.82 GB]</div>
+          <a href="https://hubcloud.mov/drive/hd1080">HubCloud</a>
+        </div>
+        </body></html>
+        """
+        with mock.patch.object(app, "_get_post_html_cached", return_value=(html_4k, "https://4khdhub.one/1917-movie-1742/")):
+            parsed = app.parse_4khdhub_movie("https://4khdhub.one/1917-movie-1742/", decode_gm=False)
+        quals = parsed.get("qualities") or []
+        self.assertEqual(len(quals), 4)
+        self.assertIn("15.99 GB", quals[0]["title"], f"Streamable 16GB 4K WEB-DL should rank #0 ahead of 68GB REMUX: {[q['title'] for q in quals]}")
+        self.assertIn("68.09 GB", quals[2]["title"], f"68GB REMUX should remain in 4K tier before 1080p: {[q['title'] for q in quals]}")
+
+    def test_healthy_seek_candidates_isolates_unmeasured_backup_and_recovers_subsplit_slice(self):
+        primary_u = "https://fast-r2.example.com/movie.mkv"
+        backup_u = "https://slow-unmeasured-r2.example.com/movie.mkv"
+        sess = app.StreamSession(primary_u, seek_url=primary_u, backup_urls=[backup_u])
+        # Healthy primary >= 80 KB/s must not stripe onto unmeasured backup mirrors
+        sess.record_mirror_bw(primary_u, 135_000.0)
+        self.assertEqual(sess.healthy_seek_candidates(primary_u), [primary_u])
+        # Sluggish primary < 80 KB/s may still try unmeasured backups
+        sess._mirror_bps[primary_u] = 40_000.0
+        self.assertEqual(sess.healthy_seek_candidates(primary_u), [primary_u, backup_u])
+
+        # Simulate 4-part subsplit where slice 1 returns empty on first attempt, then recovers cleanly
+        payload = bytes((i % 251) for i in range(1024 * 1024))
+        sess2 = app.StreamSession(primary_u, seek_url=primary_u)
+        sess2.total_size = 2 * 1024 * 1024
+        sess2.record_mirror_bw(primary_u, 135_000.0)
+        seen_ranges = []
+
+        class _SliceResp:
+            def __init__(self, data):
+                self._buf = data
+                self._pos = 0
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, n=-1):
+                if n is None or n < 0:
+                    chunk = self._buf[self._pos:]
+                    self._pos = len(self._buf)
+                    return chunk
+                chunk = self._buf[self._pos:self._pos + n]
+                self._pos += len(chunk)
+                return chunk
+            def read1(self, n=65536):
+                return self.read(n)
+            def close(self):
+                pass
+
+        fail_once = {"done": False}
+        lock = threading.Lock()
+
+        def _fake_open(pref, rng, cur_pos=0, timeout=6.0, hedges=(2, 3)):
+            m = app.re.search(r"bytes=(\d+)-(\d+)", rng)
+            s_b, e_b = int(m.group(1)), int(m.group(2))
+            with lock:
+                seen_ranges.append((s_b, e_b))
+                if s_b == 256 * 1024 and not fail_once["done"]:
+                    fail_once["done"] = True
+                    return _SliceResp(b""), 206, primary_u
+            return _SliceResp(payload[s_b:e_b + 1]), 206, primary_u
+
+        out = bytearray()
+        with mock.patch.object(sess2, "open_seek_range", side_effect=_fake_open):
+            wrote = sess2._stream_subsplit_range(0, len(payload) - 1, primary_u, 4, out.extend, timeout=2.0)
+        self.assertEqual(wrote, len(payload))
+        self.assertEqual(bytes(out), payload, "Subsplit recovery should fill missing slice gaps without truncating the 1MB block")
+
 
 class FreeTrialAndEmailTests(unittest.TestCase):
     def setUp(self):
@@ -1065,7 +1199,7 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertFalse(after_reload["active"])
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "2.6.10")
+        self.assertEqual(app.APP_VERSION, "2.6.11")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()

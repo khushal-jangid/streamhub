@@ -403,7 +403,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "2.6.10"
+APP_VERSION = "2.6.11"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -587,7 +587,7 @@ class _PooledHTTPResponse:
 class _HttpPool:
     """Thread-safe HTTP/1.1 keep-alive pool with shared SSL context, redirects, and stale-socket recovery."""
 
-    def __init__(self, max_per_host=24, max_hosts=64, idle_ttl=60.0):
+    def __init__(self, max_per_host=48, max_hosts=64, idle_ttl=60.0):
         self._lock = threading.Lock()
         self._idle = OrderedDict()
         self._max_per_host = max_per_host
@@ -1326,7 +1326,7 @@ class StreamSession:
         self._handoff_ts = 0.0
         self._prefetch_inflight = set()
         self._active_slots = {}
-        self._prefetch_sem = threading.Semaphore(12)
+        self._prefetch_sem = threading.Semaphore(14)
         self._mirror_bw_lock = threading.Lock()
         self._mirror_bps = {}
         self._mirror_fail_at = {}
@@ -1365,6 +1365,12 @@ class StreamSession:
         if tot >= 4 * 1024 * 1024 * 1024:
             return 1024 * 1024
         return TAIL_CACHE_BYTES
+
+    def is_heavy_4k(self):
+        return bool(self.total_size and self.total_size >= 8 * 1024 * 1024 * 1024)
+
+    def lookahead_blocks(self):
+        return 12 if self.is_heavy_4k() else 9
 
     def record_mirror_bw(self, url, bps_val):
         u = str(url or '').strip()
@@ -1712,18 +1718,18 @@ class StreamSession:
                 slices = []
                 cur = ts
                 while cur < self.total_size:
-                    end_s = min(self.total_size - 1, cur + 512 * 1024 - 1)
+                    end_s = min(self.total_size - 1, cur + 256 * 1024 - 1)
                     slices.append((cur, end_s))
                     cur = end_s + 1
 
                 def _grab_slice(s_b, e_b):
-                    resp_s, st_s, _ = self.open_seek_range(tail_url, self.upstream_range(s_b, e_b), cur_pos=s_b, timeout=5.0)
+                    resp_s, st_s, _ = self.open_seek_range(tail_url, self.upstream_range(s_b, e_b), cur_pos=s_b, timeout=9.0)
                     with resp_s:
                         if st_s not in (200, 206):
                             raise RuntimeError(f"Tail slice HTTP {st_s}")
                         return self._read_exact(resp_s, e_b - s_b + 1)
 
-                ex = concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(slices)))
+                ex = concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(slices)))
                 try:
                     futs = [ex.submit(_grab_slice, s_b, e_b) for s_b, e_b in slices]
                     parts = [f.result() for f in futs]
@@ -1738,7 +1744,7 @@ class StreamSession:
                         self.media_info = parse_mkv_media_info(self.head_buf, self.tail_buf)
                     return
 
-            resp, st, _used_url = self.open_seek_range(tail_url, self.upstream_range(ts, self.total_size - 1), cur_pos=ts, timeout=5.0)
+            resp, st, _used_url = self.open_seek_range(tail_url, self.upstream_range(ts, self.total_size - 1), cur_pos=ts, timeout=9.0)
             with resp:
                 if st not in (200, 206):
                     self.tail_failed_at = time.time()
@@ -1770,8 +1776,11 @@ class StreamSession:
         top_bps = max((bps_snap.get(u, 0.0) for u in cands), default=0.0)
         if top_bps <= 0.0:
             return cands
-        healthy = [u for u in cands if bps_snap.get(u, top_bps) >= top_bps * 0.45]
-        return healthy or cands
+        # Once a healthy (>=80 KB/s) mirror is measured, keep unmeasured backup mirrors for
+        # open_seek_range failover only instead of letting slow backups throttle parallel striping.
+        fallback_bps = 0.0 if top_bps >= 80_000.0 else top_bps
+        healthy = [u for u in cands if bps_snap.get(u, fallback_bps) >= top_bps * 0.45]
+        return healthy or cands[:1]
 
     def _is_worker_only(self, primary_seek=''):
         cands = self.healthy_seek_candidates(primary_seek)
@@ -1786,11 +1795,39 @@ class StreamSession:
         with self._mirror_bw_lock:
             known = [v for v in self._mirror_bps.values() if v > 0]
             top_bps = max(known) if known else 0.0
-        if 0.0 < top_bps < 250_000.0 and max_parts >= 4 and (byte_len // 4) >= min_chunk:
+        lim_4x = 350_000.0 if self.is_heavy_4k() else 250_000.0
+        if 0.0 < top_bps < lim_4x and max_parts >= 4 and (byte_len // 4) >= min_chunk:
             return 4
         if (top_bps == 0.0 or top_bps < 1_500_000.0) and (byte_len // 2) >= min_chunk:
             return 2
         return 1
+
+    def _recover_subsplit_tail(self, primary_url, seg_start, seg_end, on_bytes, timeout=6.0):
+        """Fetches missing slice bytes from fastest healthy mirror so 1 slow thread never forces 1-socket fallback."""
+        if seg_start > seg_end:
+            return 0
+        resp_r, st_r, used_r = self.open_seek_range(
+            primary_url,
+            self.upstream_range(seg_start, seg_end),
+            cur_pos=seg_start,
+            timeout=max(6.0, timeout),
+            hedges=(2, 3),
+        )
+        t_r = time.monotonic()
+        got_r = 0
+        exp_r = seg_end - seg_start + 1
+        with resp_r:
+            if st_r in (200, 206):
+                read_fn = getattr(resp_r, 'read1', resp_r.read)
+                while got_r < exp_r:
+                    chunk_r = read_fn(min(65536, exp_r - got_r))
+                    if not chunk_r:
+                        break
+                    on_bytes(chunk_r)
+                    got_r += len(chunk_r)
+        if got_r > 0 and used_r:
+            self.record_mirror_bw(used_r, got_r / max(0.004, time.monotonic() - t_r))
+        return got_r
 
     def _stream_subsplit_range(self, range_start, range_end, primary_seek, n_parts, on_bytes, timeout=6.0, check_abort=None):
         """Fetches [range_start..range_end] across n_parts parallel pooled sockets, calling on_bytes(chunk) in order."""
@@ -1798,6 +1835,7 @@ class StreamSession:
         if total_exp <= 0:
             return 0
         cands_all = self.healthy_seek_candidates(primary_seek) or ([primary_seek] if primary_seek else [])
+        fastest_u = cands_all[0] if cands_all else primary_seek
         extra_threads = []
         extra_boxes = []
         if n_parts > 1:
@@ -1810,7 +1848,7 @@ class StreamSession:
                 p_exp = p_end - p_start + 1
                 p_pref = cands_all[p_idx % len(cands_all)] if cands_all else primary_seek
                 p_box = {'data': b'', 'used_u': '', 'dt': 0.0}
-                extra_boxes.append((p_exp, p_box))
+                extra_boxes.append((p_start, p_end, p_exp, p_box))
 
                 def _fetch_sub(s_b=p_start, e_b=p_end, exp_b=p_exp, pref_u=p_pref, box=p_box):
                     t_s = time.monotonic()
@@ -1819,16 +1857,19 @@ class StreamSession:
                             pref_u,
                             self.upstream_range(s_b, e_b),
                             cur_pos=s_b,
-                            timeout=timeout,
+                            timeout=max(6.0, timeout),
                             hedges=(2, 3),
                         )
                         with r_s:
                             if st_s in (200, 206):
                                 d_s = self._read_exact(r_s, exp_b)
                                 if d_s:
+                                    dt_s = max(0.004, time.monotonic() - t_s)
                                     box['data'] = d_s[:exp_b]
                                     box['used_u'] = u_s
-                                    box['dt'] = max(0.004, time.monotonic() - t_s)
+                                    box['dt'] = dt_s
+                                    if u_s:
+                                        self.record_mirror_bw(u_s, len(box['data']) / dt_s)
                     except Exception:
                         pass
 
@@ -1868,18 +1909,33 @@ class StreamSession:
         if first_got > 0 and used_u:
             self.record_mirror_bw(used_u, first_got / first_dt)
 
+        if first_got < first_exp and not (check_abort and check_abort()):
+            try:
+                rec0 = self._recover_subsplit_tail(fastest_u, range_start + first_got, first_end, on_bytes, timeout=timeout)
+                first_got += rec0
+                emitted += rec0
+            except Exception:
+                pass
+
         if extra_threads and first_got >= first_exp:
-            for th_s, (p_exp, p_box) in zip(extra_threads, extra_boxes):
-                th_s.join(timeout=timeout)
+            join_deadline = t0 + max(timeout + 2.5, 7.5)
+            for th_s, (p_start, p_end, p_exp, p_box) in zip(extra_threads, extra_boxes):
+                if check_abort and check_abort():
+                    break
+                rem_j = max(0.15, join_deadline - time.monotonic())
+                th_s.join(timeout=rem_j)
                 d_p = p_box['data']
-                if not d_p:
-                    break
-                emitted += len(d_p)
-                on_bytes(d_p)
-                if p_box['used_u'] and p_box['dt'] > 0:
-                    self.record_mirror_bw(p_box['used_u'], len(d_p) / p_box['dt'])
-                if len(d_p) < p_exp:
-                    break
+                if d_p:
+                    emitted += len(d_p)
+                    on_bytes(d_p)
+                if len(d_p) < p_exp and not (check_abort and check_abort()):
+                    try:
+                        rec_p = self._recover_subsplit_tail(fastest_u, p_start + len(d_p), p_end, on_bytes, timeout=timeout)
+                        emitted += rec_p
+                        if len(d_p) + rec_p < p_exp:
+                            break
+                    except Exception:
+                        break
         if emitted > 0:
             _record_stream_bw(emitted, max(0.004, time.monotonic() - t0))
         return emitted
@@ -1974,7 +2030,7 @@ class StreamSession:
             ).start()
             return None, slot
 
-    def prefetch_ahead(self, start_offset, primary_seek='', blocks=6, max_end=None, epoch=None):
+    def prefetch_ahead(self, start_offset, primary_seek='', blocks=None, max_end=None, epoch=None):
         """Background-prefetches upcoming aligned LRU blocks in parallel across range connections."""
         if self.compress_method == 8 or not self.total_size or start_offset < 0:
             return
@@ -1982,7 +2038,9 @@ class StreamSession:
         if not stripe_cands:
             return
         worker_only = all('.workers.dev/' in u for u in stripe_cands)
-        eff_blocks = min(max(1, int(blocks)), 2) if worker_only else max(1, int(blocks))
+        heavy_4k = self.is_heavy_4k()
+        req_blocks = self.lookahead_blocks() if blocks is None else int(blocks)
+        eff_blocks = min(max(1, req_blocks), 2) if worker_only else max(1, req_blocks)
         cur_epoch = self.current_seek_epoch() if epoch is None else epoch
         base_idx = max(0, int(start_offset) // LRU_BLOCK_SIZE)
         to_fetch = []
@@ -2003,9 +2061,11 @@ class StreamSession:
         with self._mirror_bw_lock:
             bps_snap = dict(self._mirror_bps)
         top_bps = max((bps_snap.get(u, 0.0) for u in stripe_cands), default=0.0)
+        split_win = 8 if heavy_4k else 4
+        lim_4x = 350_000.0 if heavy_4k else 250_000.0
         for idx_i, (b_idx, b_start, slot) in enumerate(to_fetch):
             pref_u = stripe_cands[idx_i % len(stripe_cands)]
-            near_split = 1 if worker_only else (4 if (idx_i < 4 and 0.0 < top_bps < 250_000.0) else (2 if (idx_i < 4 and (top_bps == 0.0 or top_bps < 1_000_000.0)) else 1))
+            near_split = 1 if worker_only else (4 if (idx_i < split_win and 0.0 < top_bps < lim_4x) else (2 if (idx_i < split_win and (top_bps == 0.0 or top_bps < 1_200_000.0)) else 1))
             threading.Thread(
                 target=self._run_block_slot,
                 args=(b_idx, b_start, slot, pref_u, False, cur_epoch, near_split),
@@ -3072,7 +3132,27 @@ def parse_4khdhub_movie(post_url, decode_gm=True):
                 tag = "[4K HDR]" if ('2160p' in label.lower() or '4k' in label.lower()) else "[HD Stream]"
                 qualities.append({"title": f"{tag} {label}", "link": resolved})
 
-        qualities.sort(key=lambda q: _rank_quality_label(q['title']), reverse=True)
+        def _rank_4k_sort_key(q):
+            t_str = str(q.get('title', '') or '')
+            tier = _rank_quality_label(t_str)
+            tl = t_str.lower()
+            meta_q = _parse_quality_option_meta(t_str)
+            sz_gb = float(meta_q.get('size_gb', 0) or 0)
+            bonus = 0.0
+            if tier >= 95:
+                if 'remux' in tl or sz_gb >= 32.0:
+                    bonus -= 80.0
+                elif sz_gb >= 22.0:
+                    bonus -= 30.0
+                elif 4.0 <= sz_gb <= 22.0:
+                    bonus += 40.0
+                if 'web-dl' in tl or 'webrip' in tl:
+                    bonus += 15.0
+                if sz_gb > 0.0:
+                    bonus -= sz_gb * 0.5
+            return (tier, bonus)
+
+        qualities.sort(key=_rank_4k_sort_key, reverse=True)
         res = {"success": True, "meta": meta, "qualities": qualities}
         if not qualities:
             res["error"] = "This 4K title has no active streaming link available"
@@ -4767,7 +4847,27 @@ def parse_movie_details(post_url, decode_gm=True):
             for lbl, lnk in gm_candidates:
                 qualities.append({"title": lbl, "link": lnk})
 
-        qualities.sort(key=lambda q: _rank_quality_label(q['title']), reverse=True)
+        def _rank_4k_sort_key(q):
+            t_str = str(q.get('title', '') or '')
+            tier = _rank_quality_label(t_str)
+            tl = t_str.lower()
+            meta_q = _parse_quality_option_meta(t_str)
+            sz_gb = float(meta_q.get('size_gb', 0) or 0)
+            bonus = 0.0
+            if tier >= 95:
+                if 'remux' in tl or sz_gb >= 32.0:
+                    bonus -= 80.0
+                elif sz_gb >= 22.0:
+                    bonus -= 30.0
+                elif 4.0 <= sz_gb <= 22.0:
+                    bonus += 40.0
+                if 'web-dl' in tl or 'webrip' in tl:
+                    bonus += 15.0
+                if sz_gb > 0.0:
+                    bonus -= sz_gb * 0.5
+            return (tier, bonus)
+
+        qualities.sort(key=_rank_4k_sort_key, reverse=True)
         res = {"success": True, "meta": meta, "qualities": qualities}
         if not qualities:
             res["error"] = "No active streaming link available for this movie"
@@ -14364,7 +14464,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     if not headers_dispatched:
                         send_headers_fn()
                         headers_dispatched = True
-                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=9, max_end=max_prefetch_end, epoch=fg_epoch)
+                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=sess.lookahead_blocks(), max_end=max_prefetch_end, epoch=fg_epoch)
                     end_slice = blk_off + want
                     pos = blk_off
                     while pos < end_slice:
@@ -14381,7 +14481,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     return cur_pos
 
                 # Kick off parallel lookahead at t=0ms alongside current block instead of waiting for chunk 1
-                sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=9, max_end=max_prefetch_end, epoch=fg_epoch)
+                sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=sess.lookahead_blocks(), max_end=max_prefetch_end, epoch=fg_epoch)
 
                 # Progressive read from active slot: emit headers & bytes as each chunk arrives
                 expected_blk_end = min(sess.total_size - 1, (blk_idx + 1) * LRU_BLOCK_SIZE - 1) if sess.total_size else ((blk_idx + 1) * LRU_BLOCK_SIZE - 1)
@@ -14695,7 +14795,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         # Coalesce incoming EOF tail probes with in-flight ensure_init() _fetch_tail()
         if is_tail_probe and not sess.tail_buf:
-            sess.wait_tail_ready(timeout=3.5)
+            sess.wait_tail_ready(timeout=4.5 if sess.is_heavy_4k() else 3.5)
 
         # 1. Instant 0ms Tail Cache Hit (MKV Cues)
         if sess.tail_buf and sess.tail_start is not None and start_byte >= sess.tail_start:
@@ -14739,7 +14839,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 if cur_pos < LRU_BLOCK_SIZE:
                     first_blk_end = min(eff_end, LRU_BLOCK_SIZE - 1)
                     if first_blk_end < eff_end:
-                        sess.prefetch_ahead(LRU_BLOCK_SIZE, raw_target, blocks=9, max_end=max_pf_end, epoch=fg_epoch)
+                        sess.prefetch_ahead(LRU_BLOCK_SIZE, raw_target, blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
                     n_b0_parts = sess.compute_parallel_parts(first_blk_end - cur_pos + 1, max_parts=4, min_chunk=128 * 1024, primary_seek=raw_target)
                     if n_b0_parts > 1:
                         b0_chunks = 0
@@ -14829,7 +14929,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 return
             cur_pos += len(lru_hit)
             if not is_tail_probe:
-                sess.prefetch_ahead(cur_pos, seek_upstream or seek_target or '', blocks=9, max_end=max_pf_end, epoch=fg_epoch)
+                sess.prefetch_ahead(cur_pos, seek_upstream or seek_target or '', blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
             if end_byte is not None and cur_pos > eff_end:
                 return
 
@@ -14847,7 +14947,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if cur_blk_off > 256 * 1024 and not cur_blk_ready_or_active:
                 align_end = min(eff_end, (cur_blk_idx + 1) * LRU_BLOCK_SIZE - 1)
                 if align_end < eff_end:
-                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=9, max_end=max_pf_end, epoch=fg_epoch)
+                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
                 n_prefix_parts = sess.compute_parallel_parts(align_end - cur_pos + 1, max_parts=4, min_chunk=128 * 1024, primary_seek=seek_upstream)
                 if n_prefix_parts > 1:
                     prefix_chunks = 0
@@ -16006,9 +16106,11 @@ def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', l
 
     # Prefer lightweight, fast-loading files over massive 40-90GB raw BluRay Remuxes
     if size_gb >= 42.0:
-        score -= 115 if pq != '4k' else 35
+        score -= 115
+    elif size_gb >= 28.0:
+        score -= 75 if pq != '4k' else 65
     elif size_gb >= 22.0:
-        score -= 60 if pq != '4k' else 15
+        score -= 60 if pq != '4k' else 25
     elif size_gb >= 10.0 and pq in ('auto', 'ask', '480p', '720p', ''):
         score -= 28
     elif 0.1 < size_gb <= 3.5:

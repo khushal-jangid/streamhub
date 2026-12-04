@@ -1,15 +1,15 @@
 {
-    "version": "2.6.10",
-    "apk_version": "2.6.10",
+    "version": "2.6.11",
+    "apk_version": "2.6.11",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.10/StreamHub.apk",
-    "apk_sha256": "feec35fffca84d618c674d370af04164813f62110a7d31e429985ea309946646",
-    "apk_size_bytes": 78175680,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.10/streamhub_app.py",
-    "py_sha256": "5089ff29055f8aad627d6822beaac5a84bbb728a5342e1f9bdf8a12f3641c9d9",
-    "min_apk_version_code": 24,
-    "notes": "v2.6.10 (Turbo Playback Startup & Seek Overhaul): Caches shared TLS context (~236ms saved per HTTPS socket), ranks R2/CDN mirrors by real 64KB speed and protects R2 discovery against worker/slow-CDN cutoffs, extends parallel multi-socket acceleration (4x256KB / 12-socket lookahead) down to >=16MB titles, Block-0 remainders, and unaligned mid-block seeks, adds epoch seek cancellation + EOF tail coalescing + 403 head failover, protects Cloudflare workers from rate-limit floods, and passes MKV :start-time directly on Android resume."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.11/StreamHub.apk",
+    "apk_sha256": "7b6e7562037ac96c6c3019a4fb95d9c72fec0139a7b5765b6f520556488c8ba4",
+    "apk_size_bytes": 78178644,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.11/streamhub_app.py",
+    "py_sha256": "19d7c743e92f01dff80f2cff323e29f11a542b75ca526367117bc7aea52bf518",
+    "min_apk_version_code": 25,
+    "notes": "v2.6.11 (4K Cinema Vault Streaming & Seek Speed Fix): Increases HTTP pool limit to 48 sockets/host with 8-block 4x subsplit & 12-block lookahead for heavy 4K titles, fixes 416 MKV EOF Cues tail probes via parallel 256KB tail slices, isolates unmeasured slow backup mirrors with subsplit gap recovery so 4K startup never stalls to 1-socket fallback, ranks streamable 2160p WEB-DL releases ahead of huge REMUX files, and tunes Android LibVLC 4K buffer caching, seek-lock, and post-seek quality stability."
 }
