@@ -1081,6 +1081,47 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertIn("keymail@hilmail.co", kt_src)
         self.assertNotIn("khushalsharma4543@gmail.com", kt_src)
 
+    def test_release_manifest_checksums_and_docs_match_artifacts(self):
+        import hashlib
+        import re
+
+        base_dir = os.path.dirname(os.path.abspath(app.__file__))
+        with open(os.path.join(base_dir, "dist", "version.json"), "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+
+        self.assertEqual(manifest.get("version"), app.APP_VERSION)
+        self.assertEqual(manifest.get("apk_version"), app.APP_VERSION)
+        for field in ("apk_sha256", "py_sha256", "sha256"):
+            val = str(manifest.get(field, "") or "")
+            self.assertRegex(val, r"^[0-9a-f]{64}$", f"Manifest {field} must be valid 64-char lowercase SHA-256, got {val!r}")
+
+        def _sha256_file(path):
+            h = hashlib.sha256()
+            with open(path, "rb") as fp:
+                while True:
+                    b = fp.read(65536)
+                    if not b:
+                        break
+                    h.update(b)
+            return h.hexdigest().lower()
+
+        app_sha = _sha256_file(os.path.join(base_dir, "app.py"))
+        android_py = os.path.join(os.path.dirname(base_dir), "StreamHubAndroid", "app", "src", "main", "python", "streamhub_app.py")
+        if os.path.isfile(android_py):
+            self.assertEqual(_sha256_file(android_py), app_sha, "streamhub_app.py is out of sync with app.py")
+        self.assertEqual(manifest["py_sha256"], app_sha, "dist/version.json py_sha256 does not match app.py")
+
+        local_apk = os.path.join(base_dir, "StreamHub.apk")
+        if os.path.isfile(local_apk):
+            self.assertEqual(manifest["apk_sha256"], _sha256_file(local_apk), "dist/version.json apk_sha256 does not match StreamHub.apk")
+            self.assertEqual(int(manifest["apk_size_bytes"]), os.path.getsize(local_apk))
+
+        docs_html = os.path.join(base_dir, "docs", "index.html")
+        with open(docs_html, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn(manifest["apk_sha256"], html, "docs/index.html missing exact apk_sha256")
+        self.assertIn(f"v{manifest['apk_version']}/StreamHub.apk", html)
+
     def test_netflix_vip_cards_preserve_prices_and_phone_layout(self):
         expected_prices = {"15d": 29, "30d": 49, "3m": 119, "6m": 199, "1y": 349}
         actual_prices = {p["id"]: p["price_inr"] for p in app.VIP_PLANS_META}
