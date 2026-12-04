@@ -1,15 +1,15 @@
 {
-    "version": "2.6.12",
-    "apk_version": "2.6.12",
+    "version": "2.6.13",
+    "apk_version": "2.6.13",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.12/StreamHub.apk",
-    "apk_sha256": "b85d800e89f52f3aef6263b2557d2cf9c65a8a72a005ced98fe6d63453f609f1",
-    "apk_size_bytes": 78180060,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.12/streamhub_app.py",
-    "py_sha256": "78615018a283c56061240f8fe1dd9d21546e1ce3f2aeeb3d5c43cacc4b1b2a15",
-    "min_apk_version_code": 26,
-    "notes": "v2.6.12 (Netflix-Grade Rolling Conveyor Streaming): Eliminates 1-socket tail-block freezes (all 20 4K / 12 HD lookahead blocks run parallel 4x/8x subsplits), adds automatic rolling conveyor prefetch refill with 8x128KB staggered lead waves, expands sliding RAM cache to 96 MB and HTTP pool to 80 sockets/host, prioritizes Netflix-optimal <=15GB 2160p WEB-DL files, and raises Android LibVLC 4K network-caching to 4200ms."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.13/StreamHub.apk",
+    "apk_sha256": "ce389303e4bd5fd1956cd5566a42ddf7050cc3e21adab9d6a8219d8b8522ed1d",
+    "apk_size_bytes": 78193744,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.13/streamhub_app.py",
+    "py_sha256": "fe5f1a182fbae4a8973bcdc951b0f0f3ca09751def250038f7eb168b3512ed7c",
+    "min_apk_version_code": 27,
+    "notes": "v2.6.13 (Skip Intro, Next Episode Countdown, Audio Boost 200% & Subtitle Sync): Adds floating Netflix-style Skip Intro (+85s) pill for series episodes, Up Next 5s auto-play countdown with Play Now / Cancel controls, hardware-independent 100%-200% Audio Boost (LibVLC volume + Equalizer preamp) inside the Audio sheet, and +/-0.5s live Subtitle Sync controls inside the Subtitles sheet."
 }
