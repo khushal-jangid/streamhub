@@ -1,15 +1,15 @@
 {
-    "version": "2.6.8",
-    "apk_version": "2.6.8",
+    "version": "2.6.9",
+    "apk_version": "2.6.9",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.8/StreamHub.apk",
-    "apk_sha256": "c6acb4c2b5fcf3637d2c9fe60a494ec28c210f2206ad397330f3b74af3392bbe",
-    "apk_size_bytes": 78159200,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.8/streamhub_app.py",
-    "py_sha256": "6b6cabffe82dbec0f8c0cdbeb3512e5e428d40296133e1b7b361e0c3812429f2",
-    "min_apk_version_code": 19,
-    "notes": "v2.6.8 (4K Seek, Panchayat S5 4K & 90GB Speed Engine Fix): Fixes series pack episodes being silently replaced by non-seekable 480p ZIPs; parses multi-heading web series episodes directly; prevents empty 206 responses on failed seeks; expands 4K MKV 512KB head cache & 96MB lookahead with 3.2s Android 4K buffering + SW decode fallback; verifies live seek mirrors and increases HTTP keep-alive concurrency for faster high-bitrate playback."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.9/StreamHub.apk",
+    "apk_sha256": "e057adc25f8605f1380ccf7eede31c676f6aeffb4f72741f061de94946fdcde7",
+    "apk_size_bytes": 78164292,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.9/streamhub_app.py",
+    "py_sha256": "53b7a9016ccd18a39dfe0e173b067c1c267f2b9f1a9cc5ace51af59006e34132",
+    "min_apk_version_code": 23,
+    "notes": "v2.6.9 (Speed Boost & Progressive 4K Streaming Fix): Fixes v2.6.8 playback/seek stalls with progressive chunked block streaming (0.37s seek TTFB), eliminates redundant byte-0 and 4K head round-trips, pauses background prewarming during active playback, speeds up cold Home Hub loading, enables WebView poster caching, and slashes LibVLC startup/seek buffering back to fast 450-1350ms thresholds."
 }

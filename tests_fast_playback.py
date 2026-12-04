@@ -593,7 +593,7 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertFalse(after_reload["active"])
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "2.6.8")
+        self.assertEqual(app.APP_VERSION, "2.6.9")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -757,6 +757,198 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+    def test_progressive_seek_dispatches_headers_and_first_chunk_before_full_block(self):
+        import urllib.parse
+        import urllib.request
+
+        class _SlowBlockHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                total = 4 * 1024 * 1024
+                rng = self.headers.get("Range", "")
+                start, end = 0, total - 1
+                if rng.startswith("bytes="):
+                    sp, ep = rng[6:].split("-", 1)
+                    start = int(sp) if sp else 0
+                    end = min(int(ep), total - 1) if ep else total - 1
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                first = min(65536, length)
+                self.wfile.write(b"A" * first)
+                self.wfile.flush()
+                rem = length - first
+                if rem > 0:
+                    # Simulate a 1MB block taking >1.5s after first chunk (must NOT block TTFB!)
+                    if start >= 1048576 and length >= 524288:
+                        time.sleep(1.5)
+                    self.wfile.write(b"B" * rem)
+                    self.wfile.flush()
+
+        class _SlowSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+        httpd = _SlowSrv(("127.0.0.1", 0), _SlowBlockHandler)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        pth = threading.Thread(target=proxy.serve_forever, daemon=True)
+        pth.start()
+        try:
+            app._SESSIONS.clear()
+            up_url = f"http://127.0.0.1:{httpd.server_port}/slow4k.mkv"
+            q_u = urllib.parse.quote(up_url, safe="")
+            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+            req = urllib.request.Request(p_url, headers={"Range": "bytes=1048576-3145727"})
+            t0 = time.monotonic()
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                first_chunk = resp.read(16384)
+                ttfb = time.monotonic() - t0
+                rest = resp.read()
+            self.assertLess(ttfb, 0.75, f"Seek TTFB waited for full 1MB block ({ttfb:.2f}s)")
+            self.assertEqual(len(first_chunk) + len(rest), 2 * 1048576)
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_4k_ensure_init_skips_second_head_fetch_when_tracks_already_parsed(self):
+        import struct
+
+        def _ebml_vint_size(val):
+            if val < 127:
+                return bytes([0x80 | val])
+            return bytes([0x40 | (val >> 8), val & 0xFF])
+
+        def _el(eid_bytes, payload):
+            return eid_bytes + _ebml_vint_size(len(payload)) + payload
+
+        info_el = _el(b"\x15\x49\xA9\x66", _el(b"\x2A\xD7\xB1", b"\x0f\x42\x40") + _el(b"\x44\x89", struct.pack(">d", 3600.0)))
+        trk_entry = _el(b"\xAE", _el(b"\x83", b"\x02") + _el(b"\x86", b"A_AAC") + _el(b"\x22\xB5\x9C", b"hin"))
+        tracks_el = _el(b"\x16\x54\xAE\x6B", trk_entry)
+        seg_el = b"\x18\x53\x80\x67\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF" + info_el + tracks_el
+        ebml_hdr = b"\x1A\x45\xDF\xA3\x84\x42\x86\x81\x01"
+        mkv_bytes = (ebml_hdr + seg_el).ljust(600 * 1024, b"\x00")
+
+        srv = _TestServer(media_bytes=mkv_bytes)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            u = f"http://127.0.0.1:{srv.server_port}/parsed4k.mkv"
+            sess = app.StreamSession(u, seek_url=u)
+            with (
+                mock.patch.object(sess, "adaptive_head_bytes", return_value=app.HEAD_CACHE_BYTES_4K),
+                mock.patch.object(sess, "_maybe_start_tail_async", return_value=None),
+            ):
+                sess.ensure_init()
+            self.assertEqual(srv.request_count, 1, "Expected 1 head request when MKV duration & audio tracks fit in 256KB")
+            self.assertEqual(len(sess.head_buf), app.HEAD_CACHE_BYTES)
+            self.assertGreater(sess.media_info.get("duration_sec", 0), 0)
+            self.assertTrue(sess.media_info.get("audio_tracks"))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_byte0_3gb_stream_does_not_redownload_block0_prefix(self):
+        import urllib.parse
+        import urllib.request
+
+        requested_ranges = []
+        fake_total = 4 * 1024 * 1024 * 1024  # 4 GB
+
+        class _RangeTrackHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                rng = self.headers.get("Range", "")
+                requested_ranges.append(rng)
+                sp, ep = rng[6:].split("-", 1)
+                start = int(sp)
+                end = int(ep) if ep else min(start + 2 * 1024 * 1024 - 1, fake_total - 1)
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{fake_total}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                self.wfile.write(b"Z" * length)
+
+        class _TrackSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _TrackSrv(("127.0.0.1", 0), _RangeTrackHandler)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        pth = threading.Thread(target=proxy.serve_forever, daemon=True)
+        pth.start()
+        try:
+            app._SESSIONS.clear()
+            up_url = f"http://127.0.0.1:{httpd.server_port}/huge4k.mkv"
+            q_u = urllib.parse.quote(up_url, safe="")
+            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+            req = urllib.request.Request(p_url, headers={"Range": "bytes=0-1572863"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = resp.read()
+            self.assertEqual(len(data), 1572864)
+            # Initial head request is bytes=0-262143; continuation must NOT re-request bytes=0-1048575
+            self.assertNotIn("bytes=0-1048575", requested_ranges)
+            self.assertTrue(any(r.startswith("bytes=262144-") for r in requested_ranges), f"Expected continuation at 262144, got {requested_ranges}")
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_prepare_play_target_skips_prewarm_wait_when_link_explicit_and_skips_prewarm_during_stream(self):
+        ev = threading.Event()
+        with app._MOVIE_PREWARM_LOCK:
+            app._MOVIE_PREWARM_EVENTS["https://hdhub4u.cl/movie-fast/"] = ev
+        try:
+            with (
+                mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+                mock.patch.object(app, "is_4k_unlocked", return_value=True),
+                mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+                mock.patch.object(app, "_get_movie_details_cached", return_value={"success": True, "title": "Fast", "qualities": [{"title": "720p [1 GB]", "link": "https://hubcloud.mov/drive/fast1"}]}),
+                mock.patch.object(app, "_resolve_episode_cached", return_value={"success": True, "title": "Fast 720p", "size": "1 GB", "sid": "f1", "stream_url": "https://pub-fast.r2.dev/f.mkv", "seek_url": "https://pub-fast.r2.dev/f.mkv", "compress_method": 0, "mirrors": [{"type": "r2", "alive": True, "url": "https://pub-fast.r2.dev/f.mkv"}]}),
+                mock.patch.object(app.StreamSession, "ensure_init", return_value=None),
+                mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+            ):
+                t0 = time.monotonic()
+                cfg, err = app._prepare_play_target({
+                    "hdhub_link": "https://hubcloud.mov/drive/fast1",
+                    "movie_permalink": "https://hdhub4u.cl/movie-fast/",
+                    "title": "Fast",
+                }, srv_port=5050)
+                dt = time.monotonic() - t0
+            self.assertIsNone(err)
+            self.assertTrue(cfg.get("target"))
+            self.assertLess(dt, 0.5, f"_prepare_play_target blocked {dt:.2f}s on movie prewarm event when hdhub_link was already known")
+
+            # Active stream protection pauses background prewarming
+            app._stream_io_enter()
+            try:
+                with mock.patch.object(app, "resolve_hubcloud") as res_mock:
+                    app._prewarm_episode_async("https://hubcloud.mov/drive/should_skip_during_stream")
+                    time.sleep(0.08)
+                res_mock.assert_not_called()
+            finally:
+                app._stream_io_exit()
+        finally:
+            ev.set()
+            with app._MOVIE_PREWARM_LOCK:
+                app._MOVIE_PREWARM_EVENTS.pop("https://hdhub4u.cl/movie-fast/", None)
 
 
 if __name__ == "__main__":
