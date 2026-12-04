@@ -905,13 +905,26 @@ class FastBackendResolutionTests(unittest.TestCase):
         sess.total_size = 20 * 1024 * 1024 * 1024  # 20 GB 4K
         sess.initialized = True
         sess.record_mirror_bw(r2_u, 100_000)
+        self.assertEqual(sess.lookahead_blocks(), 20)
 
         dispatched = []
         with mock.patch.object(app.threading, "Thread", side_effect=lambda *a, **kw: dispatched.append(kw.get("args") or a) or mock.MagicMock()):
-            sess.prefetch_ahead(4 * 1024 * 1024, r2_u, blocks=12)
+            sess.prefetch_ahead(4 * 1024 * 1024, r2_u)
 
-        split4_cnt = sum(1 for args in dispatched if len(args) >= 7 and args[6] == 4)
-        self.assertGreaterEqual(split4_cnt, 8, f"Expected >=8 lookahead blocks to split 4x on 20GB 4K throttled R2, got split4={split4_cnt} out of {len(dispatched)}: {dispatched}")
+        self.assertEqual(len(dispatched), 20)
+        split_cnt = sum(1 for args in dispatched if len(args) >= 7 and args[6] >= 4)
+        self.assertEqual(split_cnt, 20, f"Expected ALL 20 lookahead blocks to split >=4x with zero 1-socket tail stalls, got {split_cnt}/20: {dispatched}")
+
+        # Normal <8GB HD also splits all 12 lookahead blocks on throttled mirror
+        sess_hd = app.StreamSession(r2_u, seek_url=r2_u)
+        sess_hd.total_size = 4 * 1024 * 1024 * 1024
+        sess_hd.initialized = True
+        sess_hd.record_mirror_bw(r2_u, 100_000)
+        self.assertEqual(sess_hd.lookahead_blocks(), 12)
+        dispatched_hd = []
+        with mock.patch.object(app.threading, "Thread", side_effect=lambda *a, **kw: dispatched_hd.append(kw.get("args") or a) or mock.MagicMock()):
+            sess_hd.prefetch_ahead(4 * 1024 * 1024, r2_u)
+        self.assertEqual(sum(1 for args in dispatched_hd if len(args) >= 7 and args[6] >= 4), 12)
 
     def test_fetch_tail_uses_256kb_slices_and_generous_timeout_for_4k(self):
         r2_u = "https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/holidaze_4k.mkv"
@@ -1032,6 +1045,33 @@ class FastBackendResolutionTests(unittest.TestCase):
             wrote = sess2._stream_subsplit_range(0, len(payload) - 1, primary_u, 4, out.extend, timeout=2.0)
         self.assertEqual(wrote, len(payload))
         self.assertEqual(bytes(out), payload, "Subsplit recovery should fill missing slice gaps without truncating the 1MB block")
+
+    def test_rolling_conveyor_prefetch_refills_and_caps_lru(self):
+        self.assertEqual(app.MAX_LRU_BLOCKS, 96)
+        u = "https://fast-r2.example.com/movie_conveyor.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 16 * 1024 * 1024 * 1024
+        sess.initialized = True
+        sess.record_mirror_bw(u, 150_000)
+
+        ep0 = sess.note_foreground_seek(0)
+        sess.note_foreground_progress(3 * 1024 * 1024)
+        self.assertEqual(sess.current_seek_epoch(), ep0, "note_foreground_progress must not bump seek epoch")
+        self.assertEqual(sess.current_fg_pos(), 3 * 1024 * 1024)
+
+        with sess._pf_roll_lock:
+            sess._pf_roll_target = (ep0, u, None)
+        slot = app._StreamBlockSlot()
+        calls = []
+        block_bytes = b"Z" * app.LRU_BLOCK_SIZE
+
+        with (
+            mock.patch.object(sess, "_stream_subsplit_range", side_effect=lambda s, e, p, n, emit, **kw: emit(block_bytes) or len(block_bytes)),
+            mock.patch.object(sess, "prefetch_ahead", side_effect=lambda s, p, **kw: calls.append((s, kw.get("blocks")))) as pf_mock,
+        ):
+            sess._run_block_slot(1, 1024 * 1024, slot, u, is_foreground=True, epoch=ep0, max_split_parts=8)
+        self.assertTrue(pf_mock.called, "Completing a block should automatically trigger rolling prefetch refill")
+        self.assertEqual(calls[-1][0], 4 * 1024 * 1024)
 
 
 class FreeTrialAndEmailTests(unittest.TestCase):
@@ -1199,7 +1239,7 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertFalse(after_reload["active"])
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "2.6.11")
+        self.assertEqual(app.APP_VERSION, "2.6.12")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()

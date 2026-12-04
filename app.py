@@ -403,7 +403,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "2.6.11"
+APP_VERSION = "2.6.12"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -587,7 +587,7 @@ class _PooledHTTPResponse:
 class _HttpPool:
     """Thread-safe HTTP/1.1 keep-alive pool with shared SSL context, redirects, and stale-socket recovery."""
 
-    def __init__(self, max_per_host=48, max_hosts=64, idle_ttl=60.0):
+    def __init__(self, max_per_host=80, max_hosts=64, idle_ttl=60.0):
         self._lock = threading.Lock()
         self._idle = OrderedDict()
         self._max_per_host = max_per_host
@@ -1044,7 +1044,7 @@ TAIL_CACHE_BYTES      = 512 * 1024       # 512 KB normal EOF Cues index
 TAIL_CACHE_BYTES_4K   = 2 * 1024 * 1024  # 2 MB EOF Cues index for >=12GB 4K remuxes
 TAIL_FAIL_COOLDOWN_SEC = 2.0             # Brief cooldown before retrying failed EOF tail probes
 LRU_BLOCK_SIZE        = 1024 * 1024      # 1 MB aligned LRU blocks for fast parallel read/seek
-MAX_LRU_BLOCKS        = 48               # ~48 MB sliding RAM lookahead cache per stream (safe on mobile)
+MAX_LRU_BLOCKS        = 96               # ~96 MB sliding RAM lookahead cache per stream (Netflix-style buffer)
 MAX_SESSIONS          = 4
 
 _STREAM_IO_LOCK = threading.Lock()
@@ -1326,7 +1326,9 @@ class StreamSession:
         self._handoff_ts = 0.0
         self._prefetch_inflight = set()
         self._active_slots = {}
-        self._prefetch_sem = threading.Semaphore(14)
+        self._prefetch_sem = threading.Semaphore(12)
+        self._pf_roll_lock = threading.Lock()
+        self._pf_roll_target = None
         self._mirror_bw_lock = threading.Lock()
         self._mirror_bps = {}
         self._mirror_fail_at = {}
@@ -1343,6 +1345,16 @@ class StreamSession:
                 self._seek_epoch += 1
             self._last_fg_pos = p
             return self._seek_epoch
+
+    def note_foreground_progress(self, pos):
+        p = int(pos or 0)
+        with self._epoch_lock:
+            if p > self._last_fg_pos:
+                self._last_fg_pos = p
+
+    def current_fg_pos(self):
+        with self._epoch_lock:
+            return self._last_fg_pos
 
     def current_seek_epoch(self):
         with self._epoch_lock:
@@ -1370,7 +1382,7 @@ class StreamSession:
         return bool(self.total_size and self.total_size >= 8 * 1024 * 1024 * 1024)
 
     def lookahead_blocks(self):
-        return 12 if self.is_heavy_4k() else 9
+        return 20 if self.is_heavy_4k() else 12
 
     def record_mirror_bw(self, url, bps_val):
         u = str(url or '').strip()
@@ -1795,9 +1807,14 @@ class StreamSession:
         with self._mirror_bw_lock:
             known = [v for v in self._mirror_bps.values() if v > 0]
             top_bps = max(known) if known else 0.0
-        lim_4x = 350_000.0 if self.is_heavy_4k() else 250_000.0
-        if 0.0 < top_bps < lim_4x and max_parts >= 4 and (byte_len // 4) >= min_chunk:
-            return 4
+        lim_4x = 400_000.0 if self.is_heavy_4k() else 250_000.0
+        if 0.0 < top_bps < lim_4x:
+            if max_parts >= 8 and (byte_len // 8) >= min_chunk:
+                return 8
+            if max_parts >= 6 and (byte_len // 6) >= min_chunk:
+                return 6
+            if max_parts >= 4 and (byte_len // 4) >= min_chunk:
+                return 4
         if (top_bps == 0.0 or top_bps < 1_500_000.0) and (byte_len // 2) >= min_chunk:
             return 2
         return 1
@@ -1946,7 +1963,7 @@ class StreamSession:
             if not is_foreground:
                 if epoch is not None and epoch != self.current_seek_epoch():
                     return
-                acquired = self._prefetch_sem.acquire(timeout=2.5)
+                acquired = self._prefetch_sem.acquire(timeout=12.0)
                 if not acquired or (epoch is not None and epoch != self.current_seek_epoch()):
                     return
             with self.lru_lock:
@@ -1963,7 +1980,7 @@ class StreamSession:
             if blk_end < blk_start:
                 return
             expected_len = blk_end - blk_start + 1
-            eff_max = max_split_parts if max_split_parts is not None else (4 if is_foreground else 1)
+            eff_max = max_split_parts if max_split_parts is not None else ((8 if self.is_heavy_4k() else 4) if is_foreground else 1)
             n_parts = self.compute_parallel_parts(expected_len, max_parts=eff_max, min_chunk=128 * 1024, primary_seek=primary_seek) if expected_len >= 768 * 1024 else 1
 
             def _emit_slot_bytes(chunk):
@@ -2001,6 +2018,16 @@ class StreamSession:
             with slot.cond:
                 slot.done = True
                 slot.cond.notify_all()
+            # Keep the conveyor-belt pipeline stocked up to lookahead_blocks ahead of active playback
+            fg_pos = self.current_fg_pos()
+            if fg_pos >= 0 and (epoch is None or epoch == self.current_seek_epoch()) and not slot.err:
+                with self._pf_roll_lock:
+                    roll = self._pf_roll_target
+                if roll and (roll[0] == epoch or epoch is None):
+                    _, r_seek, r_max_end = roll
+                    roll_start = ((fg_pos // LRU_BLOCK_SIZE) + 1) * LRU_BLOCK_SIZE
+                    if r_max_end is None or roll_start <= r_max_end:
+                        self.prefetch_ahead(roll_start, r_seek, blocks=self.lookahead_blocks(), max_end=r_max_end, epoch=roll[0])
 
     def _start_or_get_block_slot(self, blk_idx, primary_seek='', is_foreground=False, epoch=None):
         """Returns (cached_bytes, None) on LRU hit, or (None, _StreamBlockSlot) for progressive streaming."""
@@ -2061,11 +2088,21 @@ class StreamSession:
         with self._mirror_bw_lock:
             bps_snap = dict(self._mirror_bps)
         top_bps = max((bps_snap.get(u, 0.0) for u in stripe_cands), default=0.0)
-        split_win = 8 if heavy_4k else 4
-        lim_4x = 350_000.0 if heavy_4k else 250_000.0
+        lim_4x = 400_000.0 if heavy_4k else 250_000.0
+        with self._pf_roll_lock:
+            self._pf_roll_target = (cur_epoch, primary_seek, max_end)
         for idx_i, (b_idx, b_start, slot) in enumerate(to_fetch):
             pref_u = stripe_cands[idx_i % len(stripe_cands)]
-            near_split = 1 if worker_only else (4 if (idx_i < split_win and 0.0 < top_bps < lim_4x) else (2 if (idx_i < split_win and (top_bps == 0.0 or top_bps < 1_200_000.0)) else 1))
+            # Never drop tail lookahead blocks to 1 slow 120KB/s socket on throttled mirrors
+            # (that created 3-5s periodic stalls); lead blocks use 8x128KB (~2.4s) to stagger waves cleanly.
+            if worker_only:
+                near_split = 1
+            elif 0.0 < top_bps < lim_4x:
+                near_split = 8 if (heavy_4k and idx_i < 4) else 4
+            elif top_bps == 0.0 or top_bps < 1_500_000.0:
+                near_split = 2
+            else:
+                near_split = 1
             threading.Thread(
                 target=self._run_block_slot,
                 args=(b_idx, b_start, slot, pref_u, False, cur_epoch, near_split),
@@ -2444,6 +2481,16 @@ class HLSSession:
             with slot.cond:
                 slot.done = True
                 slot.cond.notify_all()
+            # Keep the conveyor-belt pipeline stocked up to lookahead_blocks ahead of active playback
+            fg_pos = self.current_fg_pos()
+            if fg_pos >= 0 and (epoch is None or epoch == self.current_seek_epoch()) and not slot.err:
+                with self._pf_roll_lock:
+                    roll = self._pf_roll_target
+                if roll and (roll[0] == epoch or epoch is None):
+                    _, r_seek, r_max_end = roll
+                    roll_start = ((fg_pos // LRU_BLOCK_SIZE) + 1) * LRU_BLOCK_SIZE
+                    if r_max_end is None or roll_start <= r_max_end:
+                        self.prefetch_ahead(roll_start, r_seek, blocks=self.lookahead_blocks(), max_end=r_max_end, epoch=roll[0])
         except Exception as exc:
             with slot.cond:
                 slot.err = exc
@@ -3144,8 +3191,10 @@ def parse_4khdhub_movie(post_url, decode_gm=True):
                     bonus -= 80.0
                 elif sz_gb >= 22.0:
                     bonus -= 30.0
-                elif 4.0 <= sz_gb <= 22.0:
-                    bonus += 40.0
+                elif 4.0 <= sz_gb <= 15.0:
+                    bonus += 48.0
+                elif 15.0 < sz_gb <= 22.0:
+                    bonus += 32.0
                 if 'web-dl' in tl or 'webrip' in tl:
                     bonus += 15.0
                 if sz_gb > 0.0:
@@ -4859,8 +4908,10 @@ def parse_movie_details(post_url, decode_gm=True):
                     bonus -= 80.0
                 elif sz_gb >= 22.0:
                     bonus -= 30.0
-                elif 4.0 <= sz_gb <= 22.0:
-                    bonus += 40.0
+                elif 4.0 <= sz_gb <= 15.0:
+                    bonus += 48.0
+                elif 15.0 < sz_gb <= 22.0:
+                    bonus += 32.0
                 if 'web-dl' in tl or 'webrip' in tl:
                     bonus += 15.0
                 if sz_gb > 0.0:
@@ -14475,6 +14526,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         if chunks_written <= 4:
                             self.wfile.flush()
                     cur_pos += want
+                    sess.note_foreground_progress(cur_pos)
                     continue
 
                 if slot is None:
@@ -14524,6 +14576,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                 chunks_written += 1
                                 cur_pos += take
                                 want_off += take
+                                sess.note_foreground_progress(cur_pos)
                                 if chunks_written <= 4:
                                     self.wfile.flush()
                             slot_byte_offset = c_end
@@ -14840,7 +14893,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     first_blk_end = min(eff_end, LRU_BLOCK_SIZE - 1)
                     if first_blk_end < eff_end:
                         sess.prefetch_ahead(LRU_BLOCK_SIZE, raw_target, blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
-                    n_b0_parts = sess.compute_parallel_parts(first_blk_end - cur_pos + 1, max_parts=4, min_chunk=128 * 1024, primary_seek=raw_target)
+                    n_b0_parts = sess.compute_parallel_parts(first_blk_end - cur_pos + 1, max_parts=6 if sess.is_heavy_4k() else 4, min_chunk=128 * 1024, primary_seek=raw_target)
                     if n_b0_parts > 1:
                         b0_chunks = 0
                         b0_cache = bytearray() if (start_byte == 0 and first_blk_end == LRU_BLOCK_SIZE - 1) else None
