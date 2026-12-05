@@ -3157,12 +3157,17 @@ def _parse_4khdhub_series(post_url, html, decode_gm=True):
             if len(opts) > 1:
                 e['qualities'] = opts
 
-    # Order seasons so fast streaming tiers (720p/1080p) appear before giant 4K packs
+    prefer_4k_series = is_4k_unlocked()
+
+    # Order seasons so unlocked 4K Cinema users start on 4K, otherwise fast streaming tiers (480p/720p/1080p)
     def _sea_sort_key(s):
         st_l = str(s.get('title') or '').lower()
         s_m = re.search(r'(?:s|season\s*)0*(\d+)', st_l)
         sn = int(s_m.group(1)) if s_m else 1
-        q_ord = 0 if '480p' in st_l else (1 if '720p' in st_l else (2 if '1080p' in st_l else 3))
+        if prefer_4k_series and _is_4k_marker(st_l):
+            q_ord = -1
+        else:
+            q_ord = 0 if '480p' in st_l else (1 if '720p' in st_l else (2 if '1080p' in st_l else 3))
         return (sn, q_ord)
     seasons.sort(key=_sea_sort_key)
 
@@ -10432,9 +10437,19 @@ html, body { max-width: 100%; overflow-x: hidden; }
         }
     }
 
+    function _default4kSeasonIdx(seasons) {
+        if (!Array.isArray(seasons) || !seasons.length) return 0;
+        if (vipState.allow_4k && _is4kVaultItem(currentMovieMeta)) {
+            const idx4k = seasons.findIndex(s => s && _is4kText(s.title || ''));
+            if (idx4k >= 0) return idx4k;
+        }
+        return 0;
+    }
+
     function renderSeriesPanel(details, posterUrl) {
         activeSeriesData = details;
-        activeSeriesSeasonIdx = 0;
+        const defSIdx = _default4kSeasonIdx(details && details.seasons);
+        activeSeriesSeasonIdx = defSIdx;
         activeSeriesEpIdx = -1;
         const panel = document.getElementById('qualitiesCard');
         const title = document.getElementById('movieCardTitle');
@@ -10446,7 +10461,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         else { poster.style.display = 'none'; }
         if (details.title) title.textContent = cleanDisplayTitle(details.title);
         renderDetailMeta(details.meta);
-        _syncSeasonSelects(details, (details.seasons && details.seasons.length) ? 'season:0' : 'packs');
+        _syncSeasonSelects(details, (details.seasons && details.seasons.length) ? `season:${defSIdx}` : 'packs');
         if (!_isDetailPageOpen()) {
             panel.style.display = 'block';
             movieBox.style.display = 'none';
@@ -10461,9 +10476,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
         if ((!details.seasons || !details.seasons.length) && details.packs && details.packs.length) {
             const bestP = _pickLightestPackIdx(details.packs);
             if (bestP >= 0) unpackSeriesPackInline(bestP, true);
-        } else if (details.seasons && details.seasons.length && details.seasons[0].episodes && details.seasons[0].episodes.length) {
+        } else if (details.seasons && details.seasons[defSIdx] && details.seasons[defSIdx].episodes && details.seasons[defSIdx].episodes.length) {
             // Silently pre-warm top 2 episodes (and resumed episode) in background while user views list
-            const warmEps = details.seasons[0].episodes.slice(0, 2);
+            const warmEps = details.seasons[defSIdx].episodes.slice(0, 2);
             warmEps.forEach(ep => {
                 if (ep && ep.link && /^https?:\/\//i.test(ep.link) && !/\.test\//i.test(ep.link)) {
                     fetch('/api/prewarm', {
@@ -10607,7 +10622,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         }
         const seasons = activeSeriesData.seasons || [];
         if (!seasons.length) return null;
-        let bestS = 0, bestE = 0, bestTs = -1;
+        let bestS = _default4kSeasonIdx(seasons), bestE = 0, bestTs = -1;
         const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
         seasons.forEach((sea, si) => {
             (sea.episodes || []).forEach((ep, ei) => {
@@ -16345,7 +16360,7 @@ def _parse_quality_option_meta(title_str):
         'size_gb': round(size_gb, 2),
     }
 
-def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', link='', size_gb=0.0):
+def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', link='', size_gb=0.0, is_4k_cinema=False, allow_4k=False):
     tl = str(title_str or '').lower()
     lnk_l = str(link or '').lower()
     pq = str(pref_quality or 'auto').lower().strip()
@@ -16369,14 +16384,12 @@ def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', l
                 matched_tier = tk
                 break
 
-    if pq in ('auto', 'ask', ''):
-        # Fast-start Adaptive mode: 480p -> 720p -> lightweight 1080p; avoid 50-90GB remuxes on start
-        auto_weights = {'480p': 145, '720p': 115, '1080p': 75, '4k': 25, 'hls_alt': 12}
-        score += auto_weights.get(matched_tier, 50)
-    else:
+    is_remux = bool('remux' in tl or size_gb > 25.0)
+    norm_pq = 'auto'
+    if pq not in ('auto', 'ask', ''):
         norm_pq = '4k' if any(x in pq for x in ('4k', '2160', 'uhd')) else ('1080p' if '1080' in pq else ('480p' if '480' in pq else '720p'))
         if matched_tier == norm_pq:
-            score += 130
+            score += 260 if norm_pq == '4k' else 130
         elif (norm_pq == '720p' and matched_tier == '1080p') or (norm_pq == '1080p' and matched_tier == '720p'):
             score += 65
         elif matched_tier == '480p':
@@ -16385,18 +16398,38 @@ def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', l
             score += 35
         elif matched_tier == 'hls_alt':
             score += 5
+    elif is_4k_cinema and allow_4k:
+        # 4K Cinema Auto: prioritize streamable 4K (<= 25 GB), avoid >25GB Remux unless user explicitly picks 4K
+        if matched_tier == '4k':
+            score += -60 if is_remux else 185
+        else:
+            score += {'1080p': 120, '720p': 95, '480p': 75, 'hls_alt': 12}.get(matched_tier, 50)
+    else:
+        # Fast-start Adaptive mode: 480p -> 720p -> lightweight 1080p; avoid 50-90GB remuxes on start
+        auto_weights = {'480p': 145, '720p': 115, '1080p': 75, '4k': 25, 'hls_alt': 12}
+        score += auto_weights.get(matched_tier, 50)
 
-    # Prefer lightweight, fast-loading files over massive 40-90GB raw BluRay Remuxes
-    if size_gb >= 42.0:
-        score -= 115
-    elif size_gb >= 28.0:
-        score -= 75 if pq != '4k' else 65
-    elif size_gb >= 22.0:
-        score -= 60 if pq != '4k' else 25
-    elif size_gb >= 10.0 and pq in ('auto', 'ask', '480p', '720p', ''):
-        score -= 28
-    elif 0.1 < size_gb <= 3.5:
-        score += 18
+    # Size weighting: explicit 4K always beats 1080p while sorting WEB-DL ahead of Remux
+    if norm_pq == '4k' and matched_tier == '4k':
+        if size_gb >= 42.0:
+            score -= 45
+        elif size_gb >= 28.0:
+            score -= 30
+        elif size_gb >= 22.0:
+            score -= 15
+        if 'remux' in tl:
+            score -= 10
+    else:
+        if size_gb >= 42.0:
+            score -= 115
+        elif size_gb >= 28.0:
+            score -= 75 if norm_pq != '4k' else 65
+        elif size_gb >= 22.0:
+            score -= 60 if norm_pq != '4k' else 25
+        elif size_gb >= 10.0 and pq in ('auto', 'ask', '480p', '720p', '') and not (is_4k_cinema and allow_4k and matched_tier == '4k'):
+            score -= 28
+        elif 0.1 < size_gb <= 3.5:
+            score += 18
 
     if is_hdstream:
         score -= 40
@@ -16472,7 +16505,7 @@ def _find_completed_offline_match(keys):
                 return item
     return None
 
-def _rank_quality_option_indices(quality_options, pref_quality='auto', pref_lang='Auto', selected_q_id=None):
+def _rank_quality_option_indices(quality_options, pref_quality='auto', pref_lang='Auto', selected_q_id=None, is_4k_cinema=False, allow_4k=False):
     """Rank normalized quality_options indices best-first for playback resolution."""
     if not quality_options:
         return []
@@ -16483,7 +16516,9 @@ def _rank_quality_option_indices(quality_options, pref_quality='auto', pref_lang
             pref_quality,
             pref_lang,
             link=quality_options[i].get('hdhub_link', ''),
-            size_gb=float(quality_options[i].get('size_gb', 0) or 0)
+            size_gb=float(quality_options[i].get('size_gb', 0) or 0),
+            is_4k_cinema=is_4k_cinema,
+            allow_4k=allow_4k,
         ),
         reverse=True
     )
@@ -16625,23 +16660,31 @@ def _prewarm_movie_async(permalink):
             if not details:
                 return
             allow_4k_cur = is_4k_unlocked()
-            if not allow_4k_cur and _is_4khdhub_url(url):
+            is_4k_cin = _is_4khdhub_url(url)
+            if not allow_4k_cur and is_4k_cin:
                 return
             user_cfg = get_user_settings()
             pref_q = str((user_cfg.get('download_prefs') or {}).get('stream_quality') or 'auto').strip()
             pref_l = str((user_cfg.get('profile') or {}).get('preferred_language') or 'Auto').strip()
-            if details.get('qualities'):
-                q_built = _build_quality_options_from_list(details['qualities'])
-                if not allow_4k_cur:
-                    q_built = [q for q in q_built if not _is_4k_marker(f"{q.get('short_label', '')} {q.get('label', '')} {q.get('raw_title', '')}")]
-                ranked = _rank_quality_option_indices(q_built, pref_q, pref_l)
-                if ranked:
-                    _prewarm_episode_async(q_built[ranked[0]]['hdhub_link'])
-            elif details.get('is_series') and details.get('seasons'):
-                eps = (details['seasons'][0] or {}).get('episodes') or []
+            if details.get('is_series') and details.get('seasons'):
+                seasons_pw = details['seasons']
+                s_idx_pw = 0
+                if is_4k_cin and allow_4k_cur:
+                    for si, sea in enumerate(seasons_pw):
+                        if _is_4k_marker(str((sea or {}).get('title') or '')):
+                            s_idx_pw = si
+                            break
+                eps = (seasons_pw[s_idx_pw] or {}).get('episodes') or []
                 for ep in eps[:2]:
                     if ep and ep.get('link'):
                         _prewarm_episode_async(ep['link'])
+            elif details.get('qualities'):
+                q_built = _build_quality_options_from_list(details['qualities'])
+                if not allow_4k_cur:
+                    q_built = [q for q in q_built if not _is_4k_marker(f"{q.get('short_label', '')} {q.get('label', '')} {q.get('raw_title', '')}")]
+                ranked = _rank_quality_option_indices(q_built, pref_q, pref_l, is_4k_cinema=is_4k_cin, allow_4k=allow_4k_cur)
+                if ranked:
+                    _prewarm_episode_async(q_built[ranked[0]]['hdhub_link'])
         except Exception:
             pass
         finally:
@@ -16698,12 +16741,15 @@ def _prepare_play_target(body, srv_port=None):
     cm = int(body.get('compress_method', 0) or 0)
     sid_val = str(body.get('sid', '') or '').strip()
     backups = body.get('backup_urls') or []
+    exclude_urls = {str(u).strip() for u in (body.get('exclude_urls') or []) if str(u).strip()}
 
     user_cfg = get_user_settings()
     pref_quality = str(body.get('preferred_quality') or (user_cfg.get('download_prefs') or {}).get('stream_quality') or 'auto').strip()
     is_auto_mode = pref_quality.lower() in ('auto', 'ask', '')
     pref_lang = str(body.get('preferred_language') or (user_cfg.get('profile') or {}).get('preferred_language') or 'Auto').strip()
     movie_permalink = str(body.get('movie_permalink', '') or '').strip()
+    is_4k_cinema = bool(body.get('is_4k_cinema', False)) or _is_4khdhub_url(movie_permalink)
+    allow_4k_cur = is_4k_unlocked()
     hdhub_link = str(body.get('hdhub_link', '') or '').strip()
     force_online = bool(body.get('force_online', False))
     sel_q_raw = body.get('selected_quality_id', None)
@@ -16748,6 +16794,20 @@ def _prepare_play_target(body, srv_port=None):
             if not backups:
                 backups = sinfo.get('backup_urls') or []
 
+    if not is_offline_local and stream_url and stream_url in exclude_urls:
+        if seek_url and seek_url in exclude_urls:
+            seek_url = ''
+        backups = [u for u in (backups or []) if str(u or '').strip() and str(u).strip() not in exclude_urls]
+        if hdhub_link or movie_permalink:
+            stream_url = ''
+            seek_url = ''
+        elif backups:
+            seekable_b = [u for u in backups if 'googleusercontent.com' not in str(u).lower() and is_range_capable(u)]
+            stream_url = str(seekable_b[0] if seekable_b else backups[0]).strip()
+            seek_url = stream_url if ('googleusercontent.com' not in stream_url.lower() and is_range_capable(stream_url)) else ''
+        else:
+            return None, {"success": False, "message": "No alternate mirrors remaining for this stream"}
+
     # Wait briefly ONLY when details & explicit link aren't known yet and a movie prewarm is in flight
     if not is_offline_local and not stream_url and movie_permalink and not hdhub_link and not incoming_q_opts:
         with _MOVIE_PREWARM_LOCK:
@@ -16773,6 +16833,11 @@ def _prepare_play_target(body, srv_port=None):
                 seasons = details_obj.get('seasons') or []
                 if seasons:
                     chosen_s_idx, chosen_e_idx = 0, 0
+                    if is_4k_cinema and allow_4k_cur:
+                        for si, sea in enumerate(seasons):
+                            if _is_4k_marker(str(sea.get('title') or '')):
+                                chosen_s_idx = si
+                                break
                     prog_map = _read_progress_disk()
                     best_ts = -1
                     for si, sea in enumerate(seasons):
@@ -16808,7 +16873,6 @@ def _prepare_play_target(body, srv_port=None):
             if selected_q_id is None:
                 hdhub_link = ''
 
-    allow_4k_cur = is_4k_unlocked()
     if raw_q_source:
         quality_options = _build_quality_options_from_list(raw_q_source, active_link=hdhub_link)
         for q_opt in quality_options:
@@ -16854,7 +16918,10 @@ def _prepare_play_target(body, srv_port=None):
                 cand_links = [(idx_q, quality_options[idx_q]['hdhub_link'], quality_options[idx_q]['short_label']) for idx_q in cand_indices]
         elif quality_options:
             eff_pq = '1080p' if (not allow_4k_cur and pref_quality.lower() in ('4k', '2160p', 'uhd')) else pref_quality
-            ranked = _rank_quality_option_indices(quality_options, eff_pq, pref_lang, selected_q_id)
+            ranked = _rank_quality_option_indices(
+                quality_options, eff_pq, pref_lang, selected_q_id,
+                is_4k_cinema=is_4k_cinema, allow_4k=allow_4k_cur
+            )
             if not allow_4k_cur:
                 ranked = [i for i in ranked if not quality_options[i].get('locked_4k')]
                 if not ranked:
@@ -16867,6 +16934,48 @@ def _prepare_play_target(body, srv_port=None):
             err_detail = (details_obj or {}).get('error') or 'No active stream link found for this movie'
             return None, {"success": False, "message": err_detail}
 
+        def _pick_mirror_for_resolved(r_obj, s_backups):
+            m_list = list(r_obj.get('mirrors') or [])
+            primary_u = str(r_obj.get('stream_url') or '').strip()
+            raw_seek_u = str(r_obj.get('seek_url') or '').strip()
+            non_gcdn_cands = []
+            gcdn_cands = []
+            seen_u = set()
+
+            def _add_cand(u_str, m_type='', alive_flag=True):
+                us = str(u_str or '').strip()
+                if not us or us in seen_u or us in exclude_urls or not alive_flag:
+                    return
+                seen_u.add(us)
+                if m_type == 'google_cdn' or 'googleusercontent.com' in us.lower():
+                    gcdn_cands.append(us)
+                else:
+                    non_gcdn_cands.append(us)
+
+            for m in m_list:
+                if isinstance(m, dict):
+                    _add_cand(m.get('url'), str(m.get('type') or ''), bool(m.get('alive', True)))
+            _add_cand(primary_u)
+            _add_cand(raw_seek_u)
+            for bu in (s_backups or []):
+                _add_cand(bu)
+
+            chosen_s = non_gcdn_cands[0] if non_gcdn_cands else (gcdn_cands[0] if gcdn_cands else '')
+            if not chosen_s:
+                return '', '', []
+            chosen_seek = ''
+            if raw_seek_u and raw_seek_u not in exclude_urls and 'googleusercontent.com' not in raw_seek_u.lower():
+                chosen_seek = raw_seek_u
+            elif chosen_s in non_gcdn_cands and '.m3u8' not in chosen_s.lower():
+                chosen_seek = chosen_s
+            else:
+                for u in non_gcdn_cands:
+                    if '.m3u8' not in u.lower():
+                        chosen_seek = u
+                        break
+            rem_backups = [u for u in (non_gcdn_cands + gcdn_cands) if u != chosen_s]
+            return chosen_s, chosen_seek, rem_backups
+
         resolved = None
         last_err = ''
         winning_idx = -1
@@ -16878,22 +16987,27 @@ def _prepare_play_target(body, srv_port=None):
                     last_err = str(r_try.get('error'))
                 continue
             cand_cm = int(r_try.get('compress_method', 0) or 0)
-            cand_url = r_try.get('stream_url', '')
-            cand_seek = r_try.get('seek_url', '') or ''
             cand_sid = str(r_try.get('sid', '') or '')
             cand_backups = []
             if cand_sid:
                 s_tmp = get_short_stream(cand_sid)
                 if s_tmp:
                     cand_backups = s_tmp.get('backup_urls') or []
-            mirrors_verified_alive = any(bool(m.get('alive')) for m in (r_try.get('mirrors') or []))
+            cand_url, cand_seek, cand_rem_backups = _pick_mirror_for_resolved(r_try, cand_backups)
+            if not cand_url:
+                last_err = 'No non-excluded active mirrors remaining for this link'
+                continue
+            mirrors_verified_alive = any(
+                bool(m.get('alive')) and str(m.get('url') or '').strip() not in exclude_urls
+                for m in (r_try.get('mirrors') or [])
+            )
             if cand_cm == 0 and '.m3u8' not in cand_url and len(cand_links) > 1 and not mirrors_verified_alive:
                 sess_chk = get_stream_session(
                     cand_url, cand_seek,
                     int(r_try.get('base_offset', 0) or 0),
                     r_try.get('sub_size', None),
                     cand_cm,
-                    backup_urls=cand_backups
+                    backup_urls=cand_rem_backups
                 )
                 sess_chk.ensure_init()
                 if not sess_chk.head_buf and not sess_chk.total_size:
@@ -16910,23 +17024,24 @@ def _prepare_play_target(body, srv_port=None):
         if not resolved:
             return None, {"success": False, "message": last_err or 'Stream link could not be resolved — please try another title'}
 
-        stream_url = resolved.get('stream_url', '')
-        seek_url = resolved.get('seek_url', '') or ''
         base_off = int(resolved.get('base_offset', 0) or 0)
         sub_sz = resolved.get('sub_size', None)
         cm = int(resolved.get('compress_method', 0) or 0)
         sid_val = str(resolved.get('sid', '') or '')
         resolved_size_str = str(resolved.get('size', '') or '')
         resolved_raw_title = str(resolved.get('title') or '')
+        if sid_val and not backups:
+            sinfo2 = get_short_stream(sid_val)
+            if sinfo2:
+                backups = sinfo2.get('backup_urls') or []
+        stream_url, seek_url, backups = _pick_mirror_for_resolved(resolved, backups)
+        if not stream_url:
+            return None, {"success": False, "message": "All mirrors failed for this stream"}
         if not allow_4k_cur and not resolved.get('is_zip') and _is_4k_marker(resolved_raw_title) and not re.search(r'(?:1080p|720p|480p|360p)', resolved_raw_title, re.I):
             msg4k = "4K Ultra playback requires a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
             return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
         if not title_val or title_val == 'StreamHub Cinema':
             title_val = resolved_raw_title or 'StreamHub Cinema'
-        if sid_val and not backups:
-            sinfo2 = get_short_stream(sid_val)
-            if sinfo2:
-                backups = sinfo2.get('backup_urls') or []
         if quality_options and 0 <= winning_idx < len(quality_options):
             for qi, qo in enumerate(quality_options):
                 qo['is_active'] = (qi == winning_idx)
@@ -17038,7 +17153,14 @@ def _prepare_play_target(body, srv_port=None):
             if s_entry:
                 sub_file = s_entry.get('srt_path', '')
 
-    can_seek = True if (is_hls or is_offline_local) else (cm != 8 and bool(seek_url or is_range_capable(stream_url) or any(is_range_capable(u) for u in (backups or []))))
+    if is_hls or is_offline_local:
+        can_seek = True
+    elif cm == 8:
+        can_seek = False
+    elif 'googleusercontent.com' in stream_url.lower() and not seek_url:
+        can_seek = False
+    else:
+        can_seek = bool(seek_url or is_range_capable(stream_url) or any(is_range_capable(u) for u in (backups or []) if str(u or '').strip() not in exclude_urls))
 
     if next_ep_obj and not is_offline_local:
         if next_ep_obj.get('hdhub_link'):
@@ -17083,6 +17205,8 @@ def _prepare_play_target(body, srv_port=None):
         "auto_mode": is_auto_mode,
         "allow_4k": allow_4k_cur,
         "is_4k": is_4k_stream,
+        "is_4k_cinema": is_4k_cinema,
+        "active_stream_url": "" if is_offline_local else stream_url,
         "estimated_size_gb": round(est_size_gb, 2),
         "active_quality_label": active_quality_label,
         "selected_quality_id": int(selected_q_id or 0),

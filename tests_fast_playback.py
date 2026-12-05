@@ -1261,6 +1261,130 @@ class FastBackendResolutionTests(unittest.TestCase):
         finally:
             proxy.shutdown(); proxy.server_close()
 
+    def test_score_quality_explicit_4k_always_beats_1080p_even_for_remux(self):
+        remux_s = app._score_quality_candidate("1917 (2160p BluRay REMUX DV HDR HEVC) [68.09 GB]", pref_quality="4k")
+        webdl_s = app._score_quality_candidate("1917 (2160p WEB-DL HEVC) [15.99 GB]", pref_quality="4k")
+        hd_s = app._score_quality_candidate("1917 (1080p WEB-DL x264) [3.2 GB]", pref_quality="4k")
+        self.assertGreater(remux_s, hd_s, "Explicit 4k preference must rank even 68GB 4K Remux above 1080p")
+        self.assertGreater(webdl_s, remux_s, "Within 4K tier, streamable 16GB WEB-DL should rank above 68GB Remux")
+
+    def test_4k_cinema_auto_picks_streamable_4k_but_avoids_remux_on_auto(self):
+        with (
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "_resolve_episode_cached", side_effect=lambda lnk: {
+                "success": True,
+                "title": "Demo 4K",
+                "size": "16 GB" if "webdl" in lnk else ("68 GB" if "remux" in lnk else "4.8 GB"),
+                "stream_url": f"https://cdn.example.com/{lnk.rsplit('/', 1)[-1]}.mkv",
+                "seek_url": f"https://cdn.example.com/{lnk.rsplit('/', 1)[-1]}.mkv",
+                "sid": "sid123",
+                "mirrors": [{"url": f"https://cdn.example.com/{lnk.rsplit('/', 1)[-1]}.mkv", "alive": True, "type": "r2"}],
+            }),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg_streamable, err1 = app._prepare_play_target({
+                "movie_permalink": "https://4khdhub.one/demo-movie-1/",
+                "preferred_quality": "auto",
+                "quality_options": [
+                    {"title": "[4K HDR] Demo (2160p REMUX) [68.0 GB]", "link": "https://hubcloud.mov/drive/remux68"},
+                    {"title": "[4K HDR] Demo (2160p WEB-DL) [15.9 GB]", "link": "https://hubcloud.mov/drive/webdl16"},
+                    {"title": "[HD Stream] Demo (1080p WEB-DL) [4.8 GB]", "link": "https://hubcloud.mov/drive/hd1080"},
+                ],
+            }, srv_port=5050)
+            self.assertIsNone(err1)
+            self.assertEqual(cfg_streamable["hdhub_link"], "https://hubcloud.mov/drive/webdl16")
+            self.assertTrue(cfg_streamable.get("is_4k_cinema"))
+
+            cfg_remux_only, err2 = app._prepare_play_target({
+                "movie_permalink": "https://4khdhub.one/demo-movie-2/",
+                "preferred_quality": "auto",
+                "quality_options": [
+                    {"title": "[4K HDR] Demo (2160p REMUX) [68.0 GB]", "link": "https://hubcloud.mov/drive/remux68"},
+                    {"title": "[HD Stream] Demo (1080p WEB-DL) [4.8 GB]", "link": "https://hubcloud.mov/drive/hd1080"},
+                ],
+            }, srv_port=5050)
+            self.assertIsNone(err2)
+            self.assertEqual(cfg_remux_only["hdhub_link"], "https://hubcloud.mov/drive/hd1080")
+
+    def test_4k_cinema_series_defaults_and_prewarms_4k_episode_when_unlocked(self):
+        series_html = """
+        <html><head><title>Fallout S01 4K - 4KHDHub</title></head><body>
+        <div id="episodes">
+          <div class="episode-header">
+            <div class="episode-number">S01</div>
+            <h3 class="episode-title">Season 1 480p</h3>
+            <div class="episode-download-item"><span class="badge-psa">EP-01</span><span class="badge-size">400 MB</span><div class="episode-file-title">Episode 1</div><a href="https://hubcloud.mov/drive/s1e1_480">480p</a></div>
+          </div>
+          <div class="episode-header">
+            <div class="episode-number">S01</div>
+            <h3 class="episode-title">Season 1 1080p</h3>
+            <div class="episode-download-item"><span class="badge-psa">EP-01</span><span class="badge-size">1.1 GB</span><div class="episode-file-title">Episode 1</div><a href="https://hubcloud.mov/drive/s1e1_1080">1080p</a></div>
+          </div>
+          <div class="episode-header">
+            <div class="episode-number">S01</div>
+            <h3 class="episode-title">Season 1 2160p 4K HDR</h3>
+            <div class="episode-download-item"><span class="badge-psa">EP-01</span><span class="badge-size">2.4 GB</span><div class="episode-file-title">Episode 1</div><a href="https://hubcloud.mov/drive/s1e1_4k">4K</a></div>
+          </div>
+        </div>
+        </body></html>
+        """
+        url = "https://4khdhub.one/fallout-series-99/"
+        with (
+            mock.patch.object(app, "_get_post_html_cached", return_value=(series_html, url)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+        ):
+            parsed = app.parse_4khdhub_movie(url, decode_gm=False)
+        seasons = parsed.get("seasons") or []
+        self.assertTrue(seasons, f"Expected parsed seasons, got {parsed}")
+        self.assertIn("2160p", seasons[0]["title"], f"4K Cinema series should put 4K season first when unlocked, got {[s['title'] for s in seasons]}")
+
+        prewarmed_links = []
+        with (
+            mock.patch.object(app, "_is_stream_io_active", return_value=False),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "_get_movie_details_cached", return_value=parsed),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_prewarm_episode_async", side_effect=lambda lnk: prewarmed_links.append(lnk)),
+            mock.patch.object(app.threading, "Thread", side_effect=lambda target, daemon=True: mock.MagicMock(start=target)),
+        ):
+            app._MOVIE_PREWARM_TS.clear()
+            app._MOVIE_PREWARM_EVENTS.clear()
+            app._prewarm_movie_async(url)
+        self.assertIn("https://hubcloud.mov/drive/s1e1_4k", prewarmed_links)
+
+    def test_prepare_play_exclude_urls_falls_back_to_google_cdn_and_marks_unseekable(self):
+        r2_u = "https://fast-r2.example.com/movie4k.mkv"
+        gcdn_u = "https://video-downloads.googleusercontent.com/movie4k_fallback"
+        with (
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "_resolve_episode_cached", return_value={
+                "success": True,
+                "title": "Dune 2160p 4K HDR",
+                "size": "18 GB",
+                "stream_url": r2_u,
+                "seek_url": r2_u,
+                "sid": "sid4k",
+                "mirrors": [
+                    {"url": r2_u, "alive": True, "type": "r2", "bps": 5_000_000.0},
+                    {"url": gcdn_u, "alive": True, "type": "google_cdn", "bps": 3_000_000.0},
+                ],
+            }),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({
+                "movie_permalink": "https://4khdhub.one/dune-movie-4k/",
+                "hdhub_link": "https://hubcloud.mov/drive/dune4k",
+                "preferred_quality": "4K UHD",
+                "exclude_urls": [r2_u],
+            }, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertEqual(cfg.get("active_stream_url"), gcdn_u)
+        self.assertIn("video-downloads.googleusercontent.com", cfg.get("target", ""))
+        self.assertFalse(cfg.get("seekable"), "Falling back to google_cdn only must set seekable=False dynamically")
+        self.assertTrue(cfg.get("is_4k"))
+
 
 class FreeTrialAndEmailTests(unittest.TestCase):
     def setUp(self):
