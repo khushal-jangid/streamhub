@@ -905,26 +905,26 @@ class FastBackendResolutionTests(unittest.TestCase):
         sess.total_size = 20 * 1024 * 1024 * 1024  # 20 GB 4K
         sess.initialized = True
         sess.record_mirror_bw(r2_u, 100_000)
-        self.assertEqual(sess.lookahead_blocks(), 20)
+        self.assertEqual(sess.lookahead_blocks(), 10)
 
         dispatched = []
         with mock.patch.object(app.threading, "Thread", side_effect=lambda *a, **kw: dispatched.append(kw.get("args") or a) or mock.MagicMock()):
             sess.prefetch_ahead(4 * 1024 * 1024, r2_u)
 
-        self.assertEqual(len(dispatched), 20)
-        split_cnt = sum(1 for args in dispatched if len(args) >= 7 and args[6] >= 4)
-        self.assertEqual(split_cnt, 20, f"Expected ALL 20 lookahead blocks to split >=4x with zero 1-socket tail stalls, got {split_cnt}/20: {dispatched}")
+        self.assertEqual(len(dispatched), 10)
+        split_cnt = sum(1 for args in dispatched if len(args) >= 7 and 2 <= args[6] <= 3)
+        self.assertEqual(split_cnt, 10, f"Expected all 10 lookahead blocks to split 2-3x cleanly without storming sockets, got {split_cnt}/10: {dispatched}")
 
-        # Normal <8GB HD also splits all 12 lookahead blocks on throttled mirror
+        # Normal <8GB HD also splits all 8 lookahead blocks on throttled mirror
         sess_hd = app.StreamSession(r2_u, seek_url=r2_u)
         sess_hd.total_size = 4 * 1024 * 1024 * 1024
         sess_hd.initialized = True
         sess_hd.record_mirror_bw(r2_u, 100_000)
-        self.assertEqual(sess_hd.lookahead_blocks(), 12)
+        self.assertEqual(sess_hd.lookahead_blocks(), 8)
         dispatched_hd = []
         with mock.patch.object(app.threading, "Thread", side_effect=lambda *a, **kw: dispatched_hd.append(kw.get("args") or a) or mock.MagicMock()):
             sess_hd.prefetch_ahead(4 * 1024 * 1024, r2_u)
-        self.assertEqual(sum(1 for args in dispatched_hd if len(args) >= 7 and args[6] >= 4), 12)
+        self.assertEqual(sum(1 for args in dispatched_hd if len(args) >= 7 and 2 <= args[6] <= 3), 8)
 
     def test_fetch_tail_uses_256kb_slices_and_generous_timeout_for_4k(self):
         r2_u = "https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/holidaze_4k.mkv"
@@ -1072,6 +1072,194 @@ class FastBackendResolutionTests(unittest.TestCase):
             sess._run_block_slot(1, 1024 * 1024, slot, u, is_foreground=True, epoch=ep0, max_split_parts=8)
         self.assertTrue(pf_mock.called, "Completing a block should automatically trigger rolling prefetch refill")
         self.assertEqual(calls[-1][0], 4 * 1024 * 1024)
+
+    def test_http11_keepalive_and_unknown_length_connection_close(self):
+        import http.client
+        import urllib.parse
+
+        class _NoLenHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                payload = (b"\x1a\x45\xdf\xa3" + b"N" * (380 * 1024))
+                self.send_response(200)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(payload)
+
+        class _NoLenSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        up = _NoLenSrv(("127.0.0.1", 0), _NoLenHandler)
+        threading.Thread(target=up.serve_forever, daemon=True).start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            app._SESSIONS.clear()
+            conn = http.client.HTTPConnection("127.0.0.1", proxy.server_address[1], timeout=6)
+            conn.request("GET", "/api/network_speed")
+            r1 = conn.getresponse()
+            self.assertEqual(r1.version, 11, "RequestHandler must speak HTTP/1.1")
+            r1.read()
+            self.assertFalse(r1.will_close, "Fixed-length JSON responses must keep HTTP/1.1 connection open")
+            conn.close()
+
+            up_url = f"http://127.0.0.1:{up.server_port}/nolen.mkv"
+            q_u = urllib.parse.quote(up_url, safe="")
+            c2 = http.client.HTTPConnection("127.0.0.1", proxy.server_address[1], timeout=6)
+            with mock.patch.object(app, "is_range_capable", return_value=False):
+                c2.request("GET", f"/api/stream?url={q_u}")
+                r2 = c2.getresponse()
+                self.assertEqual(r2.version, 11)
+                self.assertTrue(r2.will_close, "Unknown-length stream must emit Connection: close")
+                body = r2.read()
+            c2.close()
+            self.assertEqual(len(body), 4 + 380 * 1024, "Must not truncate unknown-length stream at 256KB head_buf")
+        finally:
+            proxy.shutdown(); proxy.server_close()
+            up.shutdown(); up.server_close()
+
+    def test_section2_uses_failover_url_after_ensure_init_and_no_416_tail_lockout(self):
+        import urllib.request
+
+        payload = bytes((i % 251) for i in range(2 * 1024 * 1024))
+        bad_hits = {"count": 0}
+
+        class _MirrorHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                path = self.path.split("?", 1)[0]
+                if path == "/dead403.mkv":
+                    bad_hits["count"] += 1
+                    self.send_response(403)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                rng = self.headers.get("Range", "")
+                total = len(payload)
+                start, end = 0, total - 1
+                if rng.startswith("bytes="):
+                    sp, ep = rng[6:].split("-", 1)
+                    start = int(sp) if sp else 0
+                    end = min(int(ep), total - 1) if ep else total - 1
+                chunk = payload[start:end + 1]
+                self.send_response(206 if rng else 200)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                if rng:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                self.send_header("Content-Length", str(len(chunk)))
+                self.end_headers()
+                self.wfile.write(chunk)
+
+        class _MSrv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        srv = _MSrv(("127.0.0.1", 0), _MirrorHandler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            app._SESSIONS.clear()
+            bad_u = f"http://127.0.0.1:{srv.server_port}/dead403.mkv"
+            good_u = f"http://127.0.0.1:{srv.server_port}/good.mkv"
+            sid = app.register_short_stream(bad_u, good_u, title="Failover4K", backup_urls=[good_u])
+            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/s/{sid}.mkv"
+            req = urllib.request.Request(p_url, headers={"Range": "bytes=0-"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                got = resp.read()
+            self.assertEqual(got, payload)
+            self.assertEqual(bad_hits["count"], 1, "Section 2 must switch to sess.stream_url instead of retrying dead raw_target")
+
+            sess = app.get_stream_session(good_u, good_u, backup_urls=[good_u])
+            sess.tail_buf = b""
+            sess.tail_failed_at = time.time()
+            tail_req = urllib.request.Request(p_url, headers={"Range": f"bytes={len(payload) - 65536}-{len(payload) - 1}"})
+            with urllib.request.urlopen(tail_req, timeout=8) as tr:
+                self.assertEqual(tr.status, 206)
+                t_bytes = tr.read()
+            self.assertEqual(t_bytes, payload[-65536:])
+        finally:
+            proxy.shutdown(); proxy.server_close()
+            srv.shutdown(); srv.server_close()
+
+    def test_4k_parallel_thresholds_and_capped_prefetch_concurrency(self):
+        r2_u = "https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/fast4k.mkv"
+        sess = app.StreamSession(r2_u, seek_url=r2_u)
+        sess.total_size = 20 * 1024 * 1024 * 1024
+        sess.initialized = True
+        sess.record_mirror_bw(r2_u, 2_500_000.0)
+        parts = sess.compute_parallel_parts(1024 * 1024, max_parts=4, primary_seek=r2_u)
+        self.assertGreaterEqual(parts, 2, "4K streams at 2.5 MB/s per socket must keep >= 2 parallel connections")
+        self.assertLessEqual(sess.lookahead_blocks(), 10, "Lookahead window must be capped <= 10 blocks to prevent mobile storm")
+
+        sess.record_mirror_bw(r2_u, 150_000.0)
+        dispatched = []
+        with mock.patch.object(app.threading, "Thread", side_effect=lambda *a, **kw: dispatched.append(kw.get("args") or a) or mock.MagicMock()):
+            sess.prefetch_ahead(4 * 1024 * 1024, r2_u)
+        self.assertLessEqual(len(dispatched), 10)
+        self.assertTrue(all(len(args) >= 7 and args[6] <= 3 for args in dispatched), f"Prefetch near_split must stay <= 3, got {dispatched}")
+
+    def test_short_seek_bumps_epoch_and_aborts_subsplit_threads(self):
+        u = "https://fast-r2.example.com/abort4k.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 10 * 1024 * 1024 * 1024
+        ep0 = sess.note_foreground_seek(2 * 1024 * 1024)
+        ep1 = sess.note_foreground_seek(512 * 1024)
+        self.assertGreater(ep1, ep0, "Backward seek > 256KB must bump seek epoch")
+        ep2 = sess.note_foreground_seek(2 * 1024 * 1024)
+        self.assertGreater(ep2, ep1, "Forward seek > 1MB must bump seek epoch")
+
+        aborted = {"flag": False}
+        chunks_read_after_abort = {"count": 0}
+
+        class _SlowSubResp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, n=-1):
+                if aborted["flag"]:
+                    chunks_read_after_abort["count"] += 1
+                time.sleep(0.02)
+                return b"X" * 32768
+            def read1(self, n=65536):
+                return self.read(n)
+            def close(self):
+                pass
+
+        with mock.patch.object(sess, "open_seek_range", return_value=(_SlowSubResp(), 206, u)):
+            t = threading.Timer(0.05, lambda: aborted.__setitem__("flag", True))
+            t.start()
+            out = bytearray()
+            wrote = sess._stream_subsplit_range(0, 1024 * 1024 - 1, u, 4, out.extend, timeout=2.0, check_abort=lambda: aborted["flag"])
+            t.cancel()
+        self.assertLess(wrote, 1024 * 1024)
+        self.assertLessEqual(chunks_read_after_abort["count"], 4, "All sub-split worker threads must stop promptly on check_abort")
+
+    def test_stream_status_reports_upstream_error_kind(self):
+        import urllib.request
+
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            u = "https://mirror-down.example.com/4k.mkv"
+            sid = app.register_short_stream(u, u, title="4K Test")
+            sess = app.get_stream_session(u, u)
+            sess.record_error("upstream", 503, "Mirror 503")
+            with urllib.request.urlopen(f"http://127.0.0.1:{proxy.server_address[1]}/api/stream_status?sid={sid}", timeout=4) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(data["success"])
+            self.assertEqual(data["error_kind"], "upstream")
+            self.assertEqual(data["status"], 503)
+        finally:
+            proxy.shutdown(); proxy.server_close()
 
 
 class FreeTrialAndEmailTests(unittest.TestCase):
