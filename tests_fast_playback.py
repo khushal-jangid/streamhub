@@ -1239,11 +1239,12 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertFalse(after_reload["active"])
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "2.6.13")
+        self.assertEqual(app.APP_VERSION, "3.0.0")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
-        self.assertIn("keymail@hilmail.co", py_src)
+        self.assertIn("streamhub842@gmail.com", py_src)
+        self.assertNotIn("keymail@hilmail.co", py_src)
         self.assertNotIn("khushalsharma4543@gmail.com", py_src)
 
         kt_path = os.path.join(
@@ -1252,8 +1253,15 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         )
         with open(kt_path, "r", encoding="utf-8") as f:
             kt_src = f.read()
-        self.assertIn("keymail@hilmail.co", kt_src)
+        self.assertIn("streamhub842@gmail.com", kt_src)
+        self.assertNotIn("keymail@hilmail.co", kt_src)
         self.assertNotIn("khushalsharma4543@gmail.com", kt_src)
+        self.assertIn("__shOnAppResume", kt_src)
+
+        docs_path = os.path.join(base_dir, "docs", "index.html")
+        with open(docs_path, "r", encoding="utf-8") as f:
+            docs_html = f.read()
+        self.assertIn("streamhub842@gmail.com", docs_html)
 
     def test_release_manifest_checksums_and_docs_match_artifacts(self):
         import hashlib
@@ -1636,6 +1644,75 @@ class FreeTrialAndEmailTests(unittest.TestCase):
             ev.set()
             with app._MOVIE_PREWARM_LOCK:
                 app._MOVIE_PREWARM_EVENTS.pop("https://hdhub4u.cl/movie-fast/", None)
+
+    def test_update_popup_deferral_resume_and_manifest_fallback(self):
+        self.assertEqual(
+            app._normalize_update_source("https://github.com/khushal-jangid/streamhub/releases/latest"),
+            "https://api.github.com/repos/khushal-jangid/streamhub/releases/latest",
+        )
+        for token in (
+            "deferredUpdatePopupData",
+            "_hasBlockingModalOpen",
+            "_flushDeferredUpdatePopup",
+            "_scheduleBgUpdateRetry",
+            "window.__shOnAppResume",
+        ):
+            self.assertIn(token, app.HTML_PAGE)
+
+        manifest_payload = {
+            "version": "3.0.0",
+            "apk_version": "3.0.0",
+            "exe_version": "2.6.4",
+            "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.0/StreamHub.apk",
+            "apk_sha256": "a" * 64,
+            "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.0/streamhub_app.py",
+            "py_sha256": "b" * 64,
+            "min_apk_version_code": 28,
+            "notes": "v3.0.0 release",
+        }
+
+        class _FakeResp:
+            def __init__(self, body_bytes):
+                self._b = body_bytes
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self):
+                return self._b
+
+        def _fake_urlopen(req, timeout=8):
+            u = getattr(req, "full_url", str(req))
+            if "releases/latest/download/version.json" in u:
+                raise OSError("Simulated ISP block on primary asset URL")
+            if "raw.githubusercontent.com" in u:
+                return _FakeResp(json.dumps(manifest_payload).encode("utf-8"))
+            raise AssertionError(f"Unexpected URL: {u}")
+
+        with (
+            mock.patch.object(app, "APP_VERSION", "2.6.13"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "27"}),
+            mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
+            mock.patch.object(app.urllib.request, "urlopen", side_effect=_fake_urlopen),
+        ):
+            res_android = app.check_app_update()
+
+        self.assertTrue(res_android["success"])
+        self.assertTrue(res_android["update_available"])
+        self.assertEqual(res_android["latest_version"], "3.0.0")
+        self.assertFalse(res_android["ota_supported"])
+
+        with (
+            mock.patch.object(app, "APP_VERSION", "2.6.4"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "0"}),
+            mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
+            mock.patch.object(app.urllib.request, "urlopen", side_effect=_fake_urlopen),
+        ):
+            res_exe = app.check_app_update()
+
+        self.assertTrue(res_exe["success"])
+        self.assertFalse(res_exe["update_available"])
+        self.assertEqual(res_exe["latest_version"], "2.6.4")
 
 
 if __name__ == "__main__":

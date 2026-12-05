@@ -54,7 +54,8 @@ _DOH_EVENTS = {}       # {host_lower: threading.Event}
 _DOH_PRIORITY_DOMAINS = (
     'hdhub4u', '4khdhub', 'hblinks', 'hubcloud', 'hubdrive', 'hubcdn',
     'pingora.fyi', 'gamerxyt', 'hdstream4u', 'gadgetsweb', 'cryptonewz', 'fsl',
-    'greenmotors'
+    'greenmotors', 'github.com', 'githubusercontent.com', 'raw.githubusercontent.com',
+    'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'api.github.com'
 )
 
 def _is_ip_literal(h):
@@ -403,7 +404,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "2.6.13"
+APP_VERSION = "3.0.0"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -4086,7 +4087,7 @@ def _normalize_update_source(raw):
     if not s:
         return ""
     if s.startswith(('http://', 'https://')):
-        m_gh = re.match(r'^https?://github\.com/([^/]+/[^/]+)/?(?:releases/?)?$', s, re.I)
+        m_gh = re.match(r'^https?://github\.com/([^/]+/[^/]+?)(?:/releases(?:/latest|/tag/[^/]+)?)?/?$', s, re.I)
         if m_gh:
             return f"https://api.github.com/repos/{m_gh.group(1).strip('/')}/releases/latest"
         return s
@@ -4142,6 +4143,46 @@ def _build_update_feed_candidates(eff_url):
     urls.append(u)
     return urls
 
+def _fetch_update_manifest(cands, headers):
+    """Fetch first valid update manifest, racing direct JSON mirrors before API fallback."""
+    def _fetch_one(cand_url):
+        req = urllib.request.Request(cand_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            parsed = json.loads(resp.read().decode('utf-8', errors='replace'))
+        if isinstance(parsed, dict) and (parsed.get('version') or ('tag_name' in parsed and 'assets' in parsed)):
+            return parsed
+        return None
+
+    last_err = None
+    direct_cands = [u for u in cands if 'api.github.com' not in u]
+    api_cands = [u for u in cands if 'api.github.com' in u]
+
+    if len(direct_cands) > 1:
+        ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(direct_cands))
+        try:
+            futs = {ex.submit(_fetch_one, u): u for u in direct_cands}
+            for fut in concurrent.futures.as_completed(futs):
+                try:
+                    parsed = fut.result()
+                    if parsed is not None:
+                        return parsed, None
+                except Exception as exc:
+                    last_err = exc
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
+        fallback_cands = api_cands
+    else:
+        fallback_cands = cands
+
+    for cand_url in fallback_cands:
+        try:
+            parsed = _fetch_one(cand_url)
+            if parsed is not None:
+                return parsed, None
+        except Exception as exc:
+            last_err = exc
+    return None, last_err
+
 def check_app_update():
     info = get_app_info_payload()
     eff_url, _ = _get_effective_update_url()
@@ -4169,18 +4210,8 @@ def check_app_update():
             "Accept": "application/json",
             "Cache-Control": "no-cache",
         }
-        remote = None
-        last_err = None
-        for cand_url in _build_update_feed_candidates(eff_url):
-            try:
-                req = urllib.request.Request(cand_url, headers=headers)
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    parsed = json.loads(resp.read().decode('utf-8', errors='replace'))
-                if isinstance(parsed, dict) and (parsed.get('version') or ('tag_name' in parsed and 'assets' in parsed)):
-                    remote = parsed
-                    break
-            except Exception as ex:
-                last_err = ex
+        cands = _build_update_feed_candidates(eff_url)
+        remote, last_err = _fetch_update_manifest(cands, headers)
         if remote is None:
             raise last_err or RuntimeError("Update manifest unreachable")
 
@@ -8838,8 +8869,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
                         Continue &amp; Request Key via Email
                     </button>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                        <a id="vipSupportMailLink" href="mailto:keymail@hilmail.co?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '1y', event)" class="btn-sm btn-copy-sm" style="flex:1 1 160px;min-height:36px;text-decoration:none;">Email Support (keymail@hilmail.co)</a>
-                        <button type="button" class="btn-sm btn-copy-sm" style="min-height:36px;padding:0 12px;" onclick="copyTextFallback('keymail@hilmail.co', 'Support email copied to clipboard')">Copy Email</button>
+                        <a id="vipSupportMailLink" href="mailto:streamhub842@gmail.com?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '1y', event)" class="btn-sm btn-copy-sm" style="flex:1 1 160px;min-height:36px;text-decoration:none;">Email Support (streamhub842@gmail.com)</a>
+                        <button type="button" class="btn-sm btn-copy-sm" style="min-height:36px;padding:0 12px;" onclick="copyTextFallback('streamhub842@gmail.com', 'Support email copied to clipboard')">Copy Email</button>
                     </div>
                 </div>
             </section>
@@ -8869,7 +8900,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 </div>
 
                 <div style="font-size:0.76rem;color:var(--text-muted);line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
-                    1. Select any plan card above and tap <strong style="color:#fff;">Continue / Buy via Email</strong> — your email app opens with <strong style="color:#fde047;">keymail@hilmail.co</strong>, plan details, and Device ID.<br>
+                    1. Select any plan card above and tap <strong style="color:#fff;">Continue / Buy via Email</strong> — your email app opens with <strong style="color:#fde047;">streamhub842@gmail.com</strong>, plan details, and Device ID.<br>
                     2. Receive your key, paste it above, and tap <strong style="color:#fff;">Unlock with Key</strong>.
                 </div>
             </section>
@@ -8951,7 +8982,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
         storage: { used_bytes: 0, limit_gb: 4, limit_bytes: 4294967296, active_count: 0, completed_count: 0, paused_count: 0, total_count: 0 }
     };
     let startupPopupShownForVer = "";
-    let startupUpdRetried = false;
+    let deferredUpdatePopupData = null;
+    let lastUpdateCheckSuccessMs = 0;
+    let startupUpdFailCount = 0;
+    let startupUpdRetryTimer = null;
+    let updateCheckInFlight = false;
     const _SH_ICONS = {
         download: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
         play: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
@@ -9549,6 +9584,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
     function closeQrModal() {
         document.getElementById('qrModalOverlay').classList.remove('open');
+        setTimeout(_flushDeferredUpdatePopup, 120);
     }
 
     function openTrailerModal() {
@@ -9562,6 +9598,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         const ifr = document.getElementById('trailerIframe');
         if (ifr) ifr.src = '';
         if (ov) ov.classList.remove('open');
+        setTimeout(_flushDeferredUpdatePopup, 120);
     }
 
     function _upgradeBackdropUrl(url) {
@@ -11878,6 +11915,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         if (ov) ov.classList.remove('open');
         const b = document.getElementById('inlineNextBanner');
         if (b) b.classList.remove('open');
+        setTimeout(_flushDeferredUpdatePopup, 120);
     }
 
     window.addEventListener('keydown', (e) => {
@@ -12302,7 +12340,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
             { id: '1y', name: '1 Year', validity: '365 Days (1 Year)', sub: 'All 4K + Downloads', duration_seconds: 31536000, price_inr: 349, allow_4k: true, allow_download: true, badge: 'Best Value • 4K' }
         ]
     };
-    const VIP_PURCHASE_EMAIL = 'keymail@hilmail.co';
+    const VIP_PURCHASE_EMAIL = 'streamhub842@gmail.com';
     let pendingVipAction = null;
     let vipTickerTimer = null;
     let selectedPlanIdUi = '1y';
@@ -13087,6 +13125,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
             if (wasSub && _savedMainScrollY > 0) {
                 setTimeout(() => window.scrollTo(0, _savedMainScrollY), 10);
             }
+            if (deferredUpdatePopupData) {
+                setTimeout(_flushDeferredUpdatePopup, 120);
+            }
         }
     }
 
@@ -13325,6 +13366,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
     function closeDownloadPicker() {
         const ov = document.getElementById('downloadPickerModal');
         if (ov) ov.classList.remove('open');
+        setTimeout(_flushDeferredUpdatePopup, 120);
     }
 
     function renderDownloadPickerChoices() {
@@ -13807,17 +13849,37 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
     let pendingUpdateInfo = null;
     let updatePollTimer = null;
+    const SH_OVERLAY_MODALS = ['downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay'];
+
+    function _hasBlockingModalOpen() {
+        const fullOpen = SH_FULL_PAGES.some(id => {
+            if (id === 'startupUpdateModal') return false;
+            const el = document.getElementById(id);
+            return el && el.classList.contains('open');
+        });
+        if (fullOpen) return true;
+        return SH_OVERLAY_MODALS.some(id => {
+            const el = document.getElementById(id);
+            return el && el.classList.contains('open');
+        });
+    }
+
+    function _flushDeferredUpdatePopup() {
+        if (!deferredUpdatePopupData || _hasBlockingModalOpen()) return;
+        const queued = deferredUpdatePopupData;
+        deferredUpdatePopupData = null;
+        openStartupUpdatePopup(queued);
+    }
 
     function openStartupUpdatePopup(data) {
         if (!data || !data.update_available) return;
         const lv = String(data.latest_version || '');
         if (lv && startupPopupShownForVer === lv) return;
-        const anySubOpen = SH_FULL_PAGES.some(id => {
-            if (id === 'startupUpdateModal') return false;
-            const el = document.getElementById(id);
-            return el && el.classList.contains('open');
-        });
-        if (anySubOpen) return;
+        if (_hasBlockingModalOpen()) {
+            deferredUpdatePopupData = data;
+            return;
+        }
+        deferredUpdatePopupData = null;
         pendingUpdateInfo = data;
         startupPopupShownForVer = lv;
         dismissIntro();
@@ -13847,8 +13909,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
     }
 
     function closeStartupUpdateModal(remember) {
-        if (remember && pendingUpdateInfo && pendingUpdateInfo.latest_version) {
-            startupPopupShownForVer = String(pendingUpdateInfo.latest_version);
+        if (remember) {
+            deferredUpdatePopupData = null;
+            if (pendingUpdateInfo && pendingUpdateInfo.latest_version) {
+                startupPopupShownForVer = String(pendingUpdateInfo.latest_version);
+            }
         }
         const ov = document.getElementById('startupUpdateModal');
         if (ov) ov.classList.remove('open');
@@ -14088,7 +14153,18 @@ html, body { max-width: 100%; overflow-x: hidden; }
         await loadHomeHub(true);
     }
 
+    function _scheduleBgUpdateRetry() {
+        if (startupUpdFailCount >= 4) return;
+        const delays = [4000, 15000, 45000, 90000];
+        const delayMs = delays[Math.min(startupUpdFailCount, delays.length - 1)];
+        startupUpdFailCount += 1;
+        clearTimeout(startupUpdRetryTimer);
+        startupUpdRetryTimer = setTimeout(() => checkAppUpdate(true, false, true), delayMs);
+    }
+
     async function checkAppUpdate(manual, inModal, silentBg) {
+        if (silentBg && updateCheckInFlight) return;
+        if (manual) updateCheckInFlight = true;
         const chip = document.getElementById('btnAppVersionChip');
         const navPill = document.getElementById('btnNavUpdatePill');
         const navDot = document.getElementById('navSettingsDot');
@@ -14101,6 +14177,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
         try {
             const resp = await fetch((manual ? '/api/check_update?_t=' : '/api/app_info?_t=') + Date.now(), { cache: 'no-store' });
             const data = await resp.json();
+            if (manual && data && data.success !== false) {
+                lastUpdateCheckSuccessMs = Date.now();
+                startupUpdFailCount = 0;
+                clearTimeout(startupUpdRetryTimer);
+            }
             if (data && data.version) {
                 const hasUpd = !!data.update_available;
                 if (navDot) navDot.style.display = hasUpd ? 'block' : 'none';
@@ -14152,23 +14233,38 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 if (data && data.update_available) {
                     pendingUpdateInfo = data;
                     openStartupUpdatePopup(data);
-                } else if ((!data || data.success === false) && !startupUpdRetried) {
-                    startupUpdRetried = true;
-                    setTimeout(() => checkAppUpdate(true, false, true), 3500);
+                } else if (!data || data.success === false) {
+                    _scheduleBgUpdateRetry();
                 }
             } else if (manual) {
                 showToast(data.message || `StreamHub v${data.version || '2.5.6'} active`);
             }
         } catch (e) {
             if (inModal && box) box.textContent = 'Update check error';
-            else if (silentBg && !startupUpdRetried) {
-                startupUpdRetried = true;
-                setTimeout(() => checkAppUpdate(true, false, true), 3500);
+            else if (silentBg) {
+                _scheduleBgUpdateRetry();
             } else if (manual && !silentBg) showToast('Update check failed', 'err');
         } finally {
+            if (manual) updateCheckInFlight = false;
             if (inModal && chkBtn) { chkBtn.disabled = false; chkBtn.textContent = 'Check for Updates'; }
         }
     }
+
+    window.__shOnAppResume = function() {
+        if (deferredUpdatePopupData) _flushDeferredUpdatePopup();
+        if (updateCheckInFlight) return;
+        const stale = !lastUpdateCheckSuccessMs || (Date.now() - lastUpdateCheckSuccessMs > 300000);
+        if (stale) checkAppUpdate(true, false, true);
+    };
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') window.__shOnAppResume();
+    });
+    window.addEventListener('online', () => {
+        if (!lastUpdateCheckSuccessMs || !startupPopupShownForVer) {
+            startupUpdFailCount = 0;
+            checkAppUpdate(true, false, true);
+        }
+    });
 
     async function saveUpdateFeedAndCheck() {
         const inp = document.getElementById('updateFeedInput');
@@ -14267,6 +14363,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         document.getElementById('remoteModalOverlay').classList.remove('open');
         clearInterval(remoteTimer);
         remoteTimer = null;
+        setTimeout(_flushDeferredUpdatePopup, 120);
     }
 
     async function pollVlcRemote() {

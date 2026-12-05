@@ -74,12 +74,14 @@ Write-Host "    APK copied -> $ApkOut"
 # 5. Build Windows EXE (unless -ApkOnly)
 $exeSha = ""
 $exeSize = 0
+$exeVer = $Version
 $exeUrl = "https://github.com/$Repo/releases/download/$Tag/StreamHub.exe"
 if ($ApkOnly) {
     Write-Host "[3/6] Skipping Windows EXE build (-ApkOnly mode)..."
     if (Test-Path $ManifestOut) {
         try {
             $prevM = Get-Content $ManifestOut -Raw | ConvertFrom-Json
+            if ($prevM.exe_version) { $exeVer = [string]$prevM.exe_version }
             if ($prevM.download_url) { $exeUrl = [string]$prevM.download_url }
             if ($prevM.sha256) { $exeSha = [string]$prevM.sha256 }
             if ($prevM.size_bytes) { $exeSize = [int64]$prevM.size_bytes }
@@ -106,6 +108,8 @@ $pySha = (Get-FileHash $AndroidPy -Algorithm SHA256).Hash.ToLower()
 
 $manifest = [ordered]@{
     version = $Version
+    apk_version = $Version
+    exe_version = $exeVer
     download_url = $exeUrl
     sha256 = $exeSha
     size_bytes = $exeSize
