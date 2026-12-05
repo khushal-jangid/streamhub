@@ -404,7 +404,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1744,8 +1744,9 @@ class StreamSession:
                 except Exception:
                     pass
 
-            self.initialized = True
-            self._maybe_start_tail_async()
+            if self.head_buf or self.total_size or self.compress_method == 8:
+                self.initialized = True
+                self._maybe_start_tail_async()
 
     def _fetch_tail(self, tail_url):
         tail_len = self.adaptive_tail_bytes(self.total_size)
@@ -1836,7 +1837,7 @@ class StreamSession:
         lim_4x = 1_200_000.0 if heavy_4k else 250_000.0
         lim_2x = 8_000_000.0 if heavy_4k else 2_500_000.0
         if 0.0 < top_bps < lim_4x:
-            for cnt in (6, 4):
+            for cnt in (6, 4, 3):
                 if max_parts >= cnt and (byte_len // cnt) >= min_chunk:
                     return cnt
         if (top_bps == 0.0 or top_bps < lim_2x) and (byte_len // 2) >= min_chunk:
@@ -1971,6 +1972,8 @@ class StreamSession:
             self.record_error("none")
             if used_u:
                 self.record_mirror_bw(used_u, first_got / first_dt)
+        elif not (check_abort and check_abort()):
+            self.record_error("upstream", st if st not in (200, 206) else 503, f"Upstream returned 0 bytes (HTTP {st})")
 
         if first_got < first_exp and not (check_abort and check_abort()):
             try:
@@ -2010,14 +2013,21 @@ class StreamSession:
             _record_stream_bw(emitted, max(0.004, time.monotonic() - t0))
         return emitted
 
-    def _run_block_slot(self, blk_idx, blk_start, slot, primary_seek='', is_foreground=False, epoch=None, max_split_parts=None):
+    def _run_block_slot(self, blk_idx, blk_start, slot, primary_seek='', is_foreground=False, epoch=None, max_split_parts=None, fg_abort_fn=None):
         acquired = False
         try:
-            if not is_foreground:
+            def _should_abort():
                 if epoch is not None and epoch != self.current_seek_epoch():
+                    return True
+                if is_foreground and fg_abort_fn and fg_abort_fn():
+                    return True
+                return False
+
+            if not is_foreground:
+                if _should_abort():
                     return
                 acquired = self._prefetch_sem.acquire(timeout=12.0)
-                if not acquired or (epoch is not None and epoch != self.current_seek_epoch()):
+                if not acquired or _should_abort():
                     return
             with self.lru_lock:
                 if blk_idx in self.lru:
@@ -2041,9 +2051,6 @@ class StreamSession:
                     slot.chunks.append(chunk)
                     slot.total_len += len(chunk)
                     slot.cond.notify_all()
-
-            def _should_abort():
-                return bool(epoch is not None and epoch != self.current_seek_epoch())
 
             self._stream_subsplit_range(
                 blk_start,
@@ -2073,7 +2080,7 @@ class StreamSession:
                 slot.cond.notify_all()
             # Keep the conveyor-belt pipeline stocked up to lookahead_blocks ahead of active playback
             fg_pos = self.current_fg_pos()
-            if fg_pos >= 0 and (epoch is None or epoch == self.current_seek_epoch()) and not slot.err:
+            if fg_pos >= 0 and not (is_foreground and fg_abort_fn and fg_abort_fn()) and (epoch is None or epoch == self.current_seek_epoch()) and not slot.err:
                 with self._pf_roll_lock:
                     roll = self._pf_roll_target
                 if roll and (roll[0] == epoch or epoch is None):
@@ -2082,7 +2089,7 @@ class StreamSession:
                     if r_max_end is None or roll_start <= r_max_end:
                         self.prefetch_ahead(roll_start, r_seek, blocks=self.lookahead_blocks(), max_end=r_max_end, epoch=roll[0])
 
-    def _start_or_get_block_slot(self, blk_idx, primary_seek='', is_foreground=False, epoch=None):
+    def _start_or_get_block_slot(self, blk_idx, primary_seek='', is_foreground=False, epoch=None, fg_abort_fn=None):
         """Returns (cached_bytes, None) on LRU hit, or (None, _StreamBlockSlot) for progressive streaming."""
         if not self.total_size or blk_idx < 0:
             return None, None
@@ -2106,6 +2113,7 @@ class StreamSession:
             threading.Thread(
                 target=self._run_block_slot,
                 args=(blk_idx, blk_start, slot, primary_seek, is_foreground, cur_epoch),
+                kwargs={'fg_abort_fn': fg_abort_fn},
                 daemon=True,
             ).start()
             return None, slot
@@ -10972,7 +10980,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
         if (isAndroidApp()) {
             const prevProg = getProgressForItem(currentMovieMeta);
             const startSec = startZero ? 0 : ((prevProg && prevProg.position_sec >= 10 && prevProg.pct < 95) ? Math.floor(prevProg.position_sec) : 0);
-            launchAndroidDirectStream({
+            const detCfg = {
                 movie_permalink: currentMovieMeta.permalink || '',
                 hdhub_link: chosenQ ? chosenQ.link : '',
                 selected_quality_id: selIdx,
@@ -10980,7 +10988,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 title: cleanHeroTitle((currentMovieMeta.title) || 'StreamHub Cinema'),
                 media_key: currentMovieMeta.permalink || currentMovieMeta.title || '',
                 start_time: startSec
-            });
+            };
+            if (chosenQ && chosenQ.title) detCfg.preferred_quality = chosenQ.title;
+            launchAndroidDirectStream(detCfg);
             return;
         }
         if (chosenQ && chosenQ.link) {
@@ -14611,6 +14621,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     self.close_connection = True
         super().end_headers()
 
+    def _send_error_bytes(self, code, msg_bytes):
+        body = bytes(msg_bytes or b'')
+        self.send_response(code)
+        self.send_header('Content-Type', 'text/plain; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        if body:
+            try:
+                self.wfile.write(body)
+            except Exception:
+                self.close_connection = True
+
     def log_message(self, fmt, *args):
         if args and str(args[1]) not in ('200', '304'):
             super().log_message(fmt, *args)
@@ -14690,18 +14712,31 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
         self.end_headers()
 
-    def _stream_parallel_blocks(self, sess, primary_seek, cur_pos, eff_end, send_headers_fn=None, max_prefetch_end=None, fg_epoch=None, initial_probe=False):
+    def _stream_parallel_blocks(self, sess, primary_seek, cur_pos, eff_end, send_headers_fn=None, max_prefetch_end=None, fg_epoch=None, initial_probe=False, client_abort_evt=None):
         """Streams aligned 1MB blocks progressively (0-wait first chunk TTFB + parallel lookahead prefetch).
-        Returns None on client disconnect, or next unread byte offset if fallback is needed."""
+        Returns None on client disconnect/seek abort, or next unread byte offset if fallback is needed."""
         chunks_written = 0
         headers_dispatched = (send_headers_fn is None)
+
+        def _aborted():
+            return bool(
+                (fg_epoch is not None and fg_epoch != sess.current_seek_epoch())
+                or (client_abort_evt is not None and client_abort_evt.is_set())
+            )
+
         try:
             while eff_end is None or cur_pos <= eff_end:
+                if _aborted():
+                    if headers_dispatched:
+                        self.close_connection = True
+                    return None
                 if sess.total_size and cur_pos >= sess.total_size:
                     break
                 blk_idx = cur_pos // LRU_BLOCK_SIZE
                 blk_off = cur_pos % LRU_BLOCK_SIZE
-                cached_blk, slot = sess._start_or_get_block_slot(blk_idx, primary_seek, is_foreground=True, epoch=fg_epoch)
+                cached_blk, slot = sess._start_or_get_block_slot(
+                    blk_idx, primary_seek, is_foreground=True, epoch=fg_epoch, fg_abort_fn=_aborted
+                )
                 pf_blocks = 2 if (initial_probe and blk_idx <= 1) else sess.lookahead_blocks()
 
                 if cached_blk is not None:
@@ -14718,6 +14753,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     end_slice = blk_off + want
                     pos = blk_off
                     while pos < end_slice:
+                        if _aborted():
+                            self.close_connection = True
+                            return None
                         step = min(65536 if chunks_written < 2 else 262144, end_slice - pos)
                         self.wfile.write(cached_blk[pos:pos + step])
                         chunks_written += 1
@@ -14743,18 +14781,29 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 idle_deadline = time.monotonic() + 8.0
 
                 while cur_pos <= blk_limit:
+                    if _aborted():
+                        if headers_dispatched:
+                            self.close_connection = True
+                        return None
                     want_off = cur_pos - blk_idx * LRU_BLOCK_SIZE
                     with slot.cond:
                         while slot.total_len <= want_off and not slot.done:
+                            if _aborted():
+                                break
                             rem = idle_deadline - time.monotonic()
                             if rem <= 0:
                                 break
-                            slot.cond.wait(timeout=rem)
+                            slot.cond.wait(timeout=min(0.25, rem))
                         new_chunks = slot.chunks[chunk_cursor:]
                         chunk_cursor = len(slot.chunks)
                         done = slot.done
                         err = slot.err
                         tot_now = slot.total_len
+
+                    if _aborted():
+                        if headers_dispatched:
+                            self.close_connection = True
+                        return None
 
                     if new_chunks:
                         idle_deadline = time.monotonic() + 8.0
@@ -14788,6 +14837,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             break
                         break
 
+                if _aborted():
+                    if headers_dispatched:
+                        self.close_connection = True
+                    return None
+
                 if cur_pos <= blk_limit:
                     # Recover only this single block via mirror failover instead of downgrading rest of 30GB movie to 1 socket
                     try:
@@ -14799,6 +14853,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             with rec_r:
                                 read_fn = getattr(rec_r, 'read1', rec_r.read)
                                 while cur_pos <= blk_limit:
+                                    if _aborted():
+                                        self.close_connection = True
+                                        return None
                                     d_rec = read_fn(min(65536, blk_limit - cur_pos + 1))
                                     if not d_rec:
                                         break
@@ -14810,14 +14867,22 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                 continue
                         else:
                             rec_r.close()
-                    except Exception:
-                        pass
+                            sess.record_error("upstream", rec_st, f"Block recovery HTTP {rec_st}")
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        raise
+                    except Exception as exc:
+                        code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
+                        sess.record_error("upstream", code_v, str(exc))
                     return cur_pos
             return cur_pos
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            if client_abort_evt is not None:
+                client_abort_evt.set()
+            if headers_dispatched:
+                self.close_connection = True
             return None
 
-    def _pipe_and_cache(self, sess, upstream_url, resp, cur_pos, end_byte, max_prefetch_end=None):
+    def _pipe_and_cache(self, sess, upstream_url, resp, cur_pos, end_byte, max_prefetch_end=None, check_abort=None, client_abort_evt=None):
         """Streams response bytes non-blockingly via read1(), caches 1MB LRU blocks, and auto-resumes across mirrors."""
         can_resume = bool(is_range_capable(upstream_url) or sess.seek_candidates(upstream_url))
         blk_idx = cur_pos // LRU_BLOCK_SIZE
@@ -14833,6 +14898,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 try:
                     read_fn = getattr(resp, 'read1', resp.read)
                     while True:
+                        if check_abort and check_abort():
+                            self.close_connection = True
+                            return False
                         want = 65536 if chunks_written < 2 else 262144
                         if end_byte is not None:
                             rem = end_byte - cur_pos + 1
@@ -14841,13 +14909,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                 _record_stream_bw(bw_bytes, elapsed)
                                 if bw_bytes >= 32768 and elapsed > 0.001:
                                     sess.record_mirror_bw(upstream_url, bw_bytes / elapsed)
-                                return
+                                return True
                             want = min(want, rem)
                         chunk = read_fn(want)
                         if not chunk:
                             break
                         self.wfile.write(chunk)
                         chunks_written += 1
+                        if chunks_written == 1:
+                            sess.record_error("none")
                         bw_bytes += len(chunk)
                         if bw_bytes >= 524288:
                             elapsed = time.time() - bw_t0
@@ -14860,7 +14930,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             try:
                                 self.wfile.flush()
                             except Exception:
-                                return
+                                if client_abort_evt is not None:
+                                    client_abort_evt.set()
+                                self.close_connection = True
+                                return False
                         # Accumulate aligned 1MB blocks for instant recent seeks
                         pos = 0
                         while pos < len(chunk):
@@ -14892,28 +14965,47 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
                 # Check if stream finished naturally or dropped early
                 if end_byte is None or cur_pos > end_byte or not can_resume or resumes >= 5:
-                    break
+                    if end_byte is not None and cur_pos <= end_byte:
+                        sess.record_error("upstream", 502, "Upstream truncated before requested end_byte")
+                        self.close_connection = True
+                        return False
+                    elif chunks_written == 0:
+                        sess.record_error("upstream", 502, "Upstream returned empty body")
+                        self.close_connection = True
+                        return False
+                    return True
                 resumes += 1
                 rng = sess.upstream_range(cur_pos, end_byte)
                 try:
                     resp, st, upstream_url = sess.open_seek_range(upstream_url, rng, cur_pos=cur_pos, timeout=12)
                     if st not in (200, 206):
                         resp.close()
-                        break
-                except Exception:
-                    break
+                        sess.record_error("upstream", st, f"Resume HTTP {st}")
+                        self.close_connection = True
+                        return False
+                except Exception as exc:
+                    code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
+                    sess.record_error("upstream", code_v, str(exc))
+                    self.close_connection = True
+                    return False
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass
-        except Exception:
-            pass
+            if client_abort_evt is not None:
+                client_abort_evt.set()
+            self.close_connection = True
+            return False
+        except Exception as exc:
+            code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
+            sess.record_error("upstream", code_v, str(exc))
+            self.close_connection = True
+            return False
 
     def _stream_deflated_zip_entry(self, raw_target, base_off, sub_sz):
         """Sequential inflate stream for DEFLATE (method=8) remote ZIP entries (no random seek)."""
         try:
             resp, st = open_upstream_range(raw_target, range_hdr=f'bytes={base_off}-', hedges=(3, 6, 8), timeout=12)
         except Exception as e:
-            self.send_response(502); self.end_headers()
-            self.wfile.write(str(e).encode()); return
+            self._send_error_bytes(502, str(e).encode('utf-8'))
+            return
         with resp:
             if st not in (200, 206):
                 self.send_response(502); self.end_headers(); return
@@ -14942,8 +15034,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 tail = decomp.flush()
                 if tail and (not sub_sz or sent < sub_sz):
                     self.wfile.write(tail)
+                    sent += len(tail)
+                if sub_sz and sent < sub_sz:
+                    self.close_connection = True
             except Exception:
-                pass
+                self.close_connection = True
 
     def _stream_offline_file(self, qp):
         ok_vip, vip_err = _require_vip_or_error()
@@ -14954,12 +15049,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(400); self.end_headers(); return
         entry = _get_offline_entry(dl_id)
         if not entry or entry.get('status') != 'completed':
-            self.send_response(404); self.end_headers()
-            self.wfile.write(b'Offline movie not found'); return
+            self._send_error_bytes(404, b'Offline movie not found'); return
         fpath = _offline_item_path(entry)
         if not fpath or not os.path.isfile(fpath):
-            self.send_response(404); self.end_headers()
-            self.wfile.write(b'Offline file missing on disk'); return
+            self._send_error_bytes(404, b'Offline file missing on disk'); return
 
         try:
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -15011,11 +15104,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 while remaining > 0:
                     chunk = fp.read(min(262144, remaining))
                     if not chunk:
+                        self.close_connection = True
                         break
                     self.wfile.write(chunk)
                     remaining -= len(chunk)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
-            pass
+            self.close_connection = True
         finally:
             _offline_stream_exit(dl_id)
 
@@ -15082,11 +15176,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             try:
                 self.wfile.write(data)
             except Exception:
-                pass
+                self.close_connection = True
             return
 
         fg_epoch = sess.note_foreground_seek(start_byte) if not is_tail_probe else sess.current_seek_epoch()
         seek_upstream = seek_cands[0] if seek_cands else ''
+        client_abort_evt = threading.Event()
+
+        def _req_abort():
+            return client_abort_evt.is_set() or (fg_epoch != sess.current_seek_epoch())
 
         # 2. Instant Header Cache Hit + Progressive Parallel 4K Block Delivery or Seamless CDN Continuation
         if sess.head_buf and start_byte < len(sess.head_buf):
@@ -15099,6 +15197,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 for i in range(0, len(part), 65536):
                     self.wfile.write(part[i:i + 65536])
             except Exception:
+                client_abort_evt.set()
+                self.close_connection = True
                 return
 
             cur_pos = start_byte + len(part)
@@ -15125,35 +15225,55 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             if b0_cache is not None:
                                 b0_cache.extend(data_c)
                         try:
-                            wrote_b0 = sess._stream_subsplit_range(cur_pos, first_blk_end, range_primary, n_b0_parts, _emit_b0, timeout=6.0)
+                            wrote_b0 = sess._stream_subsplit_range(cur_pos, first_blk_end, range_primary, n_b0_parts, _emit_b0, timeout=6.0, check_abort=_req_abort)
                             cur_pos += wrote_b0
                             if b0_cache is not None and cur_pos == LRU_BLOCK_SIZE and len(sess.head_buf) + len(b0_cache) == LRU_BLOCK_SIZE:
                                 sess.put_lru_bytes(0, sess.head_buf + bytes(b0_cache))
+                            if _req_abort():
+                                self.close_connection = True
+                                return
                             if eff_end is not None and cur_pos > eff_end:
                                 return
                         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                            client_abort_evt.set()
+                            self.close_connection = True
                             return
                         except Exception:
                             pass
                     else:
+                        pipe_ok = False
                         try:
                             resp_b0, st_b0, used_b0 = sess.open_seek_range(range_primary, sess.upstream_range(cur_pos, first_blk_end), cur_pos=cur_pos, timeout=6)
                             if st_b0 in (200, 206):
-                                self._pipe_and_cache(sess, used_b0, resp_b0, cur_pos, first_blk_end, max_prefetch_end=max_pf_end)
-                                cur_pos = first_blk_end + 1
+                                pipe_ok = self._pipe_and_cache(sess, used_b0, resp_b0, cur_pos, first_blk_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
+                                if pipe_ok:
+                                    cur_pos = first_blk_end + 1
                             else:
                                 resp_b0.close()
+                                sess.record_error("upstream", st_b0, f"Block 0 HTTP {st_b0}")
                         except Exception:
-                            pass
+                            pipe_ok = False
+                        if (not pipe_ok) or _req_abort():
+                            self.close_connection = True
+                            return
                         if eff_end is not None and cur_pos > eff_end:
                             return
                 if cur_pos >= LRU_BLOCK_SIZE and (eff_end is None or (eff_end - cur_pos + 1) >= LRU_BLOCK_SIZE):
-                    next_pos = self._stream_parallel_blocks(sess, range_primary, cur_pos, eff_end, max_prefetch_end=max_pf_end, fg_epoch=fg_epoch, initial_probe=(start_byte == 0))
+                    next_pos = self._stream_parallel_blocks(
+                        sess, range_primary, cur_pos, eff_end,
+                        max_prefetch_end=max_pf_end, fg_epoch=fg_epoch,
+                        initial_probe=(start_byte == 0), client_abort_evt=client_abort_evt,
+                    )
                     if next_pos is None or (eff_end is not None and next_pos > eff_end):
+                        if next_pos is None:
+                            self.close_connection = True
                         return
                     cur_pos = next_pos
 
             # Continue streaming past head_buf / parallel blocks
+            if _req_abort():
+                self.close_connection = True
+                return
             stream_u = range_primary or active_url
             try:
                 if range_primary:
@@ -15175,8 +15295,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             except Exception as exc:
                 code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
                 sess.record_error("upstream", code_v, str(exc))
+                self.close_connection = True
                 return
-            self._pipe_and_cache(sess, stream_u, resp, cur_pos, eff_end, max_prefetch_end=max_pf_end)
+            self._pipe_and_cache(sess, stream_u, resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
             return
 
         # 3. Mid-file / Seek Requests (>= head_buf): Check LRU Cache first, then Progressive Parallel Delivery
@@ -15184,6 +15305,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         max_pf_end = end_byte if end_byte is not None else None
 
         if not lru_hit and not seek_upstream:
+            sess.record_error("upstream", 416, "Range 416 unsatisfiable on non-seekable mirror")
             self.send_response(416)
             if total_sz:
                 self.send_header('Content-Range', f'bytes */{total_sz}')
@@ -15193,21 +15315,30 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         cur_pos = start_byte
         headers_sent = False
         if lru_hit:
-            eff_end = end_byte if end_byte is not None else (total_sz - 1 if total_sz else start_byte + len(lru_hit) - 1)
+            if not seek_upstream:
+                lru_end = start_byte + len(lru_hit) - 1
+                eff_end = min(end_byte, lru_end) if end_byte is not None else lru_end
+                max_pf_end = eff_end
+            else:
+                eff_end = end_byte if end_byte is not None else (total_sz - 1 if total_sz else start_byte + len(lru_hit) - 1)
             self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
             headers_sent = True
             try:
                 self.wfile.write(lru_hit)
                 self.wfile.flush()
             except Exception:
+                client_abort_evt.set()
+                self.close_connection = True
                 return
             cur_pos += len(lru_hit)
-            if not is_tail_probe:
+            if not is_tail_probe and seek_upstream:
                 sess.prefetch_ahead(cur_pos, seek_upstream or seek_target or '', blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
-            if end_byte is not None and cur_pos > eff_end:
+            if cur_pos > eff_end:
                 return
 
         if not seek_upstream:
+            if headers_sent and end_byte is not None and cur_pos <= end_byte:
+                self.close_connection = True
             return
 
         # Progressive multi-connection block pipeline for mid-movie seeks & 50-90GB 4K playback
@@ -15235,11 +15366,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         if prefix_chunks <= 4:
                             self.wfile.flush()
                     try:
-                        wrote = sess._stream_subsplit_range(cur_pos, align_end, seek_upstream, n_prefix_parts, _emit_prefix_chunk, timeout=5.0)
+                        wrote = sess._stream_subsplit_range(cur_pos, align_end, seek_upstream, n_prefix_parts, _emit_prefix_chunk, timeout=5.0, check_abort=_req_abort)
                         cur_pos += wrote
+                        if _req_abort():
+                            if headers_sent:
+                                self.close_connection = True
+                            return
                         if cur_pos > eff_end:
                             return
                     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                        client_abort_evt.set()
+                        if headers_sent:
+                            self.close_connection = True
                         return
                     except Exception:
                         pass
@@ -15250,7 +15388,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             if not headers_sent:
                                 self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
                                 headers_sent = True
-                            self._pipe_and_cache(sess, used_a, resp_a, cur_pos, align_end, max_prefetch_end=max_pf_end)
+                            pipe_ok = self._pipe_and_cache(sess, used_a, resp_a, cur_pos, align_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
+                            if (not pipe_ok) or _req_abort():
+                                self.close_connection = True
+                                return
                             cur_pos = align_end + 1
                             if cur_pos > eff_end:
                                 return
@@ -15269,11 +15410,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 send_headers_fn=None if headers_sent else _dispatch_seek_headers,
                 max_prefetch_end=max_pf_end,
                 fg_epoch=fg_epoch,
+                client_abort_evt=client_abort_evt,
             )
             if next_pos is None or next_pos > eff_end:
+                if next_pos is None and headers_sent:
+                    self.close_connection = True
                 return
             cur_pos = next_pos
 
+        if _req_abort():
+            if headers_sent:
+                self.close_connection = True
+            return
         rng_str = sess.upstream_range(cur_pos, end_byte)
         try:
             resp, st, seek_upstream = sess.open_seek_range(seek_target or active_url, rng_str, cur_pos=cur_pos, timeout=4.5)
@@ -15284,15 +15432,20 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 sess.tail_failed_at = time.time()
             if not headers_sent:
                 self.send_response(503); self.end_headers()
+            else:
+                self.close_connection = True
             return
 
         if st == 416:
             resp.close()
+            sess.record_error("upstream", 416, "Upstream returned 416 Range Not Satisfiable")
             if not headers_sent:
                 self.send_response(416)
                 if total_sz:
                     self.send_header('Content-Range', f'bytes */{total_sz}')
                 self.end_headers()
+            else:
+                self.close_connection = True
             return
 
         # Parse upstream Content-Range ONLY for non-ZIP files so archive total doesn't overwrite episode size
@@ -15322,7 +15475,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             try:
                 self.wfile.write(tail_data)
             except Exception:
-                pass
+                self.close_connection = True
             return
 
         if not headers_sent:
@@ -15330,8 +15483,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr))
 
         if not is_tail_probe and (end_byte is None or (end_byte - cur_pos) > 262144):
-            sess.prefetch_ahead(cur_pos + LRU_BLOCK_SIZE, seek_target or '', blocks=3, max_end=max_pf_end)
-        self._pipe_and_cache(sess, seek_upstream, resp, cur_pos, end_byte, max_prefetch_end=max_pf_end)
+            sess.prefetch_ahead(cur_pos + LRU_BLOCK_SIZE, seek_target or '', blocks=3, max_end=max_pf_end, epoch=fg_epoch)
+        self._pipe_and_cache(sess, seek_upstream, resp, cur_pos, end_byte, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -15341,11 +15494,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         # High-Speed Streaming Proxy (/api/stream or compact /s/<sid>.mkv)
         stream_kind, stream_params = self._resolve_stream_request(path, qp)
         if stream_kind == 'not_found':
-            self.send_response(404); self.end_headers()
-            self.wfile.write(b'Stream not found or expired'); return
+            self._send_error_bytes(404, b'Stream not found or expired'); return
         if stream_kind == 'missing_url':
-            self.send_response(400); self.end_headers()
-            self.wfile.write(b'Missing url param'); return
+            self._send_error_bytes(400, b'Missing url param'); return
         if stream_kind == 'ok':
             _stream_io_enter()
             try:
@@ -15479,25 +15630,36 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         if path == '/api/stream_status':
             sid = qp.get('sid', [''])[0].strip()
+            q_url = qp.get('url', [''])[0].strip()
+            q_seek = qp.get('seek_url', [''])[0].strip()
             info = get_short_stream(sid) if sid else None
-            if not info:
+            use_info = info if (info and (not q_url or q_url == info.get('stream_url'))) else None
+            target_u = q_url or (info['stream_url'] if info else '')
+            if not target_u:
                 self._json({"success": False, "sid": sid, "error_kind": "none", "status": 0, "message": "", "active_url": "", "seekable": False})
                 return
-            sess = get_stream_session(
-                info['stream_url'], info.get('seek_url', ''),
-                info.get('base_offset', 0), info.get('sub_size', None),
-                info.get('compress_method', 0), backup_urls=info.get('backup_urls') or []
-            )
+            sess = None
+            with _SESSIONS_LOCK:
+                for skey, cand_s in reversed(list(_SESSIONS.items())):
+                    if cand_s.stream_url == target_u or (skey and skey[0] == target_u):
+                        sess = cand_s
+                        break
+            seek_u = q_seek or (use_info.get('seek_url', '') if use_info else (sess.seek_url if sess else ''))
+            cm_s = int(use_info.get('compress_method', 0) or 0) if use_info else (sess.compress_method if sess else (-1 if '.m3u8' in target_u else 0))
+            if sess is None:
+                base_o = use_info.get('base_offset', 0) if use_info else 0
+                sub_s = use_info.get('sub_size', None) if use_info else None
+                b_list = (use_info.get('backup_urls') or []) if use_info else []
+                sess = get_stream_session(target_u, seek_u, base_o, sub_s, cm_s, backup_urls=b_list)
             err_i = sess.last_error_info()
-            cm_s = int(info.get('compress_method', 0) or 0)
-            can_s = True if cm_s == -1 else (cm_s != 8 and bool(sess.seek_candidates(info.get('seek_url', '') or sess.stream_url)))
+            can_s = True if cm_s == -1 else (cm_s != 8 and bool(sess.seek_candidates(seek_u or sess.stream_url)))
             self._json({
                 "success": True,
                 "sid": sid,
                 "error_kind": err_i.get("kind", "none"),
                 "status": err_i.get("status", 0),
                 "message": err_i.get("message", ""),
-                "active_url": sess.stream_url,
+                "active_url": sess.stream_url or target_u,
                 "seekable": can_s,
             })
             return
@@ -16425,7 +16587,10 @@ def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', l
         elif size_gb >= 28.0:
             score -= 75 if norm_pq != '4k' else 65
         elif size_gb >= 22.0:
-            score -= 60 if norm_pq != '4k' else 25
+            if is_4k_cinema and allow_4k and matched_tier == '4k' and size_gb <= 25.0 and 'remux' not in tl:
+                score -= 15
+            else:
+                score -= 60 if norm_pq != '4k' else 25
         elif size_gb >= 10.0 and pq in ('auto', 'ask', '480p', '720p', '') and not (is_4k_cinema and allow_4k and matched_tier == '4k'):
             score -= 28
         elif 0.1 < size_gb <= 3.5:
@@ -16599,7 +16764,7 @@ def _prewarm_episode_async(hdhub_link):
                     pref_q = str((user_cfg.get('download_prefs') or {}).get('stream_quality') or 'auto').strip()
                     pref_l = str((user_cfg.get('profile') or {}).get('preferred_language') or 'Auto').strip()
                     q_built = _build_quality_options_from_list(hb_opts)
-                    ranked = _rank_quality_option_indices(q_built, pref_q, pref_l)
+                    ranked = _rank_quality_option_indices(q_built, pref_q, pref_l, allow_4k=is_4k_unlocked())
                     if ranked:
                         target_lnk = q_built[ranked[0]]['hdhub_link']
                         with _EPISODE_CACHE_LOCK:
@@ -16745,7 +16910,6 @@ def _prepare_play_target(body, srv_port=None):
 
     user_cfg = get_user_settings()
     pref_quality = str(body.get('preferred_quality') or (user_cfg.get('download_prefs') or {}).get('stream_quality') or 'auto').strip()
-    is_auto_mode = pref_quality.lower() in ('auto', 'ask', '')
     pref_lang = str(body.get('preferred_language') or (user_cfg.get('profile') or {}).get('preferred_language') or 'Auto').strip()
     movie_permalink = str(body.get('movie_permalink', '') or '').strip()
     is_4k_cinema = bool(body.get('is_4k_cinema', False)) or _is_4khdhub_url(movie_permalink)
@@ -16754,6 +16918,7 @@ def _prepare_play_target(body, srv_port=None):
     force_online = bool(body.get('force_online', False))
     sel_q_raw = body.get('selected_quality_id', None)
     selected_q_id = int(sel_q_raw) if sel_q_raw is not None and str(sel_q_raw).strip() != '' else None
+    is_auto_mode = pref_quality.lower() in ('auto', 'ask', '') and selected_q_id is None
     incoming_q_opts = body.get('quality_options') if isinstance(body.get('quality_options'), list) else []
 
     title_val = str(body.get('title', 'StreamHub Cinema') or 'StreamHub Cinema')
@@ -17037,6 +17202,15 @@ def _prepare_play_target(body, srv_port=None):
         stream_url, seek_url, backups = _pick_mirror_for_resolved(resolved, backups)
         if not stream_url:
             return None, {"success": False, "message": "All mirrors failed for this stream"}
+        orig_r_url = str(resolved.get('stream_url') or '').strip()
+        orig_r_seek = str(resolved.get('seek_url') or '').strip()
+        if (not sid_val) or stream_url != orig_r_url or seek_url != orig_r_seek:
+            sid_val = register_short_stream(
+                stream_url, seek_url, base_off, sub_sz,
+                -1 if '.m3u8' in stream_url else cm,
+                title_val or resolved_raw_title, resolved_size_str,
+                backup_urls=backups,
+            )
         if not allow_4k_cur and not resolved.get('is_zip') and _is_4k_marker(resolved_raw_title) and not re.search(r'(?:1080p|720p|480p|360p)', resolved_raw_title, re.I):
             msg4k = "4K Ultra playback requires a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
             return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
@@ -17128,6 +17302,9 @@ def _prepare_play_target(body, srv_port=None):
                 continue
             b_cm = -1 if '.m3u8' in bu else cm
             b_lbl = 'HLS Adaptive' if b_cm == -1 else f"Backup Server {len(alt_opts)}"
+            b_seek = bu if (b_cm == 0 and 'googleusercontent.com' not in bu.lower() and is_range_capable(bu)) else ''
+            b_backups = [u for u in ([stream_url] + list(backups or [])) if u and u != bu]
+            b_sid = register_short_stream(bu, b_seek, base_off, sub_sz, b_cm, title_val, resolved_size_str, backup_urls=b_backups)
             alt_opts.append({
                 'id': len(alt_opts),
                 'label': f"{active_quality_label} • {b_lbl}",
@@ -17137,7 +17314,7 @@ def _prepare_play_target(body, srv_port=None):
                 'raw_title': title_val,
                 'hdhub_link': '',
                 'stream_url': bu,
-                'sid': '',
+                'sid': b_sid,
                 'compress_method': b_cm,
                 'is_active': False,
             })

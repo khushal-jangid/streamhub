@@ -1385,6 +1385,192 @@ class FastBackendResolutionTests(unittest.TestCase):
         self.assertFalse(cfg.get("seekable"), "Falling back to google_cdn only must set seekable=False dynamically")
         self.assertTrue(cfg.get("is_4k"))
 
+    def test_http11_error_responses_and_truncated_stream_do_not_corrupt_keepalive(self):
+        import http.client
+        import urllib.parse
+
+        srv = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=6)
+        try:
+            # 1) 404 /s/nonexistent followed on same keep-alive socket by /api/stream_status
+            conn.request("GET", "/s/doesnotexist")
+            r1 = conn.getresponse()
+            b1 = r1.read()
+            self.assertEqual(r1.status, 404)
+            self.assertEqual(int(r1.getheader("Content-Length") or len(b1)), len(b1))
+
+            conn.request("GET", "/api/stream?url=")
+            r2 = conn.getresponse()
+            b2 = r2.read()
+            self.assertEqual(r2.status, 400)
+            self.assertEqual(int(r2.getheader("Content-Length") or len(b2)), len(b2))
+
+            conn.request("GET", "/api/stream_status?sid=doesnotexist")
+            r3 = conn.getresponse()
+            j3 = json.loads(r3.read().decode("utf-8"))
+            self.assertEqual(r3.status, 200)
+            self.assertEqual(j3.get("error_kind"), "none")
+
+            # 2) Section 3 lru_hit with not seek_upstream and open-ended GET must not promise full file length
+            app._SESSIONS.clear()
+            g_url = "https://video-downloads.googleusercontent.com/openended"
+            sess = app.get_stream_session(g_url, "")
+            sess.total_size = 50 * 1024 * 1024
+            sess.head_buf = b"\x1a\x45\xdf\xa3" + b"H" * 1020
+            sess.put_lru_bytes(1024 * 1024, b"L" * (1024 * 1024))
+            sess.initialized = True
+            q_g = urllib.parse.quote(g_url, safe="")
+            conn.request("GET", f"/api/stream?url={q_g}", headers={"Range": "bytes=1048576-"})
+            r4 = conn.getresponse()
+            b4 = r4.read()
+            self.assertEqual(len(b4), int(r4.getheader("Content-Length")), "Sequential LRU hit without seek_upstream must cap Content-Length to written LRU bytes")
+            self.assertEqual(len(b4), 1024 * 1024)
+        finally:
+            conn.close()
+            srv.shutdown()
+            srv.server_close()
+
+    def test_multi_mirror_failover_registers_fresh_sid_and_stream_status_supports_url_lookup(self):
+        import urllib.request
+
+        r2_u = "https://fast-r2.example.com/m1.mkv"
+        w_u = "https://worker2.workers.dev/m2.mkv"
+        with (
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "_resolve_episode_cached", return_value={
+                "success": True,
+                "title": "Dune 2160p 4K",
+                "size": "16 GB",
+                "stream_url": r2_u,
+                "seek_url": r2_u,
+                "sid": "origsid1",
+                "mirrors": [
+                    {"url": r2_u, "alive": True, "type": "r2"},
+                    {"url": w_u, "alive": True, "type": "worker"},
+                ],
+            }),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            app._SHORT_STREAMS["origsid1"] = {
+                "stream_url": r2_u, "seek_url": r2_u, "base_offset": 0,
+                "sub_size": None, "compress_method": 0, "backup_urls": [w_u],
+            }
+            cfg, err = app._prepare_play_target({
+                "movie_permalink": "https://4khdhub.one/dune-4k/",
+                "hdhub_link": "https://hubcloud.mov/drive/dune4k",
+                "preferred_quality": "4K",
+                "exclude_urls": [r2_u],
+            }, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertEqual(cfg["active_stream_url"], w_u)
+        self.assertNotEqual(cfg["hls_sid"], "origsid1", "Mirror switch must mint fresh sid pointing to active mirror")
+        self.assertEqual(app.get_short_stream(cfg["hls_sid"])["stream_url"], w_u)
+
+        # Backup servers exposed in single-link alt_opts must also have non-empty sid
+        b_opts = [o for o in cfg.get("quality_options", []) if o.get("stream_url") == r2_u or o.get("id", 0) > 0]
+        for bo in b_opts:
+            self.assertTrue(bo.get("sid"), f"Backup option {bo} must carry registered sid")
+
+        # /api/stream_status must honor url= query override even if stale sid= points elsewhere
+        app._SESSIONS.clear()
+        s_r2 = app.get_stream_session(r2_u, r2_u)
+        s_w = app.get_stream_session(w_u, w_u, backup_urls=[r2_u])
+        s_w.record_error("upstream", 503, "worker down")
+        srv = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            q_w = urllib.parse.quote(w_u, safe="")
+            with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/api/stream_status?sid=origsid1&url={q_w}", timeout=5) as resp:
+                st = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(st["error_kind"], "upstream")
+            self.assertEqual(st["active_url"], w_u)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        # Zero-byte 206 response in _stream_subsplit_range must record upstream error
+        s_zero = app.StreamSession("https://z.example.com/z.mkv", seek_url="https://z.example.com/z.mkv")
+        empty_resp = mock.MagicMock()
+        empty_resp.read.return_value = b""
+        empty_resp.read1.return_value = b""
+        empty_resp.__enter__.return_value = empty_resp
+        empty_resp.__exit__.return_value = False
+        with mock.patch.object(s_zero, "open_seek_range", return_value=(empty_resp, 206, "https://z.example.com/z.mkv")):
+            em = s_zero._stream_subsplit_range(0, 1023, "https://z.example.com/z.mkv", 1, lambda b: None)
+        self.assertEqual(em, 0)
+        self.assertEqual(s_zero.last_error_info()["kind"], "upstream")
+
+    def test_explicit_quality_chip_disables_auto_and_24gb_4k_beats_1080p_and_minor_fixes(self):
+        # Important #9: 24.0 GB 4K WEB-DL in 4K Cinema Auto must beat 3.2 GB 1080p
+        s_24 = app._score_quality_candidate("Movie 2160p WEB-DL [24.0 GB]", pref_quality="auto", is_4k_cinema=True, allow_4k=True)
+        s_1080 = app._score_quality_candidate("Movie 1080p WEB-DL [3.2 GB]", pref_quality="auto", is_4k_cinema=True, allow_4k=True)
+        self.assertGreater(s_24, s_1080)
+
+        # Important #4: explicit selected_quality_id must force auto_mode=False even if preferred_quality defaults to auto
+        with (
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "_resolve_episode_cached", return_value={
+                "success": True, "title": "Movie 4K", "size": "15 GB",
+                "stream_url": "https://r2.example.com/m.mkv", "seek_url": "https://r2.example.com/m.mkv",
+                "sid": "s4k1", "mirrors": [{"url": "https://r2.example.com/m.mkv", "alive": True, "type": "r2"}],
+            }),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({
+                "movie_permalink": "https://4khdhub.one/m/",
+                "preferred_quality": "auto",
+                "selected_quality_id": 0,
+                "hdhub_link": "https://hubcloud.mov/drive/4kopt",
+                "quality_options": [
+                    {"title": "4K 2160p [15 GB]", "link": "https://hubcloud.mov/drive/4kopt"},
+                    {"title": "1080p [3 GB]", "link": "https://hubcloud.mov/drive/1080opt"},
+                ],
+            }, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertFalse(cfg["auto_mode"], "Explicit selected_quality_id must turn auto_mode off")
+        self.assertIn("detCfg.preferred_quality = chosenQ.title", app.HTML_PAGE)
+
+        # Minor #10: max_parts=3 respected for throttled heavy 4K
+        sess3 = app.StreamSession("https://r2.example.com/big.mkv", seek_url="https://r2.example.com/big.mkv")
+        sess3.total_size = 16 * 1024 * 1024 * 1024
+        sess3.record_mirror_bw("https://r2.example.com/big.mkv", 500_000.0)
+        self.assertEqual(sess3.compute_parallel_parts(1024 * 1024, max_parts=3, primary_seek="https://r2.example.com/big.mkv"), 3)
+
+        # Minor #12: ensure_init must not set initialized=True when _fetch_head completely failed
+        sess_bad = app.StreamSession("https://dead.example.com/d.mkv", seek_url="https://dead.example.com/d.mkv")
+        with mock.patch.object(sess_bad, "open_seek_range", side_effect=OSError("down")):
+            sess_bad.ensure_init()
+        self.assertFalse(sess_bad.initialized)
+
+    def test_seek_epoch_abort_skips_parallel_block_recovery(self):
+        import io
+        sess = app.StreamSession("https://cdn.example.com/s.mkv", seek_url="https://cdn.example.com/s.mkv")
+        sess.total_size = 50 * 1024 * 1024
+        stale_epoch = sess.note_foreground_seek(0)
+        sess.note_foreground_seek(20 * 1024 * 1024)  # bumps seek epoch
+
+        class _DummyHandler:
+            wfile = io.BytesIO()
+            close_connection = False
+            _stream_parallel_blocks = app.RequestHandler._stream_parallel_blocks
+
+        h = _DummyHandler()
+        empty_slot = app._StreamBlockSlot()
+        empty_slot.done = True
+        with (
+            mock.patch.object(sess, "_start_or_get_block_slot", return_value=(None, empty_slot)),
+            mock.patch.object(sess, "prefetch_ahead", return_value=None),
+            mock.patch.object(sess, "open_seek_range") as rec_mock,
+        ):
+            res = h._stream_parallel_blocks(sess, "https://cdn.example.com/s.mkv", 2 * 1024 * 1024, 4 * 1024 * 1024, fg_epoch=stale_epoch)
+        self.assertIsNone(res)
+        rec_mock.assert_not_called()
+
 
 class FreeTrialAndEmailTests(unittest.TestCase):
     def setUp(self):
@@ -1551,7 +1737,7 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         self.assertFalse(after_reload["active"])
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.0")
+        self.assertEqual(app.APP_VERSION, "3.0.1")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()

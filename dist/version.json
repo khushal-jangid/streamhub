@@ -1,15 +1,15 @@
 {
-    "version": "3.0.0",
-    "apk_version": "3.0.0",
+    "version": "3.0.1",
+    "apk_version": "3.0.1",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.0/StreamHub.apk",
-    "apk_sha256": "1a19bf7c969d3bdf0e8f8629528402fe9c942bc4e8f88bb94cba8c0f4c3793bf",
-    "apk_size_bytes": 78195400,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.0/streamhub_app.py",
-    "py_sha256": "e2674ca90a327c8e4153c91671fe9410ee61de85112714d46166b9c3ab5df7e3",
-    "min_apk_version_code": 28,
-    "notes": "v3.0.0 (Support Email Update & Reliable Auto-Update Popup): Updates VIP & support email to streamhub842@gmail.com across the app and website, fixes startup update popup deferral/app-resume checks so all users reliably receive update prompts, and enforces full APK upgrade (versionCode 28)."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.1/StreamHub.apk",
+    "apk_sha256": "2f48ce4efa7f6df8d52ee6955cc93b04896493fdaaa2eeacff682b2733d930a1",
+    "apk_size_bytes": 78215864,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.1/streamhub_app.py",
+    "py_sha256": "385bd73ed7f597c5be2641a7b1e0830eb89c2700dbd4b39ff9aee93a34ec2a09",
+    "min_apk_version_code": 29,
+    "notes": "v3.0.1 (4K Cinema Playback, Mirror Failover & Netflix-Speed Proxy): Overhauls LibVLC 4K decoder ladder (HW Direct -> HW No-DR -> SW Decode), removes faulty --avcodec-fast 4K frames, stops silent 4K->1080p auto-downgrades on explicit 4K picks while adding smart 4K mirror/release failover and a manual Try 1080p button, prioritizes streamable 4K movies & episodes in 4K Cinema Auto, and upgrades the proxy to HTTP/1.1 keep-alive with instant short-seek abort and lower 4K buffering latency."
 }
