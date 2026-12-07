@@ -404,7 +404,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.2"
+APP_VERSION = "3.0.3"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5846,7 +5846,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#05060b">
+<meta name="theme-color" content="#060911">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -5854,69 +5854,70 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<title>StreamHub — Netflix &bull; Prime &bull; Hotstar 4K OTT Experience</title>
-<script>try{var _t=localStorage.getItem('sh_theme');if(_t&&_t!=='netflix')document.documentElement.setAttribute('data-theme',_t);}catch(e){}</script>
+<title>StreamHub — 4K Cinema &amp; Frosted Glass OTT</title>
+<script>try{if(!localStorage.getItem('sh_ui_v3')){localStorage.setItem('sh_ui_v3','1');var _lt=localStorage.getItem('sh_theme');if(!_lt||_lt==='netflix')localStorage.setItem('sh_theme','glass');}var _t=localStorage.getItem('sh_theme');if(_t&&_t!=='glass')document.documentElement.setAttribute('data-theme',_t);}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 <style>
 :root {
-    --bg: #09090b;
-    --bg-elevated: #101014;
-    --surface: #121216;
-    --surface-solid: #141418;
-    --surface-2: #1c1c22;
-    --surface-hover: #25252d;
-    --border: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.16);
+    --bg: #060911;
+    --bg-elevated: rgba(15, 22, 38, 0.78);
+    --surface: rgba(255, 255, 255, 0.06);
+    --surface-solid: #0f1626;
+    --surface-2: rgba(255, 255, 255, 0.10);
+    --surface-hover: rgba(255, 255, 255, 0.16);
+    --border: rgba(255, 255, 255, 0.14);
+    --border-strong: rgba(255, 255, 255, 0.24);
     --netflix: #e50914;
     --netflix-dark: #b20710;
-    --prime: #00a8e1;
-    --hotstar: #3b82f6;
-    --accent: #e50914;
-    --accent-hover: #f40612;
+    --prime: #38bdf8;
+    --hotstar: #6366f1;
+    --accent: #38bdf8;
+    --accent-hover: #7dd3fc;
     --vlc: #dc2626;
     --vlc-2: #b91c1c;
-    --indigo: #a1a1aa;
+    --indigo: #94a3b8;
     --emerald: #22c55e;
     --gold: #eab308;
+    --cta-fg: #060911;
+    --text: #f8fafc;
+    --text-muted: #94a3b8;
+    --radius-lg: 20px;
+    --radius-md: 14px;
+    --radius-sm: 10px;
+    --shadow-lg: 0 24px 54px rgba(0, 0, 0, 0.62);
+}
+
+html[data-theme="netflix"] {
+    --bg: #09070b;
+    --accent: #e50914;
+    --accent-hover: #f40612;
     --cta-fg: #ffffff;
-    --text: #f4f4f5;
-    --text-muted: #a1a1aa;
-    --radius-lg: 14px;
-    --radius-md: 10px;
-    --radius-sm: 7px;
-    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 html[data-theme="amoled"] {
     --bg: #000000;
-    --bg-elevated: #060608;
-    --surface: #09090b;
-    --surface-solid: #0b0b0e;
-    --surface-2: #141418;
-    --surface-hover: #1e1e24;
-    --border: rgba(255, 255, 255, 0.08);
+    --bg-elevated: rgba(10, 10, 14, 0.88);
+    --surface: rgba(255, 255, 255, 0.045);
+    --surface-solid: #09090d;
+    --surface-2: rgba(255, 255, 255, 0.08);
+    --surface-hover: rgba(255, 255, 255, 0.13);
+    --border: rgba(255, 255, 255, 0.11);
 }
 
 html[data-theme="prime"] {
-    --bg: #070b12;
-    --bg-elevated: #0d131f;
-    --surface: #0f1623;
-    --surface-solid: #111927;
-    --surface-2: #182336;
-    --surface-hover: #223048;
+    --bg: #060b14;
+    --bg-elevated: rgba(13, 22, 38, 0.82);
+    --surface-solid: #0f1828;
     --netflix: #00a8e1;
     --netflix-dark: #0284c7;
-    --accent: #00a8e1;
-    --accent-hover: #38bdf8;
+    --accent: #38bdf8;
+    --accent-hover: #7dd3fc;
 }
 
 html[data-theme="gold"] {
-    --bg: #0a090b;
-    --bg-elevated: #121115;
-    --surface: #141317;
-    --surface-solid: #17161b;
-    --surface-2: #211f26;
-    --surface-hover: #2b2932;
+    --bg: #09080c;
+    --bg-elevated: rgba(18, 16, 22, 0.82);
+    --surface-solid: #141219;
     --netflix: #eab308;
     --netflix-dark: #ca8a04;
     --accent: #eab308;
@@ -5927,14 +5928,32 @@ html[data-theme="gold"] {
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; background: var(--bg); }
 body {
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--bg);
+    background-image:
+        radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.22), transparent 38%),
+        radial-gradient(circle at 86% 30%, rgba(99, 102, 241, 0.20), transparent 42%),
+        radial-gradient(circle at 50% 88%, rgba(14, 165, 233, 0.10), transparent 46%);
+    background-attachment: fixed;
     color: var(--text);
     min-height: 100vh;
     line-height: 1.45;
     padding-bottom: 48px;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
+}
+html[data-theme="amoled"] body {
+    background-image: radial-gradient(circle at 20% 10%, rgba(56, 189, 248, 0.08), transparent 36%);
+}
+html[data-theme="netflix"] body {
+    background-image:
+        radial-gradient(circle at 18% 12%, rgba(229, 9, 20, 0.19), transparent 38%),
+        radial-gradient(circle at 86% 30%, rgba(99, 102, 241, 0.14), transparent 42%);
+}
+html[data-theme="gold"] body {
+    background-image:
+        radial-gradient(circle at 18% 12%, rgba(234, 179, 8, 0.16), transparent 38%),
+        radial-gradient(circle at 86% 30%, rgba(99, 102, 241, 0.14), transparent 42%);
 }
 
 button, input, select, a { font-family: inherit; }
@@ -7617,6 +7636,530 @@ html, body { max-width: 100%; overflow-x: hidden; }
     .sub-finder-box, .smart-strip, .cta-row { min-width: 0; max-width: 100%; }
     .btn-start-over { flex: 1 1 120px; min-height: 44px; justify-content: center; }
 }
+
+/* ── Apple TV+ / visionOS Frosted Glassmorphism UI v3 ───────────────────────── */
+.intro-splash {
+    background:
+        radial-gradient(circle at 22% 18%, rgba(56, 189, 248, 0.24), transparent 40%),
+        radial-gradient(circle at 80% 72%, rgba(99, 102, 241, 0.22), transparent 44%),
+        #060911 !important;
+}
+.topbar {
+    position: sticky; top: 0; left: 0; right: 0; max-width: 100%;
+    background: rgba(6, 9, 17, 0.56) !important;
+    backdrop-filter: blur(22px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+.topbar-inner {
+    max-width: 1400px;
+    padding: 10px 18px;
+    width: 100%;
+}
+.brand-name, .brand {
+    font-size: 1.24rem !important;
+    font-weight: 900 !important;
+    letter-spacing: -0.5px !important;
+    color: #ffffff !important;
+}
+.nav-search {
+    min-width: 145px;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    border-radius: 999px !important;
+    backdrop-filter: blur(20px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+}
+.top-nav-links a, .top-nav-links button { padding: 5px 6px !important; font-size: 0.75rem !important; }
+.nav-search:focus-within {
+    border-color: rgba(56, 189, 248, 0.55) !important;
+    background: rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+}
+.btn-search-go {
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+    color: #060911 !important;
+    font-weight: 800 !important;
+}
+.vip-nav-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 13px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    color: #f8fafc; font-size: 0.74rem; font-weight: 800;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    transition: transform 0.15s, background 0.15s, border-color 0.15s;
+}
+.vip-nav-pill:hover { background: rgba(255, 255, 255, 0.17); border-color: rgba(255, 255, 255, 0.34); }
+.vip-nav-pill.unlocked {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.44);
+    color: #e0f2fe;
+}
+.nav-circle-btn {
+    width: 38px; height: 38px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    color: #ffffff; cursor: pointer; flex-shrink: 0;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    transition: transform 0.15s, background 0.15s, border-color 0.15s;
+}
+.nav-circle-btn:hover { background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.34); }
+.nav-circle-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); }
+.btn-install-nav, .btn-remote-nav, .btn-qr-nav, .btn-icon-nav, .mode-chip {
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    backdrop-filter: blur(16px);
+}
+#btnTopSearchToggle { display: none; }
+
+/* Rounded Frosted Hero Showcase Card */
+.hero-stage {
+    max-width: 1400px;
+    margin: 14px auto 4px;
+    padding: 0 20px;
+}
+.hero-card {
+    position: relative;
+    border-radius: 28px !important;
+    min-height: 450px !important;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    background: rgba(15, 23, 42, 0.56) !important;
+    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+.hero-backdrop {
+    background-position: center 20% !important;
+    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease !important;
+}
+.hero-scrim {
+    background: linear-gradient(
+        180deg,
+        rgba(6, 9, 17, 0.06) 0%,
+        rgba(6, 9, 17, 0.26) 44%,
+        rgba(6, 9, 17, 0.86) 80%,
+        rgba(6, 9, 17, 0.97) 100%
+    ) !important;
+}
+.hero-inner {
+    padding: 36px 34px 30px !important;
+    align-items: flex-end !important;
+}
+.hero-poster-frame { display: none !important; }
+.hero-kicker {
+    display: inline-flex !important;
+    width: fit-content;
+    max-width: 100%;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    margin-bottom: 11px;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.85px;
+    text-transform: uppercase;
+    color: #f8fafc;
+}
+.hero-s-tag, .hotstar-4k {
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    color: #f8fafc !important;
+    font-size: 0.66rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.8px !important;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+}
+.prime-check { display: none !important; }
+.hotstar-4k { order: -1; }
+.hero-s-tag::before { content: "\2022"; opacity: 0.72; margin-right: 1px; }
+.hero-s-tag svg { display: none !important; }
+.hero-title {
+    font-size: clamp(1.62rem, 4vw, 2.75rem) !important;
+    font-weight: 900 !important;
+    letter-spacing: -0.6px !important;
+    line-height: 1.07 !important;
+    color: #ffffff !important;
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
+    margin-bottom: 7px !important;
+}
+.hero-meta-row {
+    font-size: 0.82rem !important;
+    color: rgba(226, 232, 240, 0.88) !important;
+    font-weight: 500 !important;
+    margin-bottom: 16px !important;
+}
+.hero-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    flex-wrap: nowrap !important;
+}
+.btn-nf-play {
+    background: #ffffff !important;
+    color: #060911 !important;
+    border: none !important;
+    border-radius: 999px !important;
+    min-height: 44px !important;
+    padding: 0 24px !important;
+    font-size: 0.88rem !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.1px;
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.36) !important;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-nf-play:hover { background: #f1f5f9 !important; transform: translateY(-1px); }
+.btn-hero-circle {
+    width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important;
+    padding: 0 !important; border-radius: 50% !important;
+    background: rgba(255, 255, 255, 0.14) !important;
+    border: 1px solid rgba(255, 255, 255, 0.24) !important;
+    backdrop-filter: blur(18px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    color: #ffffff !important;
+    display: inline-flex !important; align-items: center; justify-content: center;
+    flex-shrink: 0;
+}
+.btn-hero-circle:hover { background: rgba(255, 255, 255, 0.24) !important; }
+.btn-hero-circle.is-fav {
+    background: rgba(56, 189, 248, 0.24) !important;
+    border-color: rgba(56, 189, 248, 0.56) !important;
+    color: #e0f2fe !important;
+}
+.btn-nf-glass {
+    background: rgba(255, 255, 255, 0.13) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: 999px !important;
+    color: #f8fafc !important;
+}
+.btn-nf-glass:hover { background: rgba(255, 255, 255, 0.20) !important; }
+
+/* Transparent Floating Sections & Frosted Glass Cards */
+html, body { max-width: 100%; overflow-x: clip !important; }
+.hero-stage, .hero-card, .hero-inner, .hero-inner > div,
+.app-shell, .app-shell > *, .glass-card, .ott-rail, .rail-track-wrap, .rail-row, .shelf-row {
+    min-width: 0;
+    max-width: 100%;
+}
+.app-shell {
+    max-width: 1400px;
+    padding: 8px 20px 36px;
+}
+#librarySection, #ottHubSection, #browseSection {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 8px 0 !important;
+    backdrop-filter: none !important;
+}
+.glass-card {
+    background: rgba(15, 22, 38, 0.58) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    backdrop-filter: blur(22px) saturate(155%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(155%) !important;
+    border-radius: 22px !important;
+}
+.section-head-title, .ott-rail-title, .rail-title {
+    font-size: 1.05rem !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.25px !important;
+    color: #f8fafc !important;
+}
+.rail-accent-bar {
+    background: linear-gradient(180deg, #38bdf8, #6366f1) !important;
+    border-radius: 999px !important;
+    width: 4px !important;
+}
+.rail-explore-btn {
+    background: transparent !important;
+    border: none !important;
+    color: #38bdf8 !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    padding: 4px 2px !important;
+}
+.btn-primary {
+    border-radius: 999px !important;
+    font-weight: 800 !important;
+}
+html:not([data-theme]) .btn-primary, html[data-theme="glass"] .btn-primary {
+    background: #ffffff !important;
+    color: #060911 !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+}
+html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary:hover {
+    background: #e2e8f0 !important;
+}
+.filter-pills {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 999px !important;
+    padding: 3px !important;
+}
+.filter-btn {
+    border-radius: 999px !important;
+    font-size: 0.74rem !important;
+    padding: 5px 12px !important;
+    color: #cbd5e1 !important;
+}
+.filter-btn.active {
+    background: #ffffff !important;
+    color: #060911 !important;
+    font-weight: 800 !important;
+}
+#librarySection .btn-sm {
+    border-radius: 999px !important;
+    min-height: 28px !important;
+    padding: 4px 10px !important;
+    font-size: 0.72rem !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    color: #e2e8f0 !important;
+}
+
+/* Continue Watching Wide 16:9 Frosted Cards */
+.shelf-row {
+    gap: 12px !important;
+    padding: 4px 0 10px !important;
+    scroll-snap-type: x mandatory;
+}
+.cw-glass-card {
+    position: relative;
+    flex: 0 0 256px;
+    border-radius: 17px;
+    overflow: hidden;
+    cursor: pointer;
+    scroll-snap-align: start;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+    transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.cw-glass-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.28);
+}
+.cw-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background: #0f172a;
+    overflow: hidden;
+}
+.cw-thumb img {
+    width: 100%; height: 100%; object-fit: cover; object-position: center 22%; display: block;
+}
+.cw-thumb::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, transparent 42%, rgba(6, 9, 17, 0.72) 100%);
+    pointer-events: none;
+}
+.cw-prog-track {
+    position: absolute; left: 10px; right: 10px; bottom: 8px; height: 3.5px; z-index: 3;
+    border-radius: 999px; background: rgba(255, 255, 255, 0.28); overflow: hidden;
+}
+.cw-prog-fill {
+    height: 100%; border-radius: 999px; background: #ffffff;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+}
+.cw-rm-btn {
+    position: absolute; top: 7px; right: 7px; z-index: 4;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(6, 9, 17, 0.65); border: 1px solid rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(10px); color: #e2e8f0;
+    font-size: 13px; line-height: 1; display: grid; place-items: center; cursor: pointer;
+}
+.cw-meta { padding: 9px 11px 10px; }
+.cw-title {
+    font-size: 0.80rem; font-weight: 700; color: #f8fafc;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cw-sub {
+    font-size: 0.68rem; color: #94a3b8; margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Poster Vault & Catalog Glass Cards */
+.rail-card, .movie-card {
+    border-radius: 16px !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+    overflow: hidden;
+}
+.rail-card:hover, .movie-card:hover {
+    border-color: rgba(255, 255, 255, 0.28) !important;
+    transform: translateY(-3px);
+}
+.poster-wrap { border-radius: 0 !important; }
+.movie-card-info, .poster-info { padding: 8px 9px 9px !important; }
+.movie-card-title, .poster-title { font-size: 0.74rem !important; font-weight: 700 !important; color: #f8fafc !important; }
+.movie-card-sub-row { margin-top: 2px !important; }
+.movie-card-sub, .poster-meta { font-size: 0.64rem !important; color: #94a3b8 !important; }
+.rail-card .badge-row, .movie-card .badge-row,
+.rail-card .card-tag-left, .movie-card .card-tag-left,
+.rail-card .card-tag-right, .movie-card .card-tag-right { display: none !important; }
+.rail-card .fav-btn, .movie-card .fav-btn {
+    width: 26px !important; height: 26px !important;
+    background: rgba(6, 9, 17, 0.56) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    backdrop-filter: blur(10px);
+}
+.card-dl-btn {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 50% !important;
+    color: #e2e8f0 !important;
+}
+
+/* Frosted Chips, Filters & Buttons */
+.cat-chip, .smart-pill, .lib-tab-btn, .tab-pill {
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.07) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    backdrop-filter: blur(14px);
+    color: #cbd5e1;
+}
+.cat-chip.active, .smart-pill.active, .lib-tab-btn.active {
+    background: #ffffff !important;
+    border-color: #ffffff !important;
+    color: #060911 !important;
+    font-weight: 800 !important;
+}
+
+/* Frosted Modals & Fullscreen Sheets */
+.modal-overlay {
+    background: rgba(4, 7, 14, 0.72) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
+}
+.modal-box {
+    background: rgba(15, 22, 38, 0.90) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    backdrop-filter: blur(28px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+    border-radius: 22px !important;
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72) !important;
+}
+.detail-page-shell, .sh-fullpage-sheet, .settings-dialog, .vip-sheet, #hub4kPageModal .detail-page-shell {
+    background:
+        radial-gradient(circle at 20% 10%, rgba(56, 189, 248, 0.16), transparent 38%),
+        rgba(6, 9, 17, 0.96) !important;
+}
+.settings-card, .settings-menu-card, .vip-tier-card, .vip-unlock-box {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    backdrop-filter: blur(18px) !important;
+    -webkit-backdrop-filter: blur(18px) !important;
+    border-radius: 18px !important;
+}
+.detail-hero-poster, .theme-card {
+    border-radius: 16px !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    backdrop-filter: blur(16px);
+}
+.theme-card.active {
+    border-color: #38bdf8 !important;
+    background: rgba(56, 189, 248, 0.14) !important;
+    box-shadow: 0 0 0 1px #38bdf8;
+}
+
+@media (min-width: 1081px) and (max-width: 1380px) {
+    .topbar-inner { gap: 8px; padding: 10px 14px; }
+    .brand-name { font-size: 1.05rem !important; }
+    .top-nav-links a, .top-nav-links button { padding: 5px 5px !important; font-size: 0.72rem !important; }
+    .nav-lbl-hide-sm, .btn-install-nav span, .btn-remote-nav span, .btn-qr-nav span { display: none !important; }
+    .btn-install-nav, .btn-remote-nav, .btn-qr-nav, .btn-icon-nav { padding: 0 9px !important; min-width: 34px; justify-content: center; }
+    .nav-search { min-width: 165px; flex: 1 1 180px; }
+}
+
+/* Mobile Layout & Floating Frosted Capsule Bottom Dock */
+@media (max-width: 767px) {
+    body { padding-bottom: 96px !important; }
+    .topbar-inner { padding: 10px 14px !important; gap: 8px !important; }
+    .brand-s-mark, .brand-s, .brand-tag, .brand-sub { display: none !important; }
+    .brand-name { font-size: 1.18rem !important; font-weight: 900 !important; letter-spacing: -0.45px !important; }
+    .nav-actions { gap: 8px !important; }
+    .vip-nav-pill { padding: 6px 12px !important; font-size: 0.72rem !important; max-width: none !important; }
+    #deviceModeChip, #btnInstallApp, #btnNavRemote, #btnNavQr, #btnNavDownloads { display: none !important; }
+    #btnTopSearchToggle { display: inline-flex !important; }
+    .mobile-search-bar { display: none !important; padding: 0 14px 10px !important; }
+    .mobile-search-bar.open { display: block !important; }
+    .mobile-search-bar .nav-search { display: flex !important; width: 100%; max-width: 100%; }
+    .hero-stage { padding: 8px 14px 4px !important; margin: 0 auto 2px !important; }
+    .hero-card { border-radius: 25px !important; min-height: 416px !important; }
+    .hero-inner { padding: 20px 17px 19px !important; }
+    .hero-side, .hero-dots { display: none !important; }
+    #btnHeroPasteLink { display: none !important; }
+    .btn-nf-play { flex: 1 !important; min-height: 44px !important; }
+    .app-shell { padding: 8px 14px 28px !important; }
+    #librarySection .catalog-head { gap: 8px !important; margin-bottom: 10px !important; }
+    #librarySection .catalog-head h2 { font-size: 1rem !important; }
+    #libOpenDownloadsBtn { display: none !important; }
+    .cw-glass-card { flex: 0 0 218px !important; }
+    .rail-card { flex: 0 0 118px !important; }
+    .mobile-dock {
+        display: block !important;
+        position: fixed !important;
+        left: 16px !important;
+        right: 16px !important;
+        width: auto !important;
+        max-width: calc(100vw - 32px) !important;
+        bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+        z-index: 65;
+        background: rgba(20, 26, 43, 0.78) !important;
+        backdrop-filter: blur(26px) saturate(170%) !important;
+        -webkit-backdrop-filter: blur(26px) saturate(170%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.20) !important;
+        border-radius: 999px !important;
+        padding: 6px 8px !important;
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+    }
+    .mobile-dock-grid {
+        display: grid !important;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        gap: 3px !important;
+    }
+    .dock-btn {
+        min-width: 0 !important;
+        min-height: 44px !important;
+        padding: 5px 4px !important;
+        border-radius: 999px !important;
+        color: #94a3b8 !important;
+        background: transparent !important;
+        font-size: 0.64rem !important;
+        font-weight: 700 !important;
+        gap: 3px !important;
+    }
+    .dock-btn.active {
+        background: rgba(255, 255, 255, 0.15) !important;
+        color: #ffffff !important;
+    }
+}
 </style>
 </head>
 <body>
@@ -7693,8 +8236,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
         <div class="nav-actions">
             <button type="button" class="vip-nav-pill" id="btnVipNavPill" onclick="openVipUnlockModal()" title="VIP Key Pass Status">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="flex-shrink:0;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                 <span id="btnVipNavLabel">VIP Locked</span>
+            </button>
+            <button type="button" class="nav-circle-btn" id="btnTopSearchToggle" onclick="toggleMobileSearch()" title="Search Movies &amp; Series" aria-label="Search">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </button>
             <button class="smart-pill active" id="btnNavUpdatePill" onclick="openUpdateModal(false)" style="display:none;padding:4px 10px;font-size:0.72rem;" title="New Update Available">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="16 12 12 8 8 12"/><line x1="12" y1="16" x2="12" y2="8"/></svg>
@@ -7721,11 +8267,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
         </div>
     </div>
 
-    <!-- Mobile Search Strip -->
-    <div class="mobile-search-bar">
+    <!-- Mobile Search Strip (Collapsed by default, toggles from topbar & dock Search buttons) -->
+    <div class="mobile-search-bar" id="mobileSearchBar">
         <div class="nav-search" role="search">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="mobileSearchInput" autocomplete="off" placeholder="Search movies &amp; web series..." oninput="onSearchTyping(this.value, 'mobile')" onfocus="if(this.value.trim().length>=2) onSearchTyping(this.value, 'mobile')" onkeydown="if(event.key==='Enter'){hideSuggestBoxes(); searchMovie(this.value);}">
+            <input type="text" id="mobileSearchInput" autocomplete="off" placeholder="Search HDHub4u, 4K movies &amp; series..." oninput="onSearchTyping(this.value, 'mobile')" onfocus="if(this.value.trim().length>=2) onSearchTyping(this.value, 'mobile')" onkeydown="if(event.key==='Enter'){hideSuggestBoxes(); searchMovie(this.value);}">
             <button class="btn-mic" id="btnMobileVoiceSearch" type="button" onclick="startVoiceSearch(true)" title="Voice Search" aria-label="Mobile Voice Search">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
             </button>
@@ -7759,12 +8305,16 @@ html, body { max-width: 100%; overflow-x: hidden; }
                 </div>
                 <div class="hero-actions">
                     <button class="btn-nf-play" id="btnHeroPlay" onclick="playHeroCurrent()">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="flex-shrink:0;"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="flex-shrink:0;"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                         <span id="btnHeroPlayLabel">Watch Now</span>
                     </button>
-                    <button class="btn-nf-glass" id="btnHeroFav" onclick="toggleHeroFavorite()">+ My List</button>
+                    <button class="btn-nf-glass btn-hero-circle" id="btnHeroFav" onclick="toggleHeroFavorite()" title="Add to My List" aria-label="Add to My List">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
                     <button class="btn-nf-glass" id="btnHeroPasteLink" onclick="focusLinkInput()">Paste Link</button>
-                    <button class="btn-nf-glass" id="btnHeroDownload" onclick="downloadHeroCurrent()" style="display:none;">Download</button>
+                    <button class="btn-nf-glass btn-hero-circle" id="btnHeroDownload" onclick="downloadHeroCurrent()" title="Download Offline" aria-label="Download Offline">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </button>
                 </div>
             </div>
 
@@ -7834,9 +8384,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
     <section class="glass-card" id="librarySection" style="display:none">
         <div class="catalog-head" style="margin-bottom:10px;">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <h2 style="font-size:1rem;font-weight:900;">Continue Watching &amp; My List</h2>
+                <h2 style="font-size:1.05rem;font-weight:800;">Continue Watching</h2>
                 <div class="filter-pills">
-                    <button class="filter-btn active" id="libTabHistory" onclick="setLibraryTab('history')">History</button>
+                    <button class="filter-btn active" id="libTabHistory" onclick="setLibraryTab('history')">Resume</button>
                     <button class="filter-btn" id="libTabFavs" onclick="setLibraryTab('favs')">My List</button>
                 </div>
             </div>
@@ -8432,7 +8982,12 @@ html, body { max-width: 100%; overflow-x: hidden; }
                     <span id="activeThemeBadge" style="font-size:0.74rem;color:var(--text-muted);font-weight:600;">Netflix Crimson</span>
                 </div>
                 <div class="theme-grid" id="themePickerGrid">
-                    <button type="button" class="theme-card active" data-theme-id="netflix" onclick="applyAndSaveTheme('netflix')">
+                    <button type="button" class="theme-card active" data-theme-id="glass" onclick="applyAndSaveTheme('glass')">
+                        <div class="theme-dots"><span class="theme-dot" style="background:#060911;"></span><span class="theme-dot" style="background:#38bdf8;"></span></div>
+                        <div class="theme-name">Apple Glass</div>
+                        <div class="theme-desc">Midnight slate &amp; frosted glass</div>
+                    </button>
+                    <button type="button" class="theme-card" data-theme-id="netflix" onclick="applyAndSaveTheme('netflix')">
                         <div class="theme-dots"><span class="theme-dot" style="background:#09090b;"></span><span class="theme-dot" style="background:#e50914;"></span></div>
                         <div class="theme-name">Netflix Crimson</div>
                         <div class="theme-desc">Matte obsidian with red accent</div>
@@ -8972,30 +9527,30 @@ html, body { max-width: 100%; overflow-x: hidden; }
     </div>
 </div>
 
-<!-- Mobile Bottom App Dock (<768px) -->
+<!-- Floating Frosted Glass Capsule Mobile Dock (<768px) -->
 <nav class="mobile-dock" aria-label="Mobile quick navigation">
     <div class="mobile-dock-grid">
-        <button class="dock-btn active" onclick="scrollToEl('heroSpotlight')">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <button class="dock-btn active" id="dockBtnHome" onclick="setDockActive(this); scrollToEl('heroSpotlight')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l9 7.5V21a1 1 0 0 1-1 1h-5.5v-6.5h-5V22H4a1 1 0 0 1-1-1V10.5L12 3z"/></svg>
             <span>Home</span>
         </button>
-        <button class="dock-btn" onclick="scrollToEl('browseSection')">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            <span>Catalog</span>
-        </button>
-        <button class="dock-btn" id="dockBtnDownloads" onclick="openDownloadsModal()" style="position:relative;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Downloads</span>
-            <span class="nav-dl-badge" id="dockDownloadsBadge" style="display:none;position:absolute;top:2px;right:10px;min-width:16px;height:16px;font-size:0.6rem;">0</span>
-        </button>
-        <button class="dock-btn" id="dockBtnRemote" onclick="isAndroidApp() ? openHub4kModal() : openRemoteModal()">
-            <svg id="dockIconRemote" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <button class="dock-btn" id="dockBtnRemote" onclick="setDockActive(this); isAndroidApp() ? openHub4kModal() : openRemoteModal()">
+            <svg id="dockIconRemote" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 15h2m4 0h4"/></svg>
             <span id="dockLblRemote">Remote</span>
         </button>
-        <button class="dock-btn" id="dockBtnQr" onclick="isAndroidApp() ? openSettingsModal() : openQrModal()" style="position:relative;">
-            <svg id="dockIconQr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-7"/></svg>
+        <button class="dock-btn" id="dockBtnSearch" onclick="setDockActive(this); toggleMobileSearch(true)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span>Search</span>
+        </button>
+        <button class="dock-btn" id="dockBtnDownloads" onclick="setDockActive(this); openDownloadsModal()" style="position:relative;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Saved</span>
+            <span class="nav-dl-badge" id="dockDownloadsBadge" style="display:none;position:absolute;top:2px;right:10px;min-width:16px;height:16px;font-size:0.6rem;">0</span>
+        </button>
+        <button class="dock-btn" id="dockBtnQr" onclick="setDockActive(this); isAndroidApp() ? openSettingsModal() : openQrModal()" style="position:relative;">
+            <svg id="dockIconQr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span id="dockLblQr">QR</span>
-            <span id="dockSettingsDot" style="display:none;position:absolute;top:4px;right:14px;width:6px;height:6px;border-radius:50%;background:var(--netflix);"></span>
+            <span id="dockSettingsDot" style="display:none;position:absolute;top:5px;right:16px;width:6px;height:6px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;"></span>
         </button>
     </div>
 </nav>
@@ -9041,7 +9596,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
     let currentDetailsQualities = [];
     let userSettingsState = {
         profile: { name: "StreamHub User", avatar: "film", preferred_language: "Auto" },
-        theme: "netflix",
+        theme: "glass",
         download_prefs: { storage_limit_gb: 4, auto_delete_watched: true, auto_expire_days: 7, default_quality: "720p" },
         storage: { used_bytes: 0, limit_gb: 4, limit_bytes: 4294967296, active_count: 0, completed_count: 0, paused_count: 0, total_count: 0 }
     };
@@ -9458,6 +10013,29 @@ html, body { max-width: 100%; overflow-x: hidden; }
         } catch (e) {}
     }
 
+    function setDockActive(btn) {
+        document.querySelectorAll('.mobile-dock .dock-btn').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+    }
+
+    function toggleMobileSearch(forceOpen) {
+        const bar = document.getElementById('mobileSearchBar');
+        const inp = document.getElementById('mobileSearchInput');
+        const topBtn = document.getElementById('btnTopSearchToggle');
+        if (!bar) {
+            const deskInp = document.getElementById('searchInput');
+            if (deskInp) { deskInp.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+            return;
+        }
+        const willOpen = (typeof forceOpen === 'boolean') ? forceOpen : !bar.classList.contains('open');
+        bar.classList.toggle('open', willOpen);
+        if (topBtn) topBtn.classList.toggle('active', willOpen);
+        if (willOpen) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            setTimeout(() => { if (inp) inp.focus(); }, 160);
+        }
+    }
+
     function renderLibraryShelf() {
         const sec = document.getElementById('librarySection');
         const shelf = document.getElementById('libraryShelf');
@@ -9474,22 +10052,38 @@ html, body { max-width: 100%; overflow-x: hidden; }
         list.forEach((item, idx) => {
             const card = document.createElement('div');
             const is4kExclusive = _is4kExclusiveItem(item);
-            card.className = 'shelf-card' + (is4kExclusive ? ' sh-4k-card-locked' : '');
+            card.className = 'cw-glass-card' + (is4kExclusive ? ' sh-4k-card-locked' : '');
             const prog = getProgressForItem(item);
             const pct = prog ? Number(prog.pct || 0) : 0;
-            const pBar = pct > 1
-                ? `<div class="card-progress-track"><div class="card-progress-fill" style="width:${Math.min(100, pct)}%"></div></div>`
+            const fillW = pct > 1 ? Math.min(100, Math.round(pct)) : 0;
+            const qLabel = _is4kText(item.title) ? '4K HDR' : '1080p';
+            let subTxt = `${qLabel} • Ready`;
+            if (prog && prog.position_sec >= 10 && prog.duration_sec > prog.position_sec) {
+                const remMin = Math.max(1, Math.round((prog.duration_sec - prog.position_sec) / 60));
+                subTxt = `${qLabel} • ${remMin}m left`;
+            } else if (prog && prog.position_sec >= 10) {
+                subTxt = `${qLabel} • ${fmtResumeShort(prog.position_sec)} watched`;
+            } else if (item.ep_label) {
+                subTxt = `${qLabel} • ${item.ep_label}`;
+            }
+            const thumbUrl = _upgradeBackdropUrl(item.thumbnail || '');
+            const thumb = thumbUrl
+                ? `<img src="${esc(thumbUrl)}" alt="${esc(item.title)}" loading="lazy">`
+                : `<div class="shelf-fallback" style="width:100%;height:100%;">S</div>`;
+            const pTrack = fillW > 0
+                ? `<div class="cw-prog-track"><div class="cw-prog-fill" style="width:${fillW}%"></div></div>`
                 : '';
-            const rTag = (pct > 1 && pct < 95 && prog.position_sec >= 10)
-                ? `<span class="resume-pill">${esc(fmtResumeShort(prog.position_sec))}</span>`
-                : '';
-            const thumb = item.thumbnail
-                ? `<img class="shelf-poster" src="${esc(item.thumbnail)}" alt="${esc(item.title)}" loading="lazy">`
-                : `<div class="shelf-fallback">S</div>`;
             card.innerHTML = `
-                <div style="position:relative;">${thumb}<span class="vip-card-lock" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>${is4kExclusive ? '<span class="vip-4k-lock" aria-hidden="true">4K 6M+</span>' : ''}${rTag}${pBar}</div>
-                <button class="shelf-del" onclick="removeLibraryItem(${idx}, event)" title="Remove">&times;</button>
-                <div class="shelf-info">${esc(cleanHeroTitle(item.title))}</div>
+                <div class="cw-thumb">
+                    ${thumb}
+                    <span class="vip-card-lock" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+                    ${pTrack}
+                    <button type="button" class="cw-rm-btn" onclick="removeLibraryItem(${idx}, event)" title="Remove">&times;</button>
+                </div>
+                <div class="cw-meta">
+                    <div class="cw-title">${esc(cleanHeroTitle(item.title))}</div>
+                    <div class="cw-sub">${esc(subTxt)}</div>
+                </div>
             `;
             card.addEventListener('pointerdown', () => _prewarmCardItem(item), { passive: true });
             card.addEventListener('mouseenter', () => _prewarmCardItem(item), { passive: true });
@@ -9564,17 +10158,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
             const mainTxt = document.getElementById('btnMainVlcText');
             if (mainTxt) mainTxt.textContent = 'Play in StreamHub Cinema Player';
             const lr = document.getElementById('dockLblRemote');
-            if (lr) lr.textContent = '4K Hub';
-            const ir = document.getElementById('dockIconRemote');
-            if (ir) {
-                ir.innerHTML = '<rect x="2" y="4" width="20" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="2" y1="12" x2="22" y2="12"/>';
-            }
+            if (lr) lr.textContent = '4K';
             const lq = document.getElementById('dockLblQr');
             if (lq) lq.textContent = 'Settings';
-            const iq = document.getElementById('dockIconQr');
-            if (iq) {
-                iq.innerHTML = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>';
-            }
         } else if (isMobileDevice()) {
             togglePhoneQr(false);
             const chipTxt = document.getElementById('deviceModeText');
@@ -9673,7 +10259,13 @@ html, body { max-width: 100%; overflow-x: hidden; }
         const btn = document.getElementById('btnHeroFav');
         const m = heroItems[heroIdx];
         if (!btn || !m) return;
-        btn.textContent = isFavorited(m) ? '✓ In My List' : '+ My List';
+        const fav = isFavorited(m);
+        btn.classList.toggle('is-fav', fav);
+        btn.setAttribute('aria-label', fav ? 'Remove from My List' : 'Add to My List');
+        btn.setAttribute('title', fav ? 'In My List' : 'Add to My List');
+        btn.innerHTML = fav
+            ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+            : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
     }
 
     function renderHero() {
@@ -12251,10 +12843,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
     }
 
     const THEME_META = {
-        netflix: { name: 'Netflix Crimson', color: '#05060b' },
+        glass: { name: 'Apple Glass', color: '#060911' },
+        netflix: { name: 'Netflix Crimson', color: '#09070b' },
         amoled: { name: 'AMOLED Pure Black', color: '#000000' },
-        prime: { name: 'Prime Sapphire', color: '#040914' },
-        gold: { name: 'Royal Theater Gold', color: '#08070d' }
+        prime: { name: 'Prime Sapphire', color: '#060b14' },
+        gold: { name: 'Royal Theater Gold', color: '#09080c' }
     };
 
     function fmtBytes(bytes) {
@@ -12278,8 +12871,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
     }
 
     function applyThemeUi(themeId) {
-        const th = THEME_META[themeId] ? themeId : 'netflix';
-        if (th === 'netflix') document.documentElement.removeAttribute('data-theme');
+        const th = THEME_META[themeId] ? themeId : 'glass';
+        if (th === 'glass') document.documentElement.removeAttribute('data-theme');
         else document.documentElement.setAttribute('data-theme', th);
         const mc = document.querySelector('meta[name="theme-color"]');
         if (mc) mc.setAttribute('content', THEME_META[th].color);
@@ -12396,8 +12989,16 @@ html, body { max-width: 100%; overflow-x: hidden; }
             const resp = await fetch('/api/settings');
             const data = await resp.json();
             if (data && data.success) {
+                let effTheme = data.theme || 'glass';
+                try {
+                    if (!localStorage.getItem('sh_ui_v3_srv')) {
+                        localStorage.setItem('sh_ui_v3_srv', '1');
+                        if (effTheme === 'netflix') effTheme = 'glass';
+                    }
+                } catch (e) {}
+                data.theme = effTheme;
                 userSettingsState = data;
-                applyThemeUi(data.theme || 'netflix');
+                applyThemeUi(effTheme);
                 applyProfileUi(data.profile);
                 renderStorageSummaryUi(data.storage, data.download_prefs);
             }
@@ -12699,15 +13300,17 @@ html, body { max-width: 100%; overflow-x: hidden; }
         if (!isActive && vipState.active) {
             return false;
         }
+        const navPill = document.getElementById('btnVipNavPill');
+        if (navPill) navPill.classList.toggle('unlocked', isActive);
         const navLbl = document.getElementById('btnVipNavLabel');
         if (navLbl) {
-            const compactNav = window.innerWidth <= 480;
+            const compactNav = window.innerWidth <= 520;
             const remTxt = _fmtVipRem(rem, compactNav);
-            let nextTxt = 'VIP Locked';
+            let nextTxt = compactNav ? 'VIP' : 'VIP Locked';
             if (isActive) {
-                if (vipState.allow_4k) nextTxt = compactNav ? `4K ${remTxt}` : `4K VIP ${remTxt}`;
-                else if (vipState.allow_download) nextTxt = compactNav ? `DL ${remTxt}` : `VIP+DL ${remTxt}`;
-                else nextTxt = compactNav ? `HD ${remTxt}` : `HD VIP ${remTxt}`;
+                if (vipState.allow_4k) nextTxt = compactNav ? 'VIP 4K' : `4K VIP ${remTxt}`;
+                else if (vipState.allow_download) nextTxt = compactNav ? 'VIP DL' : `VIP+DL ${remTxt}`;
+                else nextTxt = compactNav ? 'VIP HD' : `HD VIP ${remTxt}`;
             }
             if (nextTxt !== _lastNavVipTxt) {
                 _lastNavVipTxt = nextTxt;
@@ -13206,8 +13809,16 @@ html, body { max-width: 100%; overflow-x: hidden; }
             const resp = await fetch('/api/settings');
             const data = await resp.json();
             if (data && data.success) {
+                let effTheme = data.theme || 'glass';
+                try {
+                    if (!localStorage.getItem('sh_ui_v3_srv')) {
+                        localStorage.setItem('sh_ui_v3_srv', '1');
+                        if (effTheme === 'netflix') effTheme = 'glass';
+                    }
+                } catch (e) {}
+                data.theme = effTheme;
                 userSettingsState = data;
-                applyThemeUi(data.theme || 'netflix');
+                applyThemeUi(effTheme);
                 applyProfileUi(data.profile);
                 renderStorageSummaryUi(data.storage, data.download_prefs);
             }
@@ -17423,7 +18034,7 @@ _DEFAULT_DOWNLOAD_PREFS = {
     "default_quality": "720p",   # 480p, 720p, 1080p, ask (Offline downloads)
     "stream_quality": "auto",    # auto (480p start -> ABR), 480p, 720p, 1080p, 4k
 }
-_VALID_THEMES = ("netflix", "amoled", "prime", "gold")
+_VALID_THEMES = ("glass", "netflix", "amoled", "prime", "gold")
 _OFFLINE_RECONCILED = False
 
 def _ensure_offline_dir():
@@ -18063,9 +18674,9 @@ def get_user_settings():
         for k in _DEFAULT_PROFILE:
             if cfg["profile"].get(k) is not None and str(cfg["profile"].get(k)).strip() != "":
                 prof[k] = str(cfg["profile"][k]).strip()[:48]
-    theme = str(cfg.get("theme", "netflix") or "netflix").strip().lower()
+    theme = str(cfg.get("theme", "glass") or "glass").strip().lower()
     if theme not in _VALID_THEMES:
-        theme = "netflix"
+        theme = "glass"
     prefs = dict(_DEFAULT_DOWNLOAD_PREFS)
     if isinstance(cfg.get("download_prefs"), dict):
         dp = cfg["download_prefs"]

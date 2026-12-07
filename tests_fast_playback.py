@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.2")
+        self.assertEqual(app.APP_VERSION, "3.0.3")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2248,6 +2248,58 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertTrue(res_exe["success"])
         self.assertFalse(res_exe["update_available"])
         self.assertEqual(res_exe["latest_version"], "2.6.4")
+
+
+class AppleGlassUiTests(unittest.TestCase):
+    def test_glass_theme_is_default_and_supported(self):
+        self.assertIn("glass", app._VALID_THEMES)
+        with tempfile.TemporaryDirectory() as td:
+            fake_cfg = os.path.join(td, "streamhub_config.json")
+            with mock.patch.object(app, "_CONFIG_FILE", fake_cfg):
+                cfg = app.get_user_settings()
+                self.assertEqual(cfg.get("theme"), "glass")
+
+                updated = app.save_user_settings({"theme": "not_a_real_theme"})
+                self.assertEqual(updated.get("theme"), "glass")
+
+                amoled = app.save_user_settings({"theme": "amoled"})
+                self.assertEqual(amoled.get("theme"), "amoled")
+
+    def test_html_page_has_apple_glass_ui_tokens_and_structure(self):
+        html = app.HTML_PAGE
+        # Deep midnight slate & cyan/indigo ambient bokeh palette
+        self.assertIn("--bg: #060911;", html)
+        self.assertIn("rgba(56, 189, 248", html)
+        self.assertIn("backdrop-filter: blur(", html)
+
+        # Collapsible glass topbar search toggle + floating pill dock search tab
+        self.assertIn('id="btnTopSearchToggle"', html)
+        self.assertIn('id="dockBtnSearch"', html)
+        self.assertIn('id="mobileSearchBar"', html)
+
+        # Rounded frosted hero with primary Watch Now pill & circular glass actions
+        self.assertIn('id="btnHeroPlay"', html)
+        self.assertIn('id="btnHeroFav"', html)
+        self.assertIn('id="btnHeroDownload"', html)
+
+        # Landscape Continue Watching card layout & floating capsule mobile dock
+        self.assertIn(".cw-glass-card", html)
+        self.assertIn(".mobile-dock-grid", html)
+        self.assertIn("dockBtnDownloads", html)
+        self.assertIn("dockBtnRemote", html)
+        self.assertIn("dockBtnQr", html)
+        self.assertIn("dockSettingsDot", html)
+
+        # Preserve existing core modals and detail views
+        for req_id in (
+            'id="movieDetailPageModal"',
+            'id="detailMoreGrid"',
+            'id="vipUnlockModal"',
+            'id="settingsModalOverlay"',
+            'id="downloadsModalOverlay"',
+            'id="hub4kPageModal"',
+        ):
+            self.assertIn(req_id, html)
 
 
 if __name__ == "__main__":
