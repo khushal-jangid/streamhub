@@ -514,22 +514,23 @@ class FastBackendResolutionTests(unittest.TestCase):
         pth = threading.Thread(target=proxy.serve_forever, daemon=True)
         pth.start()
         try:
-            app._SESSIONS.clear()
-            up_u = f"http://127.0.0.1:{httpd.server_port}/coalesce.mkv"
-            sess = app.get_stream_session(up_u, up_u)
-            ep0 = sess.note_foreground_seek(0)
-            ep1 = sess.note_foreground_seek(8 * 1024 * 1024)
-            self.assertGreater(ep1, ep0, "Far seek >4MB must bump seek_epoch so stale prefetch workers stop")
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                up_u = f"http://127.0.0.1:{httpd.server_port}/coalesce.mkv"
+                sess = app.get_stream_session(up_u, up_u)
+                ep0 = sess.note_foreground_seek(0)
+                ep1 = sess.note_foreground_seek(8 * 1024 * 1024)
+                self.assertGreater(ep1, ep0, "Far seek >4MB must bump seek_epoch so stale prefetch workers stop")
 
-            sess.ensure_init()
-            q_u = urllib.parse.quote(up_u, safe="")
-            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
-            tail_off = len(media) - 65536
-            req = urllib.request.Request(p_url, headers={"Range": f"bytes={tail_off}-{len(media)-1}"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                got = resp.read()
-            self.assertEqual(got, media[tail_off:])
-            self.assertEqual(tail_reqs, 1, f"Expected proxy tail request to coalesce with ensure_init _fetch_tail, got {tail_reqs} upstream tail fetches")
+                sess.ensure_init()
+                q_u = urllib.parse.quote(up_u, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+                tail_off = len(media) - 65536
+                req = urllib.request.Request(p_url, headers={"Range": f"bytes={tail_off}-{len(media)-1}"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    got = resp.read()
+                self.assertEqual(got, media[tail_off:])
+                self.assertEqual(tail_reqs, 1, f"Expected proxy tail request to coalesce with ensure_init _fetch_tail, got {tail_reqs} upstream tail fetches")
         finally:
             proxy.shutdown()
             proxy.server_close()
@@ -573,22 +574,23 @@ class FastBackendResolutionTests(unittest.TestCase):
         pth = threading.Thread(target=proxy.serve_forever, daemon=True)
         pth.start()
         try:
-            app._SESSIONS.clear()
-            up_u = f"http://127.0.0.1:{httpd.server_port}/slow_r2.mkv"
-            sess = app.get_stream_session(up_u, up_u)
-            sess.total_size = fake_total
-            sess.head_buf = b"\x1a\x45\xdf\xa3" + b"0" * 1020
-            sess.initialized = True
-            sess.record_mirror_bw(up_u, 250_000)
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                up_u = f"http://127.0.0.1:{httpd.server_port}/slow_r2.mkv"
+                sess = app.get_stream_session(up_u, up_u)
+                sess.total_size = fake_total
+                sess.head_buf = b"\x1a\x45\xdf\xa3" + b"0" * 1020
+                sess.initialized = True
+                sess.record_mirror_bw(up_u, 250_000)
 
-            q_u = urllib.parse.quote(up_u, safe="")
-            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
-            req = urllib.request.Request(p_url, headers={"Range": "bytes=2097152-3145727"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                got = resp.read()
-            self.assertEqual(len(got), 1048576)
-            self.assertIn("bytes=2097152-2621439", requested_ranges, f"Expected first 512KB split range on slow mirror, got {requested_ranges}")
-            self.assertIn("bytes=2621440-3145727", requested_ranges, f"Expected second 512KB split range in parallel on slow mirror, got {requested_ranges}")
+                q_u = urllib.parse.quote(up_u, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+                req = urllib.request.Request(p_url, headers={"Range": "bytes=2097152-3145727"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    got = resp.read()
+                self.assertEqual(len(got), 1048576)
+                self.assertIn("bytes=2097152-2621439", requested_ranges, f"Expected first 512KB split range on slow mirror, got {requested_ranges}")
+                self.assertIn("bytes=2621440-3145727", requested_ranges, f"Expected second 512KB split range in parallel on slow mirror, got {requested_ranges}")
         finally:
             proxy.shutdown()
             proxy.server_close()
@@ -631,29 +633,30 @@ class FastBackendResolutionTests(unittest.TestCase):
         proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         try:
-            app._SESSIONS.clear()
-            up_u = f"http://127.0.0.1:{httpd.server_port}/throttled.mkv"
-            sess = app.get_stream_session(up_u, up_u)
-            sess.total_size = fake_total
-            sess.head_buf = b"\x1a\x45\xdf\xa3" + b"0" * 1020
-            sess.initialized = True
-            sess.record_mirror_bw(up_u, 120_000)
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                up_u = f"http://127.0.0.1:{httpd.server_port}/throttled.mkv"
+                sess = app.get_stream_session(up_u, up_u)
+                sess.total_size = fake_total
+                sess.head_buf = b"\x1a\x45\xdf\xa3" + b"0" * 1020
+                sess.initialized = True
+                sess.record_mirror_bw(up_u, 120_000)
 
-            start_off = 10 * 1024 * 1024 + 400_000
-            end_off = start_off + 2 * 1024 * 1024 - 1
-            q_u = urllib.parse.quote(up_u, safe="")
-            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
-            req = urllib.request.Request(p_url, headers={"Range": f"bytes={start_off}-{end_off}"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                got = resp.read()
-            self.assertEqual(len(got), 2 * 1024 * 1024)
-            expected = bytes([((start_off + i) // 4096) % 251 for i in range(len(got))])
-            self.assertEqual(got, expected)
-            # 648576-byte prefix (10MB+400000 .. 11MB-1) should NOT be fetched as one unsplit request
-            align_end = 11 * 1024 * 1024 - 1
-            self.assertNotIn(f"bytes={start_off}-{align_end}", requested_ranges, f"Prefix should be split on 120KB/s mirror: {requested_ranges}")
-            prefix_reqs = [r for r in requested_ranges if r.startswith(f"bytes={start_off}-")]
-            self.assertTrue(prefix_reqs, f"Expected split prefix starting at {start_off}, got {requested_ranges}")
+                start_off = 10 * 1024 * 1024 + 400_000
+                end_off = start_off + 2 * 1024 * 1024 - 1
+                q_u = urllib.parse.quote(up_u, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+                req = urllib.request.Request(p_url, headers={"Range": f"bytes={start_off}-{end_off}"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    got = resp.read()
+                self.assertEqual(len(got), 2 * 1024 * 1024)
+                expected = bytes([((start_off + i) // 4096) % 251 for i in range(len(got))])
+                self.assertEqual(got, expected)
+                # 648576-byte prefix (10MB+400000 .. 11MB-1) should NOT be fetched as one unsplit request
+                align_end = 11 * 1024 * 1024 - 1
+                self.assertNotIn(f"bytes={start_off}-{align_end}", requested_ranges, f"Prefix should be split on 120KB/s mirror: {requested_ranges}")
+                prefix_reqs = [r for r in requested_ranges if r.startswith(f"bytes={start_off}-")]
+                self.assertTrue(prefix_reqs, f"Expected split prefix starting at {start_off}, got {requested_ranges}")
         finally:
             proxy.shutdown()
             proxy.server_close()
@@ -876,23 +879,24 @@ class FastBackendResolutionTests(unittest.TestCase):
         proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         try:
-            app._SESSIONS.clear()
-            up_u = f"http://127.0.0.1:{httpd.server_port}/r2_480p.mkv"
-            sess = app.get_stream_session(up_u, up_u)
-            sess.total_size = fake_total
-            sess.head_buf = bytes([((i) // 4096) % 251 for i in range(app.HEAD_CACHE_BYTES)])
-            sess.initialized = True
-            sess.record_mirror_bw(up_u, 115_000)
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                up_u = f"http://127.0.0.1:{httpd.server_port}/r2_480p.mkv"
+                sess = app.get_stream_session(up_u, up_u)
+                sess.total_size = fake_total
+                sess.head_buf = bytes([((i) // 4096) % 251 for i in range(app.HEAD_CACHE_BYTES)])
+                sess.initialized = True
+                sess.record_mirror_bw(up_u, 115_000)
 
-            q_u = urllib.parse.quote(up_u, safe="")
-            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
-            req = urllib.request.Request(p_url, headers={"Range": "bytes=0-2097151"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                got = resp.read()
-            self.assertEqual(len(got), 2 * 1024 * 1024)
-            expected = bytes([(i // 4096) % 251 for i in range(len(got))])
-            self.assertEqual(got, expected)
-            self.assertNotIn("bytes=262144-1048575", requested_ranges, f"Block-0 768KB remainder should split parallel on 115KB/s mirror: {requested_ranges}")
+                q_u = urllib.parse.quote(up_u, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+                req = urllib.request.Request(p_url, headers={"Range": "bytes=0-2097151"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    got = resp.read()
+                self.assertEqual(len(got), 2 * 1024 * 1024)
+                expected = bytes([(i // 4096) % 251 for i in range(len(got))])
+                self.assertEqual(got, expected)
+                self.assertNotIn("bytes=262144-1048575", requested_ranges, f"Block-0 768KB remainder should split parallel on 115KB/s mirror: {requested_ranges}")
         finally:
             proxy.shutdown()
             proxy.server_close()
@@ -1110,7 +1114,7 @@ class FastBackendResolutionTests(unittest.TestCase):
             up_url = f"http://127.0.0.1:{up.server_port}/nolen.mkv"
             q_u = urllib.parse.quote(up_url, safe="")
             c2 = http.client.HTTPConnection("127.0.0.1", proxy.server_address[1], timeout=6)
-            with mock.patch.object(app, "is_range_capable", return_value=False):
+            with mock.patch.object(app, "is_range_capable", return_value=False), mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
                 c2.request("GET", f"/api/stream?url={q_u}")
                 r2 = c2.getresponse()
                 self.assertEqual(r2.version, 11)
@@ -1166,25 +1170,26 @@ class FastBackendResolutionTests(unittest.TestCase):
         proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         try:
-            app._SESSIONS.clear()
-            bad_u = f"http://127.0.0.1:{srv.server_port}/dead403.mkv"
-            good_u = f"http://127.0.0.1:{srv.server_port}/good.mkv"
-            sid = app.register_short_stream(bad_u, good_u, title="Failover4K", backup_urls=[good_u])
-            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/s/{sid}.mkv"
-            req = urllib.request.Request(p_url, headers={"Range": "bytes=0-"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                got = resp.read()
-            self.assertEqual(got, payload)
-            self.assertEqual(bad_hits["count"], 1, "Section 2 must switch to sess.stream_url instead of retrying dead raw_target")
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                bad_u = f"http://127.0.0.1:{srv.server_port}/dead403.mkv"
+                good_u = f"http://127.0.0.1:{srv.server_port}/good.mkv"
+                sid = app.register_short_stream(bad_u, good_u, title="Failover4K", backup_urls=[good_u])
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/s/{sid}.mkv"
+                req = urllib.request.Request(p_url, headers={"Range": "bytes=0-"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    got = resp.read()
+                self.assertEqual(got, payload)
+                self.assertEqual(bad_hits["count"], 1, "Section 2 must switch to sess.stream_url instead of retrying dead raw_target")
 
-            sess = app.get_stream_session(good_u, good_u, backup_urls=[good_u])
-            sess.tail_buf = b""
-            sess.tail_failed_at = time.time()
-            tail_req = urllib.request.Request(p_url, headers={"Range": f"bytes={len(payload) - 65536}-{len(payload) - 1}"})
-            with urllib.request.urlopen(tail_req, timeout=8) as tr:
-                self.assertEqual(tr.status, 206)
-                t_bytes = tr.read()
-            self.assertEqual(t_bytes, payload[-65536:])
+                sess = app.get_stream_session(good_u, good_u, backup_urls=[good_u])
+                sess.tail_buf = b""
+                sess.tail_failed_at = time.time()
+                tail_req = urllib.request.Request(p_url, headers={"Range": f"bytes={len(payload) - 65536}-{len(payload) - 1}"})
+                with urllib.request.urlopen(tail_req, timeout=8) as tr:
+                    self.assertEqual(tr.status, 206)
+                    t_bytes = tr.read()
+                self.assertEqual(t_bytes, payload[-65536:])
         finally:
             proxy.shutdown(); proxy.server_close()
             srv.shutdown(); srv.server_close()
@@ -1394,39 +1399,40 @@ class FastBackendResolutionTests(unittest.TestCase):
         th.start()
         conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=6)
         try:
-            # 1) 404 /s/nonexistent followed on same keep-alive socket by /api/stream_status
-            conn.request("GET", "/s/doesnotexist")
-            r1 = conn.getresponse()
-            b1 = r1.read()
-            self.assertEqual(r1.status, 404)
-            self.assertEqual(int(r1.getheader("Content-Length") or len(b1)), len(b1))
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                # 1) 404 /s/nonexistent followed on same keep-alive socket by /api/stream_status
+                conn.request("GET", "/s/doesnotexist")
+                r1 = conn.getresponse()
+                b1 = r1.read()
+                self.assertEqual(r1.status, 404)
+                self.assertEqual(int(r1.getheader("Content-Length") or len(b1)), len(b1))
 
-            conn.request("GET", "/api/stream?url=")
-            r2 = conn.getresponse()
-            b2 = r2.read()
-            self.assertEqual(r2.status, 400)
-            self.assertEqual(int(r2.getheader("Content-Length") or len(b2)), len(b2))
+                conn.request("GET", "/api/stream?url=")
+                r2 = conn.getresponse()
+                b2 = r2.read()
+                self.assertEqual(r2.status, 400)
+                self.assertEqual(int(r2.getheader("Content-Length") or len(b2)), len(b2))
 
-            conn.request("GET", "/api/stream_status?sid=doesnotexist")
-            r3 = conn.getresponse()
-            j3 = json.loads(r3.read().decode("utf-8"))
-            self.assertEqual(r3.status, 200)
-            self.assertEqual(j3.get("error_kind"), "none")
+                conn.request("GET", "/api/stream_status?sid=doesnotexist")
+                r3 = conn.getresponse()
+                j3 = json.loads(r3.read().decode("utf-8"))
+                self.assertEqual(r3.status, 200)
+                self.assertEqual(j3.get("error_kind"), "none")
 
-            # 2) Section 3 lru_hit with not seek_upstream and open-ended GET must not promise full file length
-            app._SESSIONS.clear()
-            g_url = "https://video-downloads.googleusercontent.com/openended"
-            sess = app.get_stream_session(g_url, "")
-            sess.total_size = 50 * 1024 * 1024
-            sess.head_buf = b"\x1a\x45\xdf\xa3" + b"H" * 1020
-            sess.put_lru_bytes(1024 * 1024, b"L" * (1024 * 1024))
-            sess.initialized = True
-            q_g = urllib.parse.quote(g_url, safe="")
-            conn.request("GET", f"/api/stream?url={q_g}", headers={"Range": "bytes=1048576-"})
-            r4 = conn.getresponse()
-            b4 = r4.read()
-            self.assertEqual(len(b4), int(r4.getheader("Content-Length")), "Sequential LRU hit without seek_upstream must cap Content-Length to written LRU bytes")
-            self.assertEqual(len(b4), 1024 * 1024)
+                # 2) Section 3 lru_hit with not seek_upstream and open-ended GET must not promise full file length
+                app._SESSIONS.clear()
+                g_url = "https://video-downloads.googleusercontent.com/openended"
+                sess = app.get_stream_session(g_url, "")
+                sess.total_size = 50 * 1024 * 1024
+                sess.head_buf = b"\x1a\x45\xdf\xa3" + b"H" * 1020
+                sess.put_lru_bytes(1024 * 1024, b"L" * (1024 * 1024))
+                sess.initialized = True
+                q_g = urllib.parse.quote(g_url, safe="")
+                conn.request("GET", f"/api/stream?url={q_g}", headers={"Range": "bytes=1048576-"})
+                r4 = conn.getresponse()
+                b4 = r4.read()
+                self.assertEqual(len(b4), int(r4.getheader("Content-Length")), "Sequential LRU hit without seek_upstream must cap Content-Length to written LRU bytes")
+                self.assertEqual(len(b4), 1024 * 1024)
         finally:
             conn.close()
             srv.shutdown()
@@ -1572,7 +1578,7 @@ class FastBackendResolutionTests(unittest.TestCase):
         rec_mock.assert_not_called()
 
 
-class FreeTrialAndEmailTests(unittest.TestCase):
+class StrictVipLockAndEmailTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self._orig_dir = app._APP_DATA_DIR
@@ -1584,7 +1590,6 @@ class FreeTrialAndEmailTests(unittest.TestCase):
             app._VIP_RUNTIME.update({
                 "loaded": False,
                 "active": False,
-                "is_trial": False,
                 "code": "",
                 "label": "",
                 "duration_seconds": 0,
@@ -1613,7 +1618,6 @@ class FreeTrialAndEmailTests(unittest.TestCase):
             app._VIP_RUNTIME.update({
                 "loaded": False,
                 "active": False,
-                "is_trial": False,
                 "code": "",
                 "label": "",
                 "duration_seconds": 0,
@@ -1623,78 +1627,64 @@ class FreeTrialAndEmailTests(unittest.TestCase):
                 "last_remote_check_mono": 0.0,
             })
 
-    def test_fresh_device_auto_starts_1h_free_trial_once(self):
+    def test_fresh_device_starts_locked_without_free_trial(self):
         with mock.patch("time.time", return_value=1_000_000.0), mock.patch("time.monotonic", return_value=500.0):
             st = app.get_vip_status(verify_remote=False)
             ok, err = app._require_vip_or_error()
 
-        self.assertTrue(st["active"])
-        self.assertTrue(st.get("is_trial"))
-        self.assertTrue(st["allow_4k"])
-        self.assertTrue(st["allow_download"])
-        self.assertEqual(st["duration_seconds"], 3600)
-        self.assertGreater(st["remaining_sec"], 3590)
-        self.assertLessEqual(st["remaining_sec"], 3600)
-        self.assertTrue(ok)
-        self.assertIsNone(err)
-
-        saved = app._load_app_config()
-        self.assertTrue(saved.get("vip_trial", {}).get("used"))
-        self.assertTrue(saved.get("vip_session", {}).get("is_trial"))
-
-    def test_trial_persists_remaining_and_never_resets_after_expiry(self):
-        with mock.patch("time.time", return_value=2_000_000.0), mock.patch("time.monotonic", return_value=100.0):
-            st0 = app.get_vip_status(verify_remote=False)
-            self.assertTrue(st0["active"])
-
-        # Simulate app restart 30 minutes later -> ~1800s left
-        self._reset_loaded()
-        with mock.patch("time.time", return_value=2_001_800.0), mock.patch("time.monotonic", return_value=200.0):
-            st_mid = app.get_vip_status(verify_remote=False)
-        self.assertTrue(st_mid["active"])
-        self.assertTrue(st_mid.get("is_trial"))
-        self.assertAlmostEqual(st_mid["remaining_sec"], 1800.0, delta=2.0)
-
-        # Simulate restart after 1 hour expired -> must lock and stay locked forever
-        self._reset_loaded()
-        with mock.patch("time.time", return_value=2_003_601.0), mock.patch("time.monotonic", return_value=300.0):
-            st_exp = app.get_vip_status(verify_remote=False)
-            ok, err = app._require_vip_or_error()
-        self.assertFalse(st_exp["active"])
-        self.assertFalse(st_exp.get("is_trial"))
-        self.assertEqual(st_exp["remaining_sec"], 0)
-        self.assertFalse(st_exp["allow_4k"])
-        self.assertFalse(st_exp["allow_download"])
+        self.assertFalse(st["active"])
+        self.assertFalse(st.get("is_trial", False))
+        self.assertFalse(st["allow_4k"])
+        self.assertFalse(st["allow_download"])
+        self.assertEqual(st["remaining_sec"], 0)
+        self.assertEqual(st["code"], "")
         self.assertFalse(ok)
         self.assertTrue(err.get("vip_required"))
+        self.assertFalse(hasattr(app, "VIP_FREE_TRIAL_SECONDS"))
 
-        # Another restart later -> still locked, never re-granted
-        self._reset_loaded()
-        with mock.patch("time.time", return_value=2_010_000.0), mock.patch("time.monotonic", return_value=400.0):
-            st_again = app.get_vip_status(verify_remote=False)
-        self.assertFalse(st_again["active"])
+        saved = app._load_app_config()
+        self.assertNotIn("vip_trial", saved)
+        self.assertFalse(saved.get("vip_session"))
 
-    def test_trial_clamps_clock_rollback_and_skips_remote_firestore_sync(self):
-        with mock.patch("time.time", return_value=3_000_000.0), mock.patch("time.monotonic", return_value=10.0):
-            app.get_vip_status(verify_remote=False)
+    def test_legacy_trial_session_is_revoked_and_locked_on_reload(self):
+        app._save_app_config({
+            "vip_device_id": "dev_legacy_trial",
+            "vip_trial": {
+                "used": True,
+                "started_wall": 4_000_000.0,
+                "expires_wall": 4_003_600.0,
+                "duration_seconds": 3600,
+            },
+            "vip_session": {
+                "code": "SHVIP-TRIAL-1H",
+                "label": "1-Hour Free Trial",
+                "duration_seconds": 3600,
+                "max_devices": 1,
+                "allow_4k": True,
+                "allow_download": True,
+                "price_inr": 0,
+                "device_id": "dev_legacy_trial",
+                "activated_epoch": 4_000_000.0,
+                "expires_epoch": 4_003_600.0,
+                "expires_wall_est": 4_003_600.0,
+                "is_trial": True,
+            },
+        })
+        with mock.patch("time.time", return_value=4_000_100.0), mock.patch("time.monotonic", return_value=100.0):
+            st = app.get_vip_status(verify_remote=False)
+            ok, err = app._require_vip_or_error()
 
-        self._reset_loaded()
-        with mock.patch("time.time", return_value=2_990_000.0), mock.patch("time.monotonic", return_value=20.0):
-            st_clamped = app.get_vip_status(verify_remote=False)
-        self.assertTrue(st_clamped["active"])
-        self.assertLessEqual(st_clamped["remaining_sec"], 3600)
+        self.assertFalse(st["active"])
+        self.assertFalse(st.get("is_trial", False))
+        self.assertFalse(st["allow_4k"])
+        self.assertFalse(st["allow_download"])
+        self.assertEqual(st["code"], "")
+        self.assertFalse(ok)
+        self.assertTrue(err.get("vip_required"))
+        saved = app._load_app_config()
+        self.assertIsNone(saved.get("vip_session"))
 
-        with (
-            mock.patch("time.monotonic", return_value=25.0),
-            mock.patch.object(app, "_firebase_ensure_token") as tok_mock,
-            mock.patch.object(app, "_firestore_request") as fs_mock,
-        ):
-            app._vip_verify_remote_sync()
-            self.assertTrue(app.is_vip_active())
-        tok_mock.assert_not_called()
-        fs_mock.assert_not_called()
-
-    def test_paid_session_priority_and_deactivate_does_not_regrant_trial(self):
+    def test_paid_session_persists_and_deactivate_stays_locked(self):
         app._save_app_config({
             "vip_device_id": "dev_test_paid",
             "vip_session": {
@@ -1719,25 +1709,69 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         ):
             st_paid = app.get_vip_status(verify_remote=False)
         self.assertTrue(st_paid["active"])
-        self.assertFalse(st_paid.get("is_trial"))
+        self.assertFalse(st_paid.get("is_trial", False))
         self.assertEqual(st_paid["code"], "SHVIP-30D-ABCD-EFGH")
 
-        # Fresh trial then Lock App (Test) -> stays locked across reload
-        self._reset_loaded()
-        os.remove(app._CONFIG_FILE)
-        with mock.patch("time.time", return_value=5_000_000.0), mock.patch("time.monotonic", return_value=60.0):
-            started = app.get_vip_status(verify_remote=False)
-            self.assertTrue(started["active"])
-            self.assertTrue(started.get("is_trial"))
-            locked = app.deactivate_vip_session()
+        locked = app.deactivate_vip_session()
         self.assertFalse(locked["active"])
         self._reset_loaded()
-        with mock.patch("time.time", return_value=5_000_100.0), mock.patch("time.monotonic", return_value=70.0):
+        with mock.patch("time.time", return_value=4_000_200.0), mock.patch("time.monotonic", return_value=70.0):
             after_reload = app.get_vip_status(verify_remote=False)
         self.assertFalse(after_reload["active"])
 
+    def test_stream_and_watch_endpoints_block_without_vip_key(self):
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+
+        sid = app.register_short_stream("https://cdn.example.com/movie.mkv", title="Locked Movie")
+        srv = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            q_u = urllib.parse.quote("https://cdn.example.com/movie.mkv", safe="")
+            for path in (
+                f"/s/{sid}.mkv",
+                f"/api/stream?url={q_u}",
+                f"/api/hls/playlist.m3u8?sid={sid}",
+                f"/api/playlist.m3u8?sid={sid}",
+                f"/watch?url={q_u}",
+                f"/phone/{sid}",
+                f"/api/offline_stream?id=demo1",
+            ):
+                with self.assertRaises(urllib.error.HTTPError, msg=f"GET {path} must fail with 403 when locked") as ctx:
+                    urllib.request.urlopen(base + path, timeout=5)
+                self.assertEqual(ctx.exception.code, 403, f"Expected 403 for GET {path}")
+
+            for post_path, payload in (
+                ("/api/resolve", {"url": "https://hubcloud.mov/drive/abc"}),
+                ("/api/prepare_play", {"hdhub_link": "https://hubcloud.mov/drive/abc"}),
+                ("/api/play_inbuilt", {"stream_url": "https://cdn.example.com/movie.mkv"}),
+                ("/api/play_vlc", {"stream_url": "https://cdn.example.com/movie.mkv"}),
+                ("/api/register_stream", {"stream_url": "https://cdn.example.com/movie.mkv"}),
+            ):
+                req = urllib.request.Request(
+                    base + post_path,
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError, msg=f"POST {post_path} must fail with 403 when locked") as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, 403, f"Expected 403 for POST {post_path}")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_ui_removes_free_trial_copy_and_gates_inline_player(self):
+        for forbidden in ("1-Hour Free Trial", "Free Trial", "1h Free Trial", "SHVIP-TRIAL-1H"):
+            self.assertNotIn(forbidden, app.HTML_PAGE)
+        self.assertIn("function openInlinePlayer() {\n        if (!requireVipAccess(() => openInlinePlayer())) return;", app.HTML_PAGE.replace("\r\n", "\n"))
+        self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
+
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.1")
+        self.assertEqual(app.APP_VERSION, "3.0.2")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -1919,21 +1953,22 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         sess.head_buf = b"\x1a\x45\xdf\xa3" + b"0" * 1020
         sess.initialized = True
 
-        srv = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
-        th = threading.Thread(target=srv.serve_forever, daemon=True)
-        th.start()
-        try:
-            q_u = urllib.parse.quote(fake_upstream, safe="")
-            url = f"http://127.0.0.1:{srv.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
-            req = urllib.request.Request(url, headers={"Range": "bytes=10485760-14680063"})
-            with mock.patch.object(sess, "open_seek_range", side_effect=RuntimeError("503 upstream down")):
-                with self.assertRaises(urllib.error.HTTPError) as ctx:
-                    r = urllib.request.urlopen(req, timeout=8)
-                    r.read()
-            self.assertEqual(ctx.exception.code, 503)
-        finally:
-            srv.shutdown()
-            srv.server_close()
+        with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+            srv = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+            th = threading.Thread(target=srv.serve_forever, daemon=True)
+            th.start()
+            try:
+                q_u = urllib.parse.quote(fake_upstream, safe="")
+                url = f"http://127.0.0.1:{srv.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+                req = urllib.request.Request(url, headers={"Range": "bytes=10485760-14680063"})
+                with mock.patch.object(sess, "open_seek_range", side_effect=RuntimeError("503 upstream down")):
+                    with self.assertRaises(urllib.error.HTTPError) as ctx:
+                        r = urllib.request.urlopen(req, timeout=8)
+                        r.read()
+                self.assertEqual(ctx.exception.code, 503)
+            finally:
+                srv.shutdown()
+                srv.server_close()
 
     def test_stream_session_4k_expands_head_and_avoids_20s_tail_lockout(self):
         big_media = b"\x1a\x45\xdf\xa3" + (b"X" * (600 * 1024))
@@ -1995,18 +2030,19 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         pth = threading.Thread(target=proxy.serve_forever, daemon=True)
         pth.start()
         try:
-            app._SESSIONS.clear()
-            up_url = f"http://127.0.0.1:{httpd.server_port}/slow4k.mkv"
-            q_u = urllib.parse.quote(up_url, safe="")
-            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
-            req = urllib.request.Request(p_url, headers={"Range": "bytes=1048576-3145727"})
-            t0 = time.monotonic()
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                first_chunk = resp.read(16384)
-                ttfb = time.monotonic() - t0
-                rest = resp.read()
-            self.assertLess(ttfb, 0.75, f"Seek TTFB waited for full 1MB block ({ttfb:.2f}s)")
-            self.assertEqual(len(first_chunk) + len(rest), 2 * 1048576)
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                up_url = f"http://127.0.0.1:{httpd.server_port}/slow4k.mkv"
+                q_u = urllib.parse.quote(up_url, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+                req = urllib.request.Request(p_url, headers={"Range": "bytes=1048576-3145727"})
+                t0 = time.monotonic()
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    first_chunk = resp.read(16384)
+                    ttfb = time.monotonic() - t0
+                    rest = resp.read()
+                self.assertLess(ttfb, 0.75, f"Seek TTFB waited for full 1MB block ({ttfb:.2f}s)")
+                self.assertEqual(len(first_chunk) + len(rest), 2 * 1048576)
         finally:
             proxy.shutdown()
             proxy.server_close()
@@ -2087,17 +2123,18 @@ class FreeTrialAndEmailTests(unittest.TestCase):
         pth = threading.Thread(target=proxy.serve_forever, daemon=True)
         pth.start()
         try:
-            app._SESSIONS.clear()
-            up_url = f"http://127.0.0.1:{httpd.server_port}/huge4k.mkv"
-            q_u = urllib.parse.quote(up_url, safe="")
-            p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
-            req = urllib.request.Request(p_url, headers={"Range": "bytes=0-1572863"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                data = resp.read()
-            self.assertEqual(len(data), 1572864)
-            # Initial head request is bytes=0-262143; continuation must NOT re-request bytes=0-1048575
-            self.assertNotIn("bytes=0-1048575", requested_ranges)
-            self.assertTrue(any(r.startswith("bytes=262144-") for r in requested_ranges), f"Expected continuation at 262144, got {requested_ranges}")
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                up_url = f"http://127.0.0.1:{httpd.server_port}/huge4k.mkv"
+                q_u = urllib.parse.quote(up_url, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+                req = urllib.request.Request(p_url, headers={"Range": "bytes=0-1572863"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    data = resp.read()
+                self.assertEqual(len(data), 1572864)
+                # Initial head request is bytes=0-262143; continuation must NOT re-request bytes=0-1048575
+                self.assertNotIn("bytes=0-1048575", requested_ranges)
+                self.assertTrue(any(r.startswith("bytes=262144-") for r in requested_ranges), f"Expected continuation at 262144, got {requested_ranges}")
         finally:
             proxy.shutdown()
             proxy.server_close()
