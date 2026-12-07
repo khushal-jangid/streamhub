@@ -1,15 +1,15 @@
 {
-    "version": "3.0.6",
-    "apk_version": "3.0.6",
+    "version": "3.0.7",
+    "apk_version": "3.0.7",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.6/StreamHub.apk",
-    "apk_sha256": "863fd6c4a0ea45559f4d2018dc6a9b64415cafac8d7dd4b15a562d5cc382d0db",
-    "apk_size_bytes": 78220084,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.6/streamhub_app.py",
-    "py_sha256": "3896961c68596f78aac6e0756c0e3f65704f113a6a850fb75bb4a00ee5cfd07e",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.7/StreamHub.apk",
+    "apk_sha256": "8f35f55df185c5248816174eec00c190a9fccf770d1d1f4945c74fa3de233393",
+    "apk_size_bytes": 78221368,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.7/streamhub_app.py",
+    "py_sha256": "d7fffc5b893ec7818267456f822e3496107e604570aff94a9a628e9ac6036b89",
     "min_apk_version_code": 29,
-    "notes": "v3.0.6 (Apple Spring Animations, Zero Tap Flash, Sliding Dock & Cleaner Catalog): Removes Android WebView blue tap flash, adds sliding frosted pill dock indicator, overshoot spring press bounce + glass glow, open/close slide transitions, staggered movie detail reveal without heavy backdrop blur, and removes redundant smart-filter/shortcut pills under All Movies & Web Series."
+    "notes": "v3.0.7 (Apple Grouped Glass Settings & Zero Home Flash Navigation): Introduces the redesigned Apple Grouped Glass Settings screen with SU profile card, highlighted VIP 4K Ultra Pass status banner, grouped preference sections, persistent green Update pill badge, and fixed stacked full-page sheet navigation with an opaque backdrop curtain so opening subpages or switching views never flashes the Home screen."
 }

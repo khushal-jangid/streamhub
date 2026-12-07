@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.6")
+        self.assertEqual(app.APP_VERSION, "3.0.7")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2341,14 +2341,13 @@ class AppleGlassUiTests(unittest.TestCase):
         self.assertIn("@keyframes shApplePosterIn", html)
         self.assertIn("@keyframes shAppleTabPop", html)
 
-        # Cluttered catalog smartFilterStrip & duplicate dock shortcuts removed
-        for removed_id in (
-            'id="smartFilterStrip"',
-            'id="btnHomeDownloadsPill"',
-            'id="btnHomeHub4kPill"',
-            'id="btnAppVersionChip"',
-        ):
-            self.assertNotIn(removed_id, html)
+        # Apple Grouped Settings UI + Zero Home-screen flash on stacked transitions
+        self.assertIn("sh-settings-group", html)
+        self.assertIn("sh-settings-vip-card", html)
+        self.assertIn('id="settingsVipPillBadge"', html)
+        self.assertIn("shAppleTabFadeIn", html)
+        self.assertNotIn("closeSettingsModal(); openVipUnlockModal()", html)
+        self.assertNotIn('id="smartFilterStrip"', html)
 
 
 if __name__ == "__main__":

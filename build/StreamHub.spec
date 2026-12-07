@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('C:/Users/choya/Downloads/StreamHub/StreamHub/build/vlc_runtime.zip', '.'), ('C:/Users/choya/Downloads/StreamHub/StreamHub/build/streamhub.ico', '.')]
+datas = [('C:/Users/choya/OneDrive/Desktop/all movies app/all movies app/StreamHub/StreamHub/build/vlc_runtime.zip', '.'), ('C:/Users/choya/OneDrive/Desktop/all movies app/all movies app/StreamHub/StreamHub/build/streamhub.ico', '.')]
 binaries = []
 hiddenimports = ['clr', 'webview', 'webview.platforms.winforms', 'webview.platforms.edgechromium', 'bottle', 'proxy_tools', 'PIL.Image', 'PIL.ImageDraw', 'qrcode']
 tmp_ret = collect_all('webview')
@@ -13,7 +13,7 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
 a = Analysis(
-    ['C:/Users/choya/Downloads/StreamHub/StreamHub/app.py'],
+    ['C:/Users/choya/OneDrive/Desktop/all movies app/all movies app/StreamHub/StreamHub/app.py'],
     pathex=[],
     binaries=binaries,
     datas=datas,
@@ -46,5 +46,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['C:/Users/choya/Downloads/StreamHub/StreamHub/build/streamhub.ico'],
+    icon=['C:/Users/choya/OneDrive/Desktop/all movies app/all movies app/StreamHub/StreamHub/build/streamhub.ico'],
 )

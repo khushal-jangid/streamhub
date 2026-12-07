@@ -404,7 +404,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.6"
+APP_VERSION = "3.0.7"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8169,6 +8169,15 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
 }
 /* Apple iOS / App Store Fixed Sheet Stacking & Animations */
 body[data-sh-subview="1"] { overflow: hidden !important; }
+body[data-sh-subview="1"]::before {
+    content: "";
+    position: fixed; inset: 0; z-index: 98;
+    background:
+        radial-gradient(circle at 18% 8%, rgba(56, 189, 248, 0.20), transparent 36%),
+        radial-gradient(circle at 86% 24%, rgba(99, 102, 241, 0.18), transparent 40%),
+        #060911;
+    pointer-events: none;
+}
 .modal-overlay.sh-full-page {
     position: fixed !important;
     top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important;
@@ -8187,6 +8196,102 @@ body[data-sh-subview="1"] { overflow: hidden !important; }
     z-index: 170 !important;
 }
 .toast-wrap { z-index: 210 !important; }
+
+/* Apple Grouped Settings UI Styles */
+#settingsModalOverlay .settings-dialog {
+    background:
+        radial-gradient(circle at 18% 8%, rgba(56, 189, 248, 0.20), transparent 36%),
+        radial-gradient(circle at 86% 24%, rgba(99, 102, 241, 0.18), transparent 40%),
+        #060911 !important;
+}
+#settingsModalOverlay .settings-head {
+    background: transparent !important;
+    border-bottom: none !important;
+    padding: 18px 16px 8px !important;
+}
+#settingsModalOverlay .settings-body {
+    background: transparent !important;
+    padding: 6px 16px calc(104px + env(safe-area-inset-bottom)) !important;
+    gap: 0 !important;
+}
+.sh-settings-close {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #cbd5e1; display: grid; place-items: center; cursor: pointer;
+}
+.sh-settings-prof-card {
+    width: 100%; text-align: left; cursor: pointer;
+    display: flex; align-items: center; gap: 13px; padding: 14px; border-radius: 20px; margin-bottom: 12px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(15, 22, 38, 0.88));
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #f8fafc;
+}
+.sh-settings-av {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: linear-gradient(135deg, #38bdf8, #6366f1);
+    display: grid; place-items: center; font-weight: 900; font-size: 1.05rem; color: #ffffff;
+    flex-shrink: 0; letter-spacing: -0.3px;
+}
+.sh-settings-vip-card {
+    width: 100%; text-align: left; cursor: pointer;
+    padding: 15px 16px; border-radius: 20px; margin-bottom: 16px;
+    background: linear-gradient(135deg, rgba(234, 179, 8, 0.18), rgba(15, 22, 38, 0.90) 62%);
+    border: 1px solid rgba(250, 204, 21, 0.34);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.sh-settings-vip-card.locked {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.16), rgba(15, 22, 38, 0.90) 62%);
+    border-color: rgba(248, 113, 113, 0.34);
+}
+.sh-vip-pill-badge {
+    font-size: 0.65rem; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+    background: rgba(250, 204, 21, 0.18); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.34);
+}
+.sh-settings-vip-card.locked .sh-vip-pill-badge {
+    background: rgba(239, 68, 68, 0.20); color: #fca5a5; border-color: rgba(248, 113, 113, 0.36);
+}
+.sh-settings-sec-lbl {
+    font-size: 0.68rem; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase;
+    color: #64748b; margin: 2px 0 7px 6px;
+}
+.sh-settings-group {
+    border-radius: 18px; overflow: hidden; margin-bottom: 15px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(15, 22, 38, 0.86));
+    border: 1px solid rgba(255, 255, 255, 0.13);
+}
+.sh-settings-group .settings-menu-item {
+    border-radius: 0 !important; background: transparent !important; border: none !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+    padding: 13px 14px !important; margin: 0 !important; width: 100%;
+}
+.sh-settings-group .settings-menu-item:last-child { border-bottom: none !important; }
+.sh-settings-group .settings-menu-ico {
+    width: 32px !important; height: 32px !important; border-radius: 9px !important;
+    border: none !important; flex-shrink: 0;
+}
+.sh-upd-badge-pill {
+    font-size: 0.66rem; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+    background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.32);
+    white-space: nowrap; flex-shrink: 0;
+}
+.sh-settings-prof-card, .sh-settings-vip-card, .sh-settings-close {
+    transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, box-shadow 0.2s ease !important;
+}
+.sh-settings-prof-card:active, .sh-settings-vip-card:active {
+    transition-duration: 0.08s !important;
+    transform: scale(0.96) !important;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28), 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+.sh-settings-close:active { transition-duration: 0.08s !important; transform: scale(0.88) !important; }
+
+@keyframes shAppleTabFadeIn {
+    0% { opacity: 0.94; transform: translate3d(18px, 0, 0); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.modal-overlay.sh-full-page.sh-page-visible.sh-tab-swap {
+    animation: shAppleTabFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
 
 @keyframes shAppleSheetIn {
     0% { opacity: 0; transform: translate3d(0, 44px, 0) scale(0.975); }
@@ -8885,117 +8990,119 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     </div>
 </div>
 
-<!-- Main Settings Menu Hub Page (Tapping any item opens its own dedicated page) -->
+<!-- Main Settings Menu Hub Page (Apple Grouped Glass) -->
 <div class="modal-overlay fullscreen-mobile sh-full-page" id="settingsModalOverlay" onclick="if(event.target===this) closeSettingsModal()" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
     <div class="settings-dialog">
         <div class="settings-head">
-            <div style="display:flex;align-items:center;gap:12px;">
-                <span id="settingsHeadAvatar" style="width:40px;height:40px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-strong);color:#fff;display:grid;place-items:center;">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
-                </span>
-                <div>
-                    <h2 id="settingsModalTitle" style="font-size:1.05rem;font-weight:800;color:#fff;">Settings</h2>
-                    <div id="settingsHeadSub" style="font-size:0.73rem;color:var(--text-muted);margin-top:1px;">StreamHub User • v2.5.4</div>
-                </div>
-            </div>
-            <button class="btn-close-card" onclick="closeSettingsModal()" aria-label="Close settings">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <h2 id="settingsModalTitle" style="font-size:1.62rem;font-weight:900;letter-spacing:-0.6px;color:#ffffff;">Settings</h2>
+            <button type="button" class="sh-settings-close" onclick="closeSettingsModal()" aria-label="Close settings">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
         <div class="settings-body">
-            <button type="button" class="settings-menu-item highlight" onclick="closeSettingsModal(); openVipUnlockModal();">
-                <div class="settings-menu-left">
-                    <span class="settings-menu-ico" style="color:#facc15;">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-                    </span>
-                    <div style="min-width:0;flex:1;">
-                        <div class="settings-menu-title">VIP Access Key</div>
-                        <div class="settings-menu-sub" id="menuSubVip">Locked • Tap to Enter Key</div>
-                    </div>
+            <button type="button" class="sh-settings-prof-card" onclick="openSettingsSubPage('profilePageModal')">
+                <span class="sh-settings-av" id="settingsHeadAvatar">SU</span>
+                <div style="flex:1;min-width:0;">
+                    <div id="settingsProfileName" style="font-size:0.95rem;font-weight:800;color:#ffffff;">StreamHub User</div>
+                    <div id="settingsHeadSub" style="font-size:0.74rem;color:#94a3b8;margin-top:2px;">Audio: Auto &bull; App v3.0.7</div>
                 </div>
                 <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
-            <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('profilePageModal')">
-                <div class="settings-menu-left">
-                    <span class="settings-menu-ico">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    </span>
-                    <div style="min-width:0;flex:1;">
-                        <div class="settings-menu-title">Profile &amp; Audio Language</div>
-                        <div class="settings-menu-sub" id="menuSubProfile">StreamHub User • Audio: Auto</div>
+            <button type="button" class="sh-settings-vip-card" id="settingsVipCard" onclick="openVipUnlockModal()">
+                <div style="min-width:0;flex:1;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <span style="font-size:0.92rem;font-weight:800;color:#fef08a;">VIP 4K Ultra Pass</span>
+                        <span class="sh-vip-pill-badge" id="settingsVipPillBadge">LOCKED</span>
                     </div>
+                    <div class="settings-menu-sub" id="menuSubVip" style="color:#e2e8f0;margin-top:4px;">Locked &bull; Tap to Enter Key</div>
                 </div>
-                <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                <span class="settings-menu-chev" style="color:#fde047;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
-            <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('themePageModal')">
-                <div class="settings-menu-left">
-                    <span class="settings-menu-ico">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 8l6-3"/><path d="M12 13l7-3"/></svg>
-                    </span>
-                    <div style="min-width:0;flex:1;">
-                        <div class="settings-menu-title">App Appearance</div>
-                        <div class="settings-menu-sub" id="menuSubTheme">Netflix Crimson</div>
-                    </div>
-                </div>
-                <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
-            </button>
-
-            <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('dlSettingsPageModal')">
-                <div class="settings-menu-left">
-                    <span class="settings-menu-ico">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
-                    </span>
-                    <div style="min-width:0;flex:1;">
-                        <div class="settings-menu-title">Download &amp; Storage</div>
-                        <div class="settings-menu-sub" id="menuSubDlPrefs">Used: 0 MB / 4 GB • 720p • Expire 7d</div>
-                    </div>
-                </div>
-                <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
-            </button>
-
-            <button type="button" class="settings-menu-item" onclick="openDownloadsModal(true)">
-                <div class="settings-menu-left">
-                    <span class="settings-menu-ico">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    </span>
-                    <div style="min-width:0;flex:1;">
-                        <div class="settings-menu-title">My Downloads</div>
-                        <div class="settings-menu-sub" id="menuSubMyDownloads">0 Ready • 0 Active</div>
-                    </div>
-                </div>
-                <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
-            </button>
-
-            <button type="button" class="settings-menu-item highlight" onclick="openUpdateModal(true)">
-                <div class="settings-menu-left">
-                    <span class="settings-menu-ico">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-                    </span>
-                    <div style="min-width:0;flex:1;">
-                        <div class="settings-menu-title" style="display:flex;align-items:center;gap:8px;">
-                            <span>App Updates</span>
-                            <span id="settingsUpdateBadge" style="font-size:0.68rem;padding:2px 7px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-muted);font-weight:700;">v2.5.4</span>
+            <div class="sh-settings-sec-lbl">Experience &amp; Theme</div>
+            <div class="sh-settings-group">
+                <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('themePageModal')">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico" style="background:rgba(56,189,248,0.16);color:#38bdf8;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 8l6-3"/><path d="M12 13l7-3"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">App Appearance</div>
+                            <div class="settings-menu-sub" id="menuSubTheme">Apple Glass</div>
                         </div>
-                        <div class="settings-menu-sub" id="settingsUpdateSub">Check latest APK / OTA updates</div>
                     </div>
-                </div>
-                <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
-            </button>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('profilePageModal')">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico" style="background:rgba(99,102,241,0.18);color:#a5b4fc;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Preferred Audio</div>
+                            <div class="settings-menu-sub" id="menuSubProfile">StreamHub User &bull; Audio: Auto</div>
+                        </div>
+                    </div>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
+            </div>
 
-            <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('toolsPageModal')">
-                <div class="settings-menu-left">
-                    <span class="settings-menu-ico">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-                    </span>
-                    <div style="min-width:0;flex:1;">
-                        <div class="settings-menu-title">Catalog &amp; Tools</div>
-                        <div class="settings-menu-sub">Refresh feed cache &amp; device utilities</div>
+            <div class="sh-settings-sec-lbl">Downloads &amp; Storage</div>
+            <div class="sh-settings-group">
+                <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('dlSettingsPageModal')">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico" style="background:rgba(14,165,233,0.18);color:#38bdf8;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Storage &amp; Quality</div>
+                            <div class="settings-menu-sub" id="menuSubDlPrefs">Used: 0 MB / 4 GB &bull; 720p &bull; Expire 7d</div>
+                        </div>
                     </div>
-                </div>
-                <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
-            </button>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="openDownloadsModal(true)">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico" style="background:rgba(34,197,94,0.16);color:#4ade80;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">My Downloads</div>
+                            <div class="settings-menu-sub" id="menuSubMyDownloads">0 Ready &bull; 0 Active</div>
+                        </div>
+                    </div>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
+            </div>
+
+            <div class="sh-settings-sec-lbl">System</div>
+            <div class="sh-settings-group">
+                <button type="button" class="settings-menu-item highlight" onclick="openUpdateModal(true)">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico" style="background:rgba(34,197,94,0.16);color:#4ade80;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">App Updates</div>
+                            <div class="settings-menu-sub" id="settingsUpdateSub">GitHub auto-update active</div>
+                        </div>
+                    </div>
+                    <span class="sh-upd-badge-pill" id="settingsUpdateBadge">v3.0.7 Latest</span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('toolsPageModal')">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico" style="background:rgba(148,163,184,0.16);color:#cbd5e1;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Catalog &amp; Tools</div>
+                            <div class="settings-menu-sub">Refresh feed cache &amp; device utilities</div>
+                        </div>
+                    </div>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -10117,13 +10224,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     let _downloadsOpenedFromSettings = false;
     const _closingTimers = {};
 
-    function _markModalOpened(el) {
+    function _markModalOpened(el, isTabSwap) {
         if (!el) return;
         if (_closingTimers[el.id]) {
             clearTimeout(_closingTimers[el.id]);
             delete _closingTimers[el.id];
         }
-        el.classList.remove('sh-page-closing', 'sh-modal-closing');
+        el.classList.remove('sh-page-closing', 'sh-modal-closing', 'sh-tab-swap');
+        if (isTabSwap) el.classList.add('sh-tab-swap');
         el.classList.add('open');
         el.dataset.shSeq = String(++_shPageSeq);
     }
@@ -10134,17 +10242,25 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (afterCb) afterCb();
             return;
         }
+        const remainingOpen = SH_FULL_PAGES.some(pid => pid !== id && document.getElementById(pid)?.classList.contains('open'));
         if (el.classList.contains('sh-page-visible')) {
             if (_closingTimers[id]) clearTimeout(_closingTimers[id]);
+            if (!remainingOpen) {
+                document.body.removeAttribute('data-sh-subview');
+                setDockActive(document.getElementById('dockBtnHome'));
+            }
+            el.classList.remove('sh-tab-swap');
             el.classList.add('sh-page-closing');
             _closingTimers[id] = setTimeout(() => {
                 delete _closingTimers[id];
-                el.classList.remove('sh-page-closing', 'open', 'sh-page-visible');
+                el.classList.remove('sh-page-closing', 'open', 'sh-page-visible', 'sh-tab-swap');
+                el.style.zIndex = '';
                 _syncFullPageView();
                 if (afterCb) afterCb();
             }, 215);
         } else {
-            el.classList.remove('open', 'sh-page-visible', 'sh-page-closing');
+            el.classList.remove('open', 'sh-page-visible', 'sh-page-closing', 'sh-tab-swap');
+            el.style.zIndex = '';
             _syncFullPageView();
             if (afterCb) afterCb();
         }
@@ -10174,7 +10290,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                     clearTimeout(_closingTimers[id]);
                     delete _closingTimers[id];
                 }
-                el.classList.remove('sh-page-closing', 'open', 'sh-page-visible');
+                el.classList.remove('sh-page-closing', 'open', 'sh-page-visible', 'sh-tab-swap');
+                el.style.zIndex = '';
             }
         });
         if (exceptId !== 'downloadsModalOverlay') _downloadsOpenedFromSettings = false;
@@ -13113,9 +13230,15 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         const nm = p.name || 'StreamHub User';
         const lg = p.preferred_language || 'Auto';
         const hdAv = document.getElementById('settingsHeadAvatar');
-        if (hdAv) hdAv.innerHTML = _shAvatarSvg(av);
+        if (hdAv) {
+            const words = String(nm || 'SU').trim().split(/\s+/).filter(Boolean);
+            const init = words.length >= 2 ? (words[0][0] + words[1][0]).toUpperCase() : String(nm || 'SU').slice(0, 2).toUpperCase();
+            hdAv.textContent = init || 'SU';
+        }
+        const profNmEl = document.getElementById('settingsProfileName');
+        if (profNmEl) profNmEl.textContent = nm;
         const hdSub = document.getElementById('settingsHeadSub');
-        if (hdSub) hdSub.textContent = `${nm} • Audio: ${lg} • v${userSettingsState.version || '2.5.4'}`;
+        if (hdSub) hdSub.textContent = `Audio: ${lg} • App v${userSettingsState.version || '3.0.7'}`;
         const mProf = document.getElementById('menuSubProfile');
         if (mProf) mProf.textContent = `${nm} • Audio: ${lg}`;
         const nmInp = document.getElementById('setProfileName');
@@ -13636,10 +13759,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         const menuSub = document.getElementById('menuSubVip');
         if (menuSub) {
             if (!isActive) menuSub.textContent = 'Locked • Plans from Rs 29 (15 Days)';
-            else if (vipState.allow_4k) menuSub.textContent = `4K Ultra + Downloads • ${_fmtVipRem(rem)} left (${vipState.code})`;
-            else if (vipState.allow_download) menuSub.textContent = `HD + Downloads (4K Locked) • ${_fmtVipRem(rem)} left (${vipState.code})`;
-            else menuSub.textContent = `HD Streaming Only (DL & 4K Locked) • ${_fmtVipRem(rem)} left (${vipState.code})`;
+            else if (vipState.allow_4k) menuSub.textContent = `${_fmtVipRem(rem)} left • Key ${vipState.code}`;
+            else if (vipState.allow_download) menuSub.textContent = `HD + Downloads • ${_fmtVipRem(rem)} left (${vipState.code})`;
+            else menuSub.textContent = `HD Streaming • ${_fmtVipRem(rem)} left (${vipState.code})`;
         }
+        const vipCard = document.getElementById('settingsVipCard');
+        const vipPill = document.getElementById('settingsVipPillBadge');
+        if (vipCard) vipCard.classList.toggle('locked', !isActive);
+        if (vipPill) vipPill.textContent = isActive ? 'ACTIVE' : 'LOCKED';
 
         _tickVipCountdownUi();
 
@@ -13832,9 +13959,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     async function openHub4kModal() {
         dismissIntro();
+        const wasSub = document.body.getAttribute('data-sh-subview') === '1';
         closeAllDockViews('hub4kPageModal');
         const ov = document.getElementById('hub4kPageModal');
-        _markModalOpened(ov);
+        _markModalOpened(ov, wasSub);
         setDockActive(document.getElementById('dockBtnRemote'));
         _syncFullPageView();
         if (!hub4kItems.length) {
@@ -13984,20 +14112,26 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     const SH_DOCK_KEEP_BAR_PAGES = new Set(['hub4kPageModal', 'downloadsModalOverlay', 'settingsModalOverlay']);
 
     function _syncFullPageView() {
-        let topOpen = null;
-        let topSeq = -1;
+        const openList = [];
         SH_FULL_PAGES.forEach(id => {
             const el = document.getElementById(id);
-            if (el) {
-                el.classList.remove('sh-page-visible');
-                if (el.classList.contains('open')) {
-                    const seq = Number(el.dataset.shSeq || 0);
-                    if (seq >= topSeq) {
-                        topSeq = seq;
-                        topOpen = el;
-                    }
-                }
+            if (!el) return;
+            if (el.classList.contains('open')) {
+                el.classList.add('sh-page-visible');
+                openList.push(el);
+            } else {
+                el.classList.remove('sh-page-visible', 'sh-tab-swap');
+                el.style.zIndex = '';
             }
+        });
+        openList.sort((a, b) => Number(a.dataset.shSeq || 0) - Number(b.dataset.shSeq || 0));
+        let topOpen = null;
+        let rootRank = 0;
+        let deepRank = 0;
+        openList.forEach(el => {
+            const isRoot = SH_DOCK_KEEP_BAR_PAGES.has(el.id);
+            el.style.zIndex = isRoot ? String(105 + rootRank++) : String(140 + deepRank++);
+            topOpen = el;
         });
         const dockEl = document.querySelector('nav.mobile-dock');
         if (topOpen) {
@@ -14006,7 +14140,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 const keepDock = SH_DOCK_KEEP_BAR_PAGES.has(topOpen.id);
                 dockEl.classList.toggle('sh-view-hidden', !keepDock);
             }
-            topOpen.classList.add('sh-page-visible');
+            if (topOpen.id === 'hub4kPageModal') setDockActive(document.getElementById('dockBtnRemote'));
+            else if (topOpen.id === 'downloadsModalOverlay') setDockActive(document.getElementById('dockBtnDownloads'));
+            else if (topOpen.id === 'settingsModalOverlay') setDockActive(document.getElementById('dockBtnQr'));
         } else {
             document.body.removeAttribute('data-sh-subview');
             if (dockEl) dockEl.classList.remove('sh-view-hidden');
@@ -14019,9 +14155,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     async function openSettingsModal() {
         dismissIntro();
+        const wasSub = document.body.getAttribute('data-sh-subview') === '1';
         closeAllDockViews('settingsModalOverlay');
         const ov = document.getElementById('settingsModalOverlay');
-        _markModalOpened(ov);
+        _markModalOpened(ov, wasSub);
         setDockActive(document.getElementById('dockBtnQr'));
         _syncFullPageView();
         try {
@@ -14550,11 +14687,12 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     async function openDownloadsModal(fromSettings) {
         dismissIntro();
         _downloadsOpenedFromSettings = Boolean(fromSettings);
+        const wasSub = document.body.getAttribute('data-sh-subview') === '1';
         if (!_downloadsOpenedFromSettings) {
             closeAllDockViews('downloadsModalOverlay');
         }
         const ov = document.getElementById('downloadsModalOverlay');
-        _markModalOpened(ov);
+        _markModalOpened(ov, wasSub && !_downloadsOpenedFromSettings);
         setDockActive(document.getElementById('dockBtnDownloads'));
         _syncFullPageView();
         await refreshDownloadsState(true);
@@ -15093,9 +15231,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                         setUpdBadge.style.background = 'rgba(34,197,94,0.18)';
                         setUpdBadge.style.color = '#86efac';
                     } else {
-                        setUpdBadge.textContent = `Up to Date • v${data.version}`;
-                        setUpdBadge.style.background = 'var(--surface-2)';
-                        setUpdBadge.style.color = 'var(--text-muted)';
+                        setUpdBadge.textContent = `v${data.version} Latest`;
+                        setUpdBadge.style.background = 'rgba(34,197,94,0.16)';
+                        setUpdBadge.style.color = '#4ade80';
                     }
                 }
                 if (setUpdSub) {
