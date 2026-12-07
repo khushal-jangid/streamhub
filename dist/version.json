@@ -1,15 +1,15 @@
 {
-    "version": "3.0.3",
-    "apk_version": "3.0.3",
+    "version": "3.0.4",
+    "apk_version": "3.0.4",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.3/StreamHub.apk",
-    "apk_sha256": "21913f4748def3cc8bbdb0e9b35b0375b712575f1aef7be69f5a403fa47c2bab",
-    "apk_size_bytes": 78218464,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.3/streamhub_app.py",
-    "py_sha256": "3c76083efe9d098a1b0f1e1f643287e5d8fcc9f6f55271dc70557aa09eec14e6",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.4/StreamHub.apk",
+    "apk_sha256": "606851a7708dacc2914409623e32aefa208a8362d8124bca127458cc77bf15bf",
+    "apk_size_bytes": 78218868,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.4/streamhub_app.py",
+    "py_sha256": "85a7256adea35bbd66e1dd2cd65c7659ad42730944e486e3656b92e3fd3a3d37",
     "min_apk_version_code": 29,
-    "notes": "v3.0.3 (Apple Glassmorphism UI): Redesigned UI with deep midnight slate frosted-glass surfaces, ambient bokeh depth, rounded hero showcase card, 16:10 Continue Watching shelf cards, clean poster rails, collapsible search bar, and floating glass capsule mobile dock."
+    "notes": "v3.0.4 (Smooth 60fps Glass UI, Dock Switch Fix & Wider 3-Rail Home): Fixes bottom dock getting stuck when switching between Downloads/Settings/other tabs, removes expensive scroll blur/fixed background layers to eliminate lag, simplifies home screen to 3 clean rails (Trending Now, Popular Movies, Top Web Series), and makes movie thumbnails wider with better spacing."
 }

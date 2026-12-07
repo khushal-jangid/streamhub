@@ -404,7 +404,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.3"
+APP_VERSION = "3.0.4"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5934,7 +5934,8 @@ body {
         radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.22), transparent 38%),
         radial-gradient(circle at 86% 30%, rgba(99, 102, 241, 0.20), transparent 42%),
         radial-gradient(circle at 50% 88%, rgba(14, 165, 233, 0.10), transparent 46%);
-    background-attachment: fixed;
+    background-repeat: no-repeat;
+    background-size: 100% 680px;
     color: var(--text);
     min-height: 100vh;
     line-height: 1.45;
@@ -7222,10 +7223,6 @@ body.sh-vip-4k-locked .sh-4k-card-locked .vip-4k-lock { display: inline-flex; }
 }
 body.sh-vip-locked .hover-play,
 body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important; }
-body.sh-vip-locked .poster-wrap img,
-body.sh-vip-locked .shelf-poster,
-body.sh-vip-4k-locked .sh-4k-card-locked .poster-wrap img,
-body.sh-vip-4k-locked .sh-4k-card-locked .shelf-poster { filter: brightness(0.76); }
 .vip-key-input {
     width: 100%; background: var(--bg); border: 1px solid var(--border-strong);
     color: #fff; border-radius: 10px; padding: 12px 14px; font-size: 0.96rem;
@@ -7646,9 +7643,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
 }
 .topbar {
     position: sticky; top: 0; left: 0; right: 0; max-width: 100%;
-    background: rgba(6, 9, 17, 0.56) !important;
-    backdrop-filter: blur(22px) saturate(165%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+    background: rgba(8, 12, 22, 0.88) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 .topbar-inner {
@@ -7664,16 +7661,14 @@ html, body { max-width: 100%; overflow-x: hidden; }
 }
 .nav-search {
     min-width: 145px;
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: rgba(255, 255, 255, 0.09) !important;
     border: 1px solid rgba(255, 255, 255, 0.18) !important;
     border-radius: 999px !important;
-    backdrop-filter: blur(20px) saturate(150%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
 }
 .top-nav-links a, .top-nav-links button { padding: 5px 6px !important; font-size: 0.75rem !important; }
 .nav-search:focus-within {
     border-color: rgba(56, 189, 248, 0.55) !important;
-    background: rgba(255, 255, 255, 0.12) !important;
+    background: rgba(255, 255, 255, 0.13) !important;
     box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
 }
 .btn-search-go {
@@ -7685,39 +7680,34 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .vip-nav-pill {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 7px 13px; border-radius: 999px;
-    background: rgba(255, 255, 255, 0.10);
+    background: rgba(255, 255, 255, 0.11);
     border: 1px solid rgba(255, 255, 255, 0.22);
-    backdrop-filter: blur(18px) saturate(160%);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
     color: #f8fafc; font-size: 0.74rem; font-weight: 800;
     cursor: pointer; white-space: nowrap; flex-shrink: 0;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-    transition: transform 0.15s, background 0.15s, border-color 0.15s;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+    transition: transform 0.12s, background 0.12s, border-color 0.12s;
 }
 .vip-nav-pill:hover { background: rgba(255, 255, 255, 0.17); border-color: rgba(255, 255, 255, 0.34); }
 .vip-nav-pill.unlocked {
-    background: rgba(56, 189, 248, 0.16);
+    background: rgba(56, 189, 248, 0.18);
     border-color: rgba(56, 189, 248, 0.44);
     color: #e0f2fe;
 }
 .nav-circle-btn {
     width: 38px; height: 38px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
-    background: rgba(255, 255, 255, 0.10);
+    background: rgba(255, 255, 255, 0.11);
     border: 1px solid rgba(255, 255, 255, 0.22);
-    backdrop-filter: blur(18px) saturate(160%);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
     color: #ffffff; cursor: pointer; flex-shrink: 0;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-    transition: transform 0.15s, background 0.15s, border-color 0.15s;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+    transition: transform 0.12s, background 0.12s, border-color 0.12s;
 }
 .nav-circle-btn:hover { background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.34); }
 .nav-circle-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); }
 .btn-install-nav, .btn-remote-nav, .btn-qr-nav, .btn-icon-nav, .mode-chip {
     border-radius: 999px !important;
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: rgba(255, 255, 255, 0.09) !important;
     border: 1px solid rgba(255, 255, 255, 0.18) !important;
-    backdrop-filter: blur(16px);
 }
 #btnTopSearchToggle { display: none; }
 
@@ -7762,9 +7752,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
     gap: 8px;
     padding: 5px 13px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.15);
-    backdrop-filter: blur(18px) saturate(160%);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    background: rgba(15, 23, 42, 0.62);
     border: 1px solid rgba(255, 255, 255, 0.24);
     margin-bottom: 11px;
     font-size: 0.66rem;
@@ -7829,10 +7817,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .btn-hero-circle {
     width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important;
     padding: 0 !important; border-radius: 50% !important;
-    background: rgba(255, 255, 255, 0.14) !important;
+    background: rgba(18, 25, 42, 0.66) !important;
     border: 1px solid rgba(255, 255, 255, 0.24) !important;
-    backdrop-filter: blur(18px) saturate(160%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
     color: #ffffff !important;
     display: inline-flex !important; align-items: center; justify-content: center;
     flex-shrink: 0;
@@ -7844,17 +7830,16 @@ html, body { max-width: 100%; overflow-x: hidden; }
     color: #e0f2fe !important;
 }
 .btn-nf-glass {
-    background: rgba(255, 255, 255, 0.13) !important;
+    background: rgba(18, 25, 42, 0.62) !important;
     border: 1px solid rgba(255, 255, 255, 0.22) !important;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border-radius: 999px !important;
     color: #f8fafc !important;
 }
 .btn-nf-glass:hover { background: rgba(255, 255, 255, 0.20) !important; }
 
-/* Transparent Floating Sections & Frosted Glass Cards */
+/* Transparent Floating Sections & Frosted Glass Cards (GPU-Fast Zero-Lag) */
 html, body { max-width: 100%; overflow-x: clip !important; }
+button, a, .cw-glass-card, .rail-card, .movie-card, .dock-btn { touch-action: manipulation; }
 .hero-stage, .hero-card, .hero-inner, .hero-inner > div,
 .app-shell, .app-shell > *, .glass-card, .ott-rail, .rail-track-wrap, .rail-row, .shelf-row {
     min-width: 0;
@@ -7869,13 +7854,11 @@ html, body { max-width: 100%; overflow-x: clip !important; }
     border: none !important;
     box-shadow: none !important;
     padding: 8px 0 !important;
-    backdrop-filter: none !important;
 }
+.ott-rail { contain: layout style; margin-bottom: 18px !important; }
 .glass-card {
-    background: rgba(15, 22, 38, 0.58) !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(14, 21, 37, 0.90) 100%) !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    backdrop-filter: blur(22px) saturate(155%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(155%) !important;
     border-radius: 22px !important;
 }
 .section-head-title, .ott-rail-title, .rail-title {
@@ -7936,11 +7919,11 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     color: #e2e8f0 !important;
 }
 
-/* Continue Watching Wide 16:9 Frosted Cards */
-.shelf-row {
-    gap: 12px !important;
-    padding: 4px 0 10px !important;
-    scroll-snap-type: x mandatory;
+/* Continue Watching Wide 16:10 Frosted Cards */
+.shelf-row, .rail-row {
+    gap: 14px !important;
+    padding: 4px 0 12px !important;
+    -webkit-overflow-scrolling: touch;
 }
 .cw-glass-card {
     position: relative;
@@ -7948,13 +7931,11 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     border-radius: 17px;
     overflow: hidden;
     cursor: pointer;
-    scroll-snap-align: start;
-    background: rgba(255, 255, 255, 0.06);
+    contain: layout style;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(15, 22, 38, 0.88) 100%);
     border: 1px solid rgba(255, 255, 255, 0.15);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
-    transition: transform 0.18s ease, border-color 0.18s ease;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.30);
+    transition: transform 0.15s ease, border-color 0.15s ease;
 }
 .cw-glass-card:hover {
     transform: translateY(-2px);
@@ -7981,13 +7962,12 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
 }
 .cw-prog-fill {
     height: 100%; border-radius: 999px; background: #ffffff;
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
 }
 .cw-rm-btn {
     position: absolute; top: 7px; right: 7px; z-index: 4;
     width: 24px; height: 24px; border-radius: 50%;
-    background: rgba(6, 9, 17, 0.65); border: 1px solid rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(10px); color: #e2e8f0;
+    background: rgba(6, 9, 17, 0.74); border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #e2e8f0;
     font-size: 13px; line-height: 1; display: grid; place-items: center; cursor: pointer;
 }
 .cw-meta { padding: 9px 11px 10px; }
@@ -8000,47 +7980,52 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* Poster Vault & Catalog Glass Cards */
+/* Poster Vault & Catalog Wide Glass Cards (Fast GPU Compositing) */
+.rail-card {
+    flex: 0 0 202px;
+}
 .rail-card, .movie-card {
     border-radius: 16px !important;
-    background: rgba(255, 255, 255, 0.06) !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(15, 22, 38, 0.88) 100%) !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
     overflow: hidden;
+    contain: layout style;
 }
 .rail-card:hover, .movie-card:hover {
     border-color: rgba(255, 255, 255, 0.28) !important;
-    transform: translateY(-3px);
+    transform: translateY(-2px);
 }
-.poster-wrap { border-radius: 0 !important; }
-.movie-card-info, .poster-info { padding: 8px 9px 9px !important; }
-.movie-card-title, .poster-title { font-size: 0.74rem !important; font-weight: 700 !important; color: #f8fafc !important; }
+.poster-wrap { border-radius: 0 !important; aspect-ratio: 5 / 6 !important; }
+.poster-wrap img { object-position: center 20%; }
+.movie-card-info, .poster-info { padding: 9px 10px 10px !important; }
+.movie-card-title, .poster-title { font-size: 0.78rem !important; font-weight: 700 !important; color: #f8fafc !important; }
 .movie-card-sub-row { margin-top: 2px !important; }
-.movie-card-sub, .poster-meta { font-size: 0.64rem !important; color: #94a3b8 !important; }
+.movie-card-sub, .poster-meta { font-size: 0.66rem !important; color: #94a3b8 !important; }
 .rail-card .badge-row, .movie-card .badge-row,
 .rail-card .card-tag-left, .movie-card .card-tag-left,
 .rail-card .card-tag-right, .movie-card .card-tag-right { display: none !important; }
 .rail-card .fav-btn, .movie-card .fav-btn {
     width: 26px !important; height: 26px !important;
-    background: rgba(6, 9, 17, 0.56) !important;
+    background: rgba(6, 9, 17, 0.72) !important;
     border: 1px solid rgba(255, 255, 255, 0.22) !important;
-    backdrop-filter: blur(10px);
 }
 .card-dl-btn {
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: rgba(255, 255, 255, 0.09) !important;
     border: 1px solid rgba(255, 255, 255, 0.16) !important;
     border-radius: 50% !important;
     color: #e2e8f0 !important;
+}
+.search-grid {
+    grid-template-columns: repeat(auto-fill, minmax(192px, 1fr)) !important;
+    gap: 16px !important;
 }
 
 /* Frosted Chips, Filters & Buttons */
 .cat-chip, .smart-pill, .lib-tab-btn, .tab-pill {
     border-radius: 999px !important;
-    background: rgba(255, 255, 255, 0.07) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
     border: 1px solid rgba(255, 255, 255, 0.15) !important;
-    backdrop-filter: blur(14px);
     color: #cbd5e1;
 }
 .cat-chip.active, .smart-pill.active, .lib-tab-btn.active {
@@ -8052,35 +8037,28 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
 
 /* Frosted Modals & Fullscreen Sheets */
 .modal-overlay {
-    background: rgba(4, 7, 14, 0.72) !important;
-    backdrop-filter: blur(10px) !important;
-    -webkit-backdrop-filter: blur(10px) !important;
+    background: rgba(4, 7, 14, 0.84) !important;
 }
 .modal-box {
-    background: rgba(15, 22, 38, 0.90) !important;
+    background: rgba(14, 21, 37, 0.96) !important;
     border: 1px solid rgba(255, 255, 255, 0.18) !important;
-    backdrop-filter: blur(28px) saturate(165%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
     border-radius: 22px !important;
-    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72) !important;
+    box-shadow: 0 24px 52px rgba(0, 0, 0, 0.68) !important;
 }
 .detail-page-shell, .sh-fullpage-sheet, .settings-dialog, .vip-sheet, #hub4kPageModal .detail-page-shell {
     background:
-        radial-gradient(circle at 20% 10%, rgba(56, 189, 248, 0.16), transparent 38%),
-        rgba(6, 9, 17, 0.96) !important;
+        radial-gradient(circle at 20% 10%, rgba(56, 189, 248, 0.14), transparent 38%),
+        #060911 !important;
 }
 .settings-card, .settings-menu-card, .vip-tier-card, .vip-unlock-box {
-    background: rgba(255, 255, 255, 0.06) !important;
+    background: rgba(255, 255, 255, 0.07) !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    backdrop-filter: blur(18px) !important;
-    -webkit-backdrop-filter: blur(18px) !important;
     border-radius: 18px !important;
 }
 .detail-hero-poster, .theme-card {
     border-radius: 16px !important;
     border: 1px solid rgba(255, 255, 255, 0.16) !important;
-    background: rgba(255, 255, 255, 0.06) !important;
-    backdrop-filter: blur(16px);
+    background: rgba(255, 255, 255, 0.07) !important;
 }
 .theme-card.active {
     border-color: #38bdf8 !important;
@@ -8120,8 +8098,10 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     #librarySection .catalog-head { gap: 8px !important; margin-bottom: 10px !important; }
     #librarySection .catalog-head h2 { font-size: 1rem !important; }
     #libOpenDownloadsBtn { display: none !important; }
-    .cw-glass-card { flex: 0 0 218px !important; }
-    .rail-card { flex: 0 0 118px !important; }
+    .cw-glass-card { flex: 0 0 226px !important; }
+    .rail-card { flex: 0 0 172px !important; }
+    .rail-row, .shelf-row { gap: 14px !important; }
+    .search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 14px !important; }
     .mobile-dock {
         display: block !important;
         position: fixed !important;
@@ -8131,13 +8111,13 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         max-width: calc(100vw - 32px) !important;
         bottom: calc(12px + env(safe-area-inset-bottom)) !important;
         z-index: 65;
-        background: rgba(20, 26, 43, 0.78) !important;
-        backdrop-filter: blur(26px) saturate(170%) !important;
-        -webkit-backdrop-filter: blur(26px) saturate(170%) !important;
+        background: rgba(16, 22, 38, 0.88) !important;
+        backdrop-filter: blur(8px) !important;
+        -webkit-backdrop-filter: blur(8px) !important;
         border: 1px solid rgba(255, 255, 255, 0.20) !important;
         border-radius: 999px !important;
         padding: 6px 8px !important;
-        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+        box-shadow: 0 14px 30px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
     }
     .mobile-dock-grid {
         display: grid !important;
@@ -8160,6 +8140,8 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         color: #ffffff !important;
     }
 }
+nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
+.modal-overlay.sh-full-page.sh-page-visible { display: block !important; }
 </style>
 </head>
 <body>
@@ -9530,7 +9512,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
 <!-- Floating Frosted Glass Capsule Mobile Dock (<768px) -->
 <nav class="mobile-dock" aria-label="Mobile quick navigation">
     <div class="mobile-dock-grid">
-        <button class="dock-btn active" id="dockBtnHome" onclick="setDockActive(this); scrollToEl('heroSpotlight')">
+        <button class="dock-btn active" id="dockBtnHome" onclick="goHomeDock()">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l9 7.5V21a1 1 0 0 1-1 1h-5.5v-6.5h-5V22H4a1 1 0 0 1-1-1V10.5L12 3z"/></svg>
             <span>Home</span>
         </button>
@@ -9722,6 +9704,14 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     }
 
     window.__shAndroidHandleBack = function() {
+        const mobBar = document.getElementById('mobileSearchBar');
+        if (mobBar && mobBar.classList.contains('open')) {
+            mobBar.classList.remove('open');
+            const topBtn = document.getElementById('btnTopSearchToggle');
+            if (topBtn) topBtn.classList.remove('active');
+            setDockActive(document.getElementById('dockBtnHome'));
+            return true;
+        }
         const modals = ['vipUnlockModal', 'startupUpdateModal', 'downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'movieDetailPageModal', 'hub4kPageModal', 'profilePageModal', 'themePageModal', 'dlSettingsPageModal', 'toolsPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'settingsModalOverlay'];
         for (const id of modals) {
             const el = document.getElementById(id);
@@ -10013,6 +10003,38 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         } catch (e) {}
     }
 
+    let _shPageSeq = 1;
+    let _downloadsOpenedFromSettings = false;
+
+    function _markModalOpened(el) {
+        if (!el) return;
+        el.classList.add('open');
+        el.dataset.shSeq = String(++_shPageSeq);
+    }
+
+    function closeAllDockViews(exceptId) {
+        SH_FULL_PAGES.forEach(id => {
+            if (id === exceptId) return;
+            const el = document.getElementById(id);
+            if (el) {
+                el.classList.remove('open');
+                el.classList.remove('sh-page-visible');
+            }
+        });
+        if (exceptId !== 'downloadsModalOverlay') _downloadsOpenedFromSettings = false;
+    }
+
+    function goHomeDock() {
+        closeAllDockViews();
+        const bar = document.getElementById('mobileSearchBar');
+        if (bar) bar.classList.remove('open');
+        const topBtn = document.getElementById('btnTopSearchToggle');
+        if (topBtn) topBtn.classList.remove('active');
+        _syncFullPageView();
+        setDockActive(document.getElementById('dockBtnHome'));
+        scrollToEl('heroSpotlight');
+    }
+
     function setDockActive(btn) {
         document.querySelectorAll('.mobile-dock .dock-btn').forEach(b => b.classList.remove('active'));
         if (btn) btn.classList.add('active');
@@ -10028,11 +10050,18 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
             return;
         }
         const willOpen = (typeof forceOpen === 'boolean') ? forceOpen : !bar.classList.contains('open');
+        if (willOpen) {
+            closeAllDockViews();
+            _syncFullPageView();
+        }
         bar.classList.toggle('open', willOpen);
         if (topBtn) topBtn.classList.toggle('active', willOpen);
         if (willOpen) {
+            setDockActive(document.getElementById('dockBtnSearch'));
             window.scrollTo({ top: 0, behavior: 'smooth' });
             setTimeout(() => { if (inp) inp.focus(); }, 160);
+        } else {
+            setDockActive(document.getElementById('dockBtnHome'));
         }
     }
 
@@ -10068,7 +10097,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
             }
             const thumbUrl = _upgradeBackdropUrl(item.thumbnail || '');
             const thumb = thumbUrl
-                ? `<img src="${esc(thumbUrl)}" alt="${esc(item.title)}" loading="lazy">`
+                ? `<img src="${esc(thumbUrl)}" alt="${esc(item.title)}" loading="lazy" decoding="async">`
                 : `<div class="shelf-fallback" style="width:100%;height:100%;">S</div>`;
             const pTrack = fillW > 0
                 ? `<div class="cw-prog-track"><div class="cw-prog-fill" style="width:${fillW}%"></div></div>`
@@ -10364,7 +10393,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
             : esc(qTag);
         card.innerHTML = `
             <div class="poster-wrap">
-                <img src="${esc(m.thumbnail || '')}" alt="${esc(titleTxt)}" loading="lazy">
+                <img src="${esc(m.thumbnail || '')}" alt="${esc(titleTxt)}" loading="lazy" decoding="async">
                 <div class="poster-shade"></div>
                 <span class="card-tag-left">${qTagHtml}</span>
                 ${m.is_series ? '<span class="card-tag-right">SERIES</span>' : ''}
@@ -10417,14 +10446,18 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     function renderOttRails(data) {
         const wrap = document.getElementById('ottRailsWrap');
         if (!wrap || !data) return;
+        const popMovies = mergeUniqueLists(
+            (data.latest || []).filter(m => !m.is_series),
+            mergeUniqueLists(data.hindi_dubbed, mergeUniqueLists(data.bollywood, data.south_hindi))
+        ).slice(0, 12);
+        const topSeries = mergeUniqueLists(
+            data.web_series || [],
+            (data.latest || []).filter(m => m.is_series)
+        ).slice(0, 12);
         const railSpecs = [
-            { title: 'Trending Now on StreamHub', items: (data.latest || []).slice(0, 20), cat: '', accent: '' },
-            { title: 'Netflix Hits on HDHub4u', items: data.netflix || [], cat: 'netflix', accent: '' },
-            { title: 'Amazon Prime Video Picks', items: data.prime || [], cat: 'amazon-prime-video', accent: 'rail-accent-prime' },
-            { title: 'JioHotstar & Bollywood Specials', items: mergeUniqueLists(data.hotstar, data.bollywood), cat: 'bollywood-movies', accent: 'rail-accent-hotstar' },
-            { title: 'Hollywood Blockbusters', items: data.hollywood || [], cat: 'hollywood-movies', accent: '' },
-            { title: 'Top Web Series Binge', items: data.web_series || [], cat: 'web-series', accent: '' },
-            { title: 'Hindi Dubbed & South Action', items: mergeUniqueLists(data.hindi_dubbed, data.south_hindi), cat: 'hindi-dubbed', accent: 'rail-accent-prime' }
+            { title: 'Trending Now', items: (data.latest || []).slice(0, 12), cat: '', accent: '' },
+            { title: 'Popular Movies', items: popMovies, cat: 'hindi-dubbed', accent: 'rail-accent-prime' },
+            { title: 'Top Web Series', items: topSeries, cat: 'web-series', accent: 'rail-accent-hotstar' }
         ];
         wrap.innerHTML = '';
         railSpecs.forEach(spec => {
@@ -11428,7 +11461,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         saveToHistory(movie);
 
         const ov = document.getElementById('movieDetailPageModal');
-        if (ov) ov.classList.add('open');
+        _markModalOpened(ov);
         _syncFullPageView();
         window.scrollTo(0, 0);
 
@@ -13512,7 +13545,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
             selectedPlanIdUi = '1y';
         }
         const ov = document.getElementById('vipUnlockModal');
-        if (ov) ov.classList.add('open');
+        _markModalOpened(ov);
         applyVipUiState(upgMode, true);
         _syncFullPageView();
         if (!upgMode) refreshVipStatus(Boolean(fromPlayer));
@@ -13614,8 +13647,10 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
 
     async function openHub4kModal() {
         dismissIntro();
+        closeAllDockViews('hub4kPageModal');
         const ov = document.getElementById('hub4kPageModal');
-        if (ov) ov.classList.add('open');
+        _markModalOpened(ov);
+        setDockActive(document.getElementById('dockBtnRemote'));
         _syncFullPageView();
         if (!hub4kItems.length) {
             await loadHub4kLatest(1, hub4kCategory, false);
@@ -13765,11 +13800,18 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
 
     function _syncFullPageView() {
         let topOpen = null;
+        let topSeq = -1;
         SH_FULL_PAGES.forEach(id => {
             const el = document.getElementById(id);
             if (el) {
                 el.classList.remove('sh-page-visible');
-                if (el.classList.contains('open')) topOpen = el;
+                if (el.classList.contains('open')) {
+                    const seq = Number(el.dataset.shSeq || 0);
+                    if (seq >= topSeq) {
+                        topSeq = seq;
+                        topOpen = el;
+                    }
+                }
             }
         });
         const mainParts = [
@@ -13791,6 +13833,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
             const wasSub = document.body.getAttribute('data-sh-subview') === '1';
             document.body.removeAttribute('data-sh-subview');
             mainParts.forEach(el => { if (el) el.classList.remove('sh-view-hidden'); });
+            setDockActive(document.getElementById('dockBtnHome'));
             if (wasSub && _savedMainScrollY > 0) {
                 setTimeout(() => window.scrollTo(0, _savedMainScrollY), 10);
             }
@@ -13802,8 +13845,10 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
 
     async function openSettingsModal() {
         dismissIntro();
+        closeAllDockViews('settingsModalOverlay');
         const ov = document.getElementById('settingsModalOverlay');
-        if (ov) ov.classList.add('open');
+        _markModalOpened(ov);
+        setDockActive(document.getElementById('dockBtnQr'));
         _syncFullPageView();
         try {
             const resp = await fetch('/api/settings');
@@ -13834,7 +13879,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     function openSettingsSubPage(id) {
         dismissIntro();
         const ov = document.getElementById(id);
-        if (ov) ov.classList.add('open');
+        _markModalOpened(ov);
         _syncFullPageView();
     }
 
@@ -14333,10 +14378,15 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         }
     }
 
-    async function openDownloadsModal() {
+    async function openDownloadsModal(fromSettings) {
         dismissIntro();
+        _downloadsOpenedFromSettings = Boolean(fromSettings);
+        if (!_downloadsOpenedFromSettings) {
+            closeAllDockViews('downloadsModalOverlay');
+        }
         const ov = document.getElementById('downloadsModalOverlay');
-        if (ov) ov.classList.add('open');
+        _markModalOpened(ov);
+        setDockActive(document.getElementById('dockBtnDownloads'));
         _syncFullPageView();
         await refreshDownloadsState(true);
     }
@@ -14344,6 +14394,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     function closeDownloadsModal() {
         const ov = document.getElementById('downloadsModalOverlay');
         if (ov) ov.classList.remove('open');
+        _downloadsOpenedFromSettings = false;
         const activeCnt = Number((userSettingsState.storage && userSettingsState.storage.active_count) || 0);
         if (activeCnt === 0 && offlinePollTimer) {
             clearInterval(offlinePollTimer);

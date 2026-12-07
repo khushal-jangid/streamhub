@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.3")
+        self.assertEqual(app.APP_VERSION, "3.0.4")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2300,6 +2300,34 @@ class AppleGlassUiTests(unittest.TestCase):
             'id="hub4kPageModal"',
         ):
             self.assertIn(req_id, html)
+
+    def test_mobile_dock_navigation_smooth_rendering_and_3_simple_rails(self):
+        html = app.HTML_PAGE
+        # Zero-lag scrolling: no fixed-attachment body repaint or per-card blur/filter passes
+        self.assertNotIn("background-attachment: fixed;", html)
+        self.assertNotIn("backdrop-filter: blur(16px)", html)
+        self.assertNotIn("backdrop-filter: blur(26px)", html)
+        self.assertNotIn("filter: brightness(0.76)", html)
+
+        # Dock switching & full-page stack fix
+        self.assertIn("nav.mobile-dock.sh-view-hidden", html)
+        self.assertIn("function closeAllDockViews(", html)
+        self.assertIn("function _markModalOpened(", html)
+        self.assertIn("function goHomeDock(", html)
+
+        # Simplified 3-rail home screen and wider thumbnails
+        self.assertIn("title: 'Trending Now'", html)
+        self.assertIn("title: 'Popular Movies'", html)
+        self.assertIn("title: 'Top Web Series'", html)
+        for clutter in (
+            "Netflix Hits on HDHub4u",
+            "Amazon Prime Video Picks",
+            "JioHotstar & Bollywood Specials",
+            "Hollywood Blockbusters",
+        ):
+            self.assertNotIn(clutter, html)
+        self.assertIn("flex: 0 0 172px !important;", html)
+        self.assertIn("aspect-ratio: 5 / 6 !important;", html)
 
 
 if __name__ == "__main__":
