@@ -1,15 +1,15 @@
 {
-    "version": "3.0.4",
-    "apk_version": "3.0.4",
+    "version": "3.0.5",
+    "apk_version": "3.0.5",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.4/StreamHub.apk",
-    "apk_sha256": "606851a7708dacc2914409623e32aefa208a8362d8124bca127458cc77bf15bf",
-    "apk_size_bytes": 78218868,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.4/streamhub_app.py",
-    "py_sha256": "85a7256adea35bbd66e1dd2cd65c7659ad42730944e486e3656b92e3fd3a3d37",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.5/StreamHub.apk",
+    "apk_sha256": "d9b2922dd49028e76c87d4eb7f9efac5d9282bf254f9f172bdc43d4a42425c27",
+    "apk_size_bytes": 78219384,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.5/streamhub_app.py",
+    "py_sha256": "1b7b87f060432f70f3bd33b86be73bca6968b880705c30a3e1cbbf07f42cf8c1",
     "min_apk_version_code": 29,
-    "notes": "v3.0.4 (Smooth 60fps Glass UI, Dock Switch Fix & Wider 3-Rail Home): Fixes bottom dock getting stuck when switching between Downloads/Settings/other tabs, removes expensive scroll blur/fixed background layers to eliminate lag, simplifies home screen to 3 clean rails (Trending Now, Popular Movies, Top Web Series), and makes movie thumbnails wider with better spacing."
+    "notes": "v3.0.5 (Persistent Bottom Dock & Apple Spring Animations): Keeps the floating capsule navigation bar anchored and visible across Home, 4K, Search, Saved/Downloads, and Settings tabs, plus smooth Apple iOS-style GPU spring animations for tab switches, sheet opens, dialogs, search bar reveal, and tactile button presses."
 }

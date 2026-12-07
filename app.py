@@ -404,7 +404,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.4"
+APP_VERSION = "3.0.5"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8118,6 +8118,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         border-radius: 999px !important;
         padding: 6px 8px !important;
         box-shadow: 0 14px 30px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+        z-index: 120 !important;
     }
     .mobile-dock-grid {
         display: grid !important;
@@ -8134,14 +8135,67 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         font-size: 0.64rem !important;
         font-weight: 700 !important;
         gap: 3px !important;
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease !important;
+    }
+    .dock-btn svg {
+        transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .dock-btn:active {
+        transform: scale(0.91) !important;
     }
     .dock-btn.active {
-        background: rgba(255, 255, 255, 0.15) !important;
+        background: rgba(255, 255, 255, 0.16) !important;
         color: #ffffff !important;
     }
+    .dock-btn.active svg {
+        animation: shAppleTabPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-overlay.sh-full-page .settings-body {
+        padding-bottom: calc(104px + env(safe-area-inset-bottom)) !important;
+    }
+}
+@keyframes shAppleSheetIn {
+    0% { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.985); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes shAppleDialogIn {
+    0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.94); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes shAppleSearchDrop {
+    0% { opacity: 0; transform: translate3d(0, -10px, 0) scaleY(0.94); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); }
+}
+@keyframes shAppleTabPop {
+    0% { transform: scale(0.86); }
+    55% { transform: scale(1.12); }
+    100% { transform: scale(1); }
+}
+.modal-overlay.sh-full-page.sh-page-visible {
+    display: block !important;
+    animation: shAppleSheetIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.modal-overlay.open .modal-dialog,
+.modal-overlay.open .modal-box {
+    animation: shAppleDialogIn 0.24s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.mobile-search-bar.open {
+    animation: shAppleSearchDrop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transform-origin: top center;
+}
+.btn-nf-play, .btn-hero-circle, .btn-nf-glass, .btn-primary,
+.vip-nav-pill, .nav-circle-btn, .cat-chip, .filter-btn,
+.cw-glass-card, .rail-card, .movie-card, .settings-menu-item {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease !important;
+}
+.btn-nf-play:active, .btn-hero-circle:active, .btn-nf-glass:active, .btn-primary:active,
+.vip-nav-pill:active, .nav-circle-btn:active, .cat-chip:active, .filter-btn:active {
+    transform: scale(0.93) !important;
+}
+.cw-glass-card:active, .rail-card:active, .movie-card:active, .settings-menu-item:active {
+    transform: scale(0.97) !important;
 }
 nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
-.modal-overlay.sh-full-page.sh-page-visible { display: block !important; }
 </style>
 </head>
 <body>
@@ -13798,6 +13852,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
     let _savedMainScrollY = 0;
 
+    const SH_DOCK_KEEP_BAR_PAGES = new Set(['hub4kPageModal', 'downloadsModalOverlay', 'settingsModalOverlay']);
+
     function _syncFullPageView() {
         let topOpen = null;
         let topSeq = -1;
@@ -13814,11 +13870,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 }
             }
         });
+        const dockEl = document.querySelector('nav.mobile-dock');
         const mainParts = [
             document.getElementById('topNavbar'),
             document.getElementById('heroSpotlight'),
             document.querySelector('main.app-shell'),
-            document.querySelector('nav.mobile-dock'),
             document.getElementById('introSplash')
         ];
         if (topOpen) {
@@ -13827,12 +13883,17 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 document.body.setAttribute('data-sh-subview', '1');
             }
             mainParts.forEach(el => { if (el) el.classList.add('sh-view-hidden'); });
+            if (dockEl) {
+                const keepDock = SH_DOCK_KEEP_BAR_PAGES.has(topOpen.id);
+                dockEl.classList.toggle('sh-view-hidden', !keepDock);
+            }
             topOpen.classList.add('sh-page-visible');
             window.scrollTo(0, 0);
         } else {
             const wasSub = document.body.getAttribute('data-sh-subview') === '1';
             document.body.removeAttribute('data-sh-subview');
             mainParts.forEach(el => { if (el) el.classList.remove('sh-view-hidden'); });
+            if (dockEl) dockEl.classList.remove('sh-view-hidden');
             setDockActive(document.getElementById('dockBtnHome'));
             if (wasSub && _savedMainScrollY > 0) {
                 setTimeout(() => window.scrollTo(0, _savedMainScrollY), 10);

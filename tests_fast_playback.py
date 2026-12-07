@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.4")
+        self.assertEqual(app.APP_VERSION, "3.0.5")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2328,6 +2328,12 @@ class AppleGlassUiTests(unittest.TestCase):
             self.assertNotIn(clutter, html)
         self.assertIn("flex: 0 0 172px !important;", html)
         self.assertIn("aspect-ratio: 5 / 6 !important;", html)
+
+        # Bottom dock stays visible across 4K, Saved/Downloads, Settings tabs + Apple animations
+        self.assertIn("SH_DOCK_KEEP_BAR_PAGES", html)
+        self.assertIn("@keyframes shAppleSheetIn", html)
+        self.assertIn("@keyframes shAppleDialogIn", html)
+        self.assertIn("@keyframes shAppleTabPop", html)
 
 
 if __name__ == "__main__":

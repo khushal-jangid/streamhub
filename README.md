@@ -50,7 +50,7 @@
 
 | Platform | Version | Package | Link |
 | :--- | :--- | :--- | :--- |
-| **Android (8.0+)** | `v3.0.4` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v3.0.4/StreamHub.apk) |
+| **Android (8.0+)** | `v3.0.5` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v3.0.5/StreamHub.apk) |
 | **Windows PC (10/11 64-bit)** | `v2.6.4` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe) |
 
 ---
