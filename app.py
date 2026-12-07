@@ -404,7 +404,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.5"
+APP_VERSION = "3.0.6"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5925,7 +5925,7 @@ html[data-theme="gold"] {
     --cta-fg: #09090b;
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html { scroll-behavior: smooth; background: var(--bg); }
 body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", Roboto, sans-serif;
@@ -7371,8 +7371,8 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
     background: #06070c;
 }
 .sh-detail-backdrop {
-    position: absolute; inset: -16px; background-size: cover; background-position: center 20%;
-    filter: blur(18px) brightness(0.45) saturate(1.15); transform: scale(1.08);
+    position: absolute; inset: -8px; background-size: cover; background-position: center 20%;
+    opacity: 0.46; transform: scale(1.04);
     pointer-events: none;
 }
 .sh-detail-scrim {
@@ -8121,11 +8121,23 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         z-index: 120 !important;
     }
     .mobile-dock-grid {
+        position: relative;
         display: grid !important;
         grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-        gap: 3px !important;
+        gap: 0 !important;
+    }
+    .dock-slider {
+        position: absolute; top: 0; bottom: 0; left: 0; width: 20%;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+        pointer-events: none; z-index: 0;
+        transform: translate3d(calc(var(--dock-idx, 0) * 100%), 0, 0);
+        transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1);
     }
     .dock-btn {
+        position: relative; z-index: 1;
         min-width: 0 !important;
         min-height: 44px !important;
         padding: 5px 4px !important;
@@ -8135,65 +8147,127 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
         font-size: 0.64rem !important;
         font-weight: 700 !important;
         gap: 3px !important;
-        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease !important;
+        transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease !important;
     }
     .dock-btn svg {
-        transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+        transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
     .dock-btn:active {
-        transform: scale(0.91) !important;
+        transition-duration: 0.08s !important;
+        transform: scale(0.90) !important;
     }
     .dock-btn.active {
-        background: rgba(255, 255, 255, 0.16) !important;
+        background: transparent !important;
         color: #ffffff !important;
     }
     .dock-btn.active svg {
-        animation: shAppleTabPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+        animation: shAppleTabPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
     .modal-overlay.sh-full-page .settings-body {
         padding-bottom: calc(104px + env(safe-area-inset-bottom)) !important;
     }
 }
+/* Apple iOS / App Store Fixed Sheet Stacking & Animations */
+body[data-sh-subview="1"] { overflow: hidden !important; }
+.modal-overlay.sh-full-page {
+    position: fixed !important;
+    top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important;
+    inset: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    z-index: 105 !important;
+    padding: 0 0 32px !important;
+}
+#movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal,
+#dlSettingsPageModal, #toolsPageModal, #updateModalOverlay, #startupUpdateModal {
+    z-index: 140 !important;
+}
+#downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
+    z-index: 170 !important;
+}
+.toast-wrap { z-index: 210 !important; }
+
 @keyframes shAppleSheetIn {
-    0% { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.985); }
+    0% { opacity: 0; transform: translate3d(0, 44px, 0) scale(0.975); }
     100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
+@keyframes shAppleSheetOut {
+    0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    100% { opacity: 0; transform: translate3d(0, 52px, 0) scale(0.97); }
+}
 @keyframes shAppleDialogIn {
-    0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.94); }
+    0% { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.92); }
     100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes shAppleDialogOut {
+    0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    100% { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.94); }
 }
 @keyframes shAppleSearchDrop {
     0% { opacity: 0; transform: translate3d(0, -10px, 0) scaleY(0.94); }
     100% { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); }
 }
 @keyframes shAppleTabPop {
-    0% { transform: scale(0.86); }
-    55% { transform: scale(1.12); }
+    0% { transform: scale(0.84); }
+    55% { transform: scale(1.16); }
     100% { transform: scale(1); }
+}
+@keyframes shApplePosterIn {
+    0% { opacity: 0; transform: scale(0.88) translate3d(0, 14px, 0); }
+    100% { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+@keyframes shAppleFadeUp {
+    0% { opacity: 0; transform: translate3d(0, 16px, 0); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .modal-overlay.sh-full-page.sh-page-visible {
     display: block !important;
-    animation: shAppleSheetIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: shAppleSheetIn 0.28s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.modal-overlay.sh-full-page.sh-page-visible.sh-page-closing {
+    pointer-events: none !important;
+    animation: shAppleSheetOut 0.21s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 .modal-overlay.open .modal-dialog,
 .modal-overlay.open .modal-box {
-    animation: shAppleDialogIn 0.24s cubic-bezier(0.32, 0.72, 0, 1) both;
+    animation: shAppleDialogIn 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.modal-overlay.open.sh-modal-closing {
+    pointer-events: none !important;
+}
+.modal-overlay.open.sh-modal-closing .modal-dialog,
+.modal-overlay.open.sh-modal-closing .modal-box {
+    animation: shAppleDialogOut 0.18s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+#movieDetailPageModal.sh-page-visible .sh-detail-poster {
+    animation: shApplePosterIn 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+#movieDetailPageModal.sh-page-visible .sh-detail-hero-meta {
+    animation: shAppleFadeUp 0.30s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+#movieDetailPageModal.sh-page-visible .sh-detail-actions {
+    animation: shAppleFadeUp 0.30s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
 }
 .mobile-search-bar.open {
     animation: shAppleSearchDrop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
     transform-origin: top center;
 }
 .btn-nf-play, .btn-hero-circle, .btn-nf-glass, .btn-primary,
-.vip-nav-pill, .nav-circle-btn, .cat-chip, .filter-btn,
+.vip-nav-pill, .nav-circle-btn, .cat-chip, .filter-btn, .sh-detail-navbtn,
 .cw-glass-card, .rail-card, .movie-card, .settings-menu-item {
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease !important;
+    transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease !important;
 }
 .btn-nf-play:active, .btn-hero-circle:active, .btn-nf-glass:active, .btn-primary:active,
-.vip-nav-pill:active, .nav-circle-btn:active, .cat-chip:active, .filter-btn:active {
-    transform: scale(0.93) !important;
+.vip-nav-pill:active, .nav-circle-btn:active, .cat-chip:active, .filter-btn:active, .sh-detail-navbtn:active {
+    transition-duration: 0.08s !important;
+    transform: scale(0.90) !important;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.30), 0 0 18px rgba(255, 255, 255, 0.16) !important;
 }
 .cw-glass-card:active, .rail-card:active, .movie-card:active, .settings-menu-item:active {
-    transform: scale(0.97) !important;
+    transition-duration: 0.08s !important;
+    transform: scale(0.955) !important;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.26), 0 8px 24px rgba(0, 0, 0, 0.45) !important;
 }
 nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 </style>
@@ -8651,25 +8725,6 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             <button class="cat-chip" data-cat="amazon-prime-video" onclick="selectCategory(this, 'amazon-prime-video')">Prime Video</button>
             <button class="cat-chip" data-cat="jiohotstar" onclick="selectCategory(this, 'jiohotstar')">JioHotstar</button>
             <button class="cat-chip" data-cat="action-movies" onclick="selectCategory(this, 'action-movies')">Action</button>
-        </div>
-        <div class="smart-strip" id="smartFilterStrip" aria-label="Smart filters">
-            <button class="smart-pill" data-sf="4k" onclick="toggleSmartFilter('4k', this)">4K UHD</button>
-            <button class="smart-pill" data-sf="hindi" onclick="toggleSmartFilter('hindi', this)">Hindi / Dual Audio</button>
-            <button class="smart-pill" data-sf="recent" onclick="toggleSmartFilter('recent', this)">2025–2026</button>
-            <button class="smart-pill" data-sf="imdb7" onclick="toggleSmartFilter('imdb7', this)">IMDb 7+</button>
-            <button class="smart-pill" id="btnSmartClear" onclick="clearSmartFilters()" style="display:none;">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                Clear
-            </button>
-            <button class="smart-pill" id="btnHomeDownloadsPill" onclick="openDownloadsModal()" style="display:inline-flex;align-items:center;gap:5px;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                Downloads <span id="homeDlCountPill">(0)</span>
-            </button>
-            <button class="smart-pill" id="btnHomeHub4kPill" onclick="openHub4kModal()" style="display:inline-flex;align-items:center;gap:5px;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16"/><path d="M17 4v16"/><path d="M2 12h20"/></svg>
-                4K Cinema Vault
-            </button>
-            <button class="smart-pill" id="btnAppVersionChip" onclick="openSettingsModal()" style="margin-left:auto;" title="Settings, Profile, Themes &amp; Updates">Settings &bull; Updates</button>
         </div>
         <div class="search-grid" id="searchGrid"></div>
         <div class="load-more-wrap">
@@ -9566,6 +9621,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 <!-- Floating Frosted Glass Capsule Mobile Dock (<768px) -->
 <nav class="mobile-dock" aria-label="Mobile quick navigation">
     <div class="mobile-dock-grid">
+        <span class="dock-slider" id="dockSlider" aria-hidden="true"></span>
         <button class="dock-btn active" id="dockBtnHome" onclick="goHomeDock()">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l9 7.5V21a1 1 0 0 1-1 1h-5.5v-6.5h-5V22H4a1 1 0 0 1-1-1V10.5L12 3z"/></svg>
             <span>Home</span>
@@ -10059,11 +10115,54 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     let _shPageSeq = 1;
     let _downloadsOpenedFromSettings = false;
+    const _closingTimers = {};
 
     function _markModalOpened(el) {
         if (!el) return;
+        if (_closingTimers[el.id]) {
+            clearTimeout(_closingTimers[el.id]);
+            delete _closingTimers[el.id];
+        }
+        el.classList.remove('sh-page-closing', 'sh-modal-closing');
         el.classList.add('open');
         el.dataset.shSeq = String(++_shPageSeq);
+    }
+
+    function _closeFullPageAnimated(id, afterCb) {
+        const el = document.getElementById(id);
+        if (!el || !el.classList.contains('open')) {
+            if (afterCb) afterCb();
+            return;
+        }
+        if (el.classList.contains('sh-page-visible')) {
+            if (_closingTimers[id]) clearTimeout(_closingTimers[id]);
+            el.classList.add('sh-page-closing');
+            _closingTimers[id] = setTimeout(() => {
+                delete _closingTimers[id];
+                el.classList.remove('sh-page-closing', 'open', 'sh-page-visible');
+                _syncFullPageView();
+                if (afterCb) afterCb();
+            }, 215);
+        } else {
+            el.classList.remove('open', 'sh-page-visible', 'sh-page-closing');
+            _syncFullPageView();
+            if (afterCb) afterCb();
+        }
+    }
+
+    function _closeDialogAnimated(el, afterCb) {
+        if (!el || !el.classList.contains('open')) {
+            if (afterCb) afterCb();
+            return;
+        }
+        const key = el.id || 'dlg';
+        if (_closingTimers[key]) clearTimeout(_closingTimers[key]);
+        el.classList.add('sh-modal-closing');
+        _closingTimers[key] = setTimeout(() => {
+            delete _closingTimers[key];
+            el.classList.remove('sh-modal-closing', 'open');
+            if (afterCb) afterCb();
+        }, 185);
     }
 
     function closeAllDockViews(exceptId) {
@@ -10071,27 +10170,62 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (id === exceptId) return;
             const el = document.getElementById(id);
             if (el) {
-                el.classList.remove('open');
-                el.classList.remove('sh-page-visible');
+                if (_closingTimers[id]) {
+                    clearTimeout(_closingTimers[id]);
+                    delete _closingTimers[id];
+                }
+                el.classList.remove('sh-page-closing', 'open', 'sh-page-visible');
             }
         });
         if (exceptId !== 'downloadsModalOverlay') _downloadsOpenedFromSettings = false;
     }
 
+    function _getTopOpenFullPageId() {
+        let topId = '';
+        let topSeq = -1;
+        SH_FULL_PAGES.forEach(id => {
+            const el = document.getElementById(id);
+            if (el && el.classList.contains('open')) {
+                const seq = Number(el.dataset.shSeq || 0);
+                if (seq >= topSeq) {
+                    topSeq = seq;
+                    topId = id;
+                }
+            }
+        });
+        return topId;
+    }
+
     function goHomeDock() {
-        closeAllDockViews();
         const bar = document.getElementById('mobileSearchBar');
         if (bar) bar.classList.remove('open');
         const topBtn = document.getElementById('btnTopSearchToggle');
         if (topBtn) topBtn.classList.remove('active');
-        _syncFullPageView();
+        const topId = _getTopOpenFullPageId();
         setDockActive(document.getElementById('dockBtnHome'));
-        scrollToEl('heroSpotlight');
+        if (topId) {
+            _closeFullPageAnimated(topId, () => {
+                closeAllDockViews();
+                _syncFullPageView();
+                scrollToEl('heroSpotlight');
+            });
+        } else {
+            closeAllDockViews();
+            _syncFullPageView();
+            scrollToEl('heroSpotlight');
+        }
     }
 
     function setDockActive(btn) {
-        document.querySelectorAll('.mobile-dock .dock-btn').forEach(b => b.classList.remove('active'));
-        if (btn) btn.classList.add('active');
+        const btns = Array.from(document.querySelectorAll('.mobile-dock .dock-btn'));
+        let activeIdx = 0;
+        btns.forEach((b, i) => {
+            const match = Boolean(btn && b === btn);
+            b.classList.toggle('active', match);
+            if (match) activeIdx = i;
+        });
+        const grid = document.querySelector('.mobile-dock-grid');
+        if (grid) grid.style.setProperty('--dock-idx', String(activeIdx));
     }
 
     function toggleMobileSearch(forceOpen) {
@@ -10316,8 +10450,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeQrModal() {
-        document.getElementById('qrModalOverlay').classList.remove('open');
-        setTimeout(_flushDeferredUpdatePopup, 120);
+        const ov = document.getElementById('qrModalOverlay');
+        _closeDialogAnimated(ov, () => setTimeout(_flushDeferredUpdatePopup, 120));
     }
 
     function openTrailerModal() {
@@ -10329,9 +10463,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     function closeTrailerModal() {
         const ov = document.getElementById('trailerModalOverlay');
         const ifr = document.getElementById('trailerIframe');
-        if (ifr) ifr.src = '';
-        if (ov) ov.classList.remove('open');
-        setTimeout(_flushDeferredUpdatePopup, 120);
+        _closeDialogAnimated(ov, () => {
+            if (ifr) ifr.src = '';
+            setTimeout(_flushDeferredUpdatePopup, 120);
+        });
     }
 
     function _upgradeBackdropUrl(url) {
@@ -11625,9 +11760,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             openMovieDetailPage(prev, { fromStack: true });
             return;
         }
-        const ov = document.getElementById('movieDetailPageModal');
-        if (ov) ov.classList.remove('open');
-        _syncFullPageView();
+        _closeFullPageAnimated('movieDetailPageModal');
     }
 
     function playFromDetailPage(startZero) {
@@ -13612,9 +13745,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     function closeVipUnlockModal() {
         pendingVipAction = null;
         currentVipUpgradeMode = false;
-        const ov = document.getElementById('vipUnlockModal');
-        if (ov) ov.classList.remove('open');
-        _syncFullPageView();
+        _closeFullPageAnimated('vipUnlockModal');
     }
 
     async function submitVipKey() {
@@ -13712,9 +13843,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeHub4kModal() {
-        const ov = document.getElementById('hub4kPageModal');
-        if (ov) ov.classList.remove('open');
-        _syncFullPageView();
+        _closeFullPageAnimated('hub4kPageModal');
     }
 
     function openHub4kMovie(movie) {
@@ -13871,33 +14000,17 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             }
         });
         const dockEl = document.querySelector('nav.mobile-dock');
-        const mainParts = [
-            document.getElementById('topNavbar'),
-            document.getElementById('heroSpotlight'),
-            document.querySelector('main.app-shell'),
-            document.getElementById('introSplash')
-        ];
         if (topOpen) {
-            if (!document.body.getAttribute('data-sh-subview')) {
-                _savedMainScrollY = window.scrollY || 0;
-                document.body.setAttribute('data-sh-subview', '1');
-            }
-            mainParts.forEach(el => { if (el) el.classList.add('sh-view-hidden'); });
+            document.body.setAttribute('data-sh-subview', '1');
             if (dockEl) {
                 const keepDock = SH_DOCK_KEEP_BAR_PAGES.has(topOpen.id);
                 dockEl.classList.toggle('sh-view-hidden', !keepDock);
             }
             topOpen.classList.add('sh-page-visible');
-            window.scrollTo(0, 0);
         } else {
-            const wasSub = document.body.getAttribute('data-sh-subview') === '1';
             document.body.removeAttribute('data-sh-subview');
-            mainParts.forEach(el => { if (el) el.classList.remove('sh-view-hidden'); });
             if (dockEl) dockEl.classList.remove('sh-view-hidden');
             setDockActive(document.getElementById('dockBtnHome'));
-            if (wasSub && _savedMainScrollY > 0) {
-                setTimeout(() => window.scrollTo(0, _savedMainScrollY), 10);
-            }
             if (deferredUpdatePopupData) {
                 setTimeout(_flushDeferredUpdatePopup, 120);
             }
@@ -13932,9 +14045,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeSettingsModal() {
-        const ov = document.getElementById('settingsModalOverlay');
-        if (ov) ov.classList.remove('open');
-        _syncFullPageView();
+        _closeFullPageAnimated('settingsModalOverlay');
     }
 
     function openSettingsSubPage(id) {
@@ -13945,9 +14056,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeSubPage(id) {
-        const ov = document.getElementById(id);
-        if (ov) ov.classList.remove('open');
-        _syncFullPageView();
+        _closeFullPageAnimated(id);
     }
 
     function closeAllSettingsPages() {
@@ -14148,8 +14257,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     function closeDownloadPicker() {
         const ov = document.getElementById('downloadPickerModal');
-        if (ov) ov.classList.remove('open');
-        setTimeout(_flushDeferredUpdatePopup, 120);
+        _closeDialogAnimated(ov, () => setTimeout(_flushDeferredUpdatePopup, 120));
     }
 
     function renderDownloadPickerChoices() {
@@ -14453,16 +14561,13 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeDownloadsModal() {
-        const ov = document.getElementById('downloadsModalOverlay');
-        if (ov) ov.classList.remove('open');
         _downloadsOpenedFromSettings = false;
         const activeCnt = Number((userSettingsState.storage && userSettingsState.storage.active_count) || 0);
         if (activeCnt === 0 && offlinePollTimer) {
             clearInterval(offlinePollTimer);
             offlinePollTimer = null;
         }
-        _syncFullPageView();
-        renderLiveDownloadBanner();
+        _closeFullPageAnimated('downloadsModalOverlay', () => renderLiveDownloadBanner());
     }
 
     function _syncDownloadPoller(activeCount) {
@@ -14693,7 +14798,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             const useOta = isAndroidApp() && data.ota_supported && data.py_download_url;
             btn.textContent = useOta ? `Instant Update v${lv}` : `Update to v${lv}`;
         }
-        if (ov) ov.classList.add('open');
+        _markModalOpened(ov);
         _syncFullPageView();
     }
 
@@ -14704,9 +14809,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 startupPopupShownForVer = String(pendingUpdateInfo.latest_version);
             }
         }
-        const ov = document.getElementById('startupUpdateModal');
-        if (ov) ov.classList.remove('open');
-        _syncFullPageView();
+        _closeFullPageAnimated('startupUpdateModal');
     }
 
     function triggerStartupUpdateNow() {
@@ -14730,7 +14833,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     function openUpdateModal(fromSettings) {
         dismissIntro();
         const ov = document.getElementById('updateModalOverlay');
-        if (ov) ov.classList.add('open');
+        _markModalOpened(ov);
         _syncFullPageView();
         const bk = document.getElementById('btnUpdateBackToSettings');
         if (bk) bk.style.display = (fromSettings === false) ? 'inline-flex' : 'inline-flex';
@@ -14738,21 +14841,17 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeUpdateModal() {
-        const ov = document.getElementById('updateModalOverlay');
-        if (ov) ov.classList.remove('open');
         clearInterval(updatePollTimer);
         updatePollTimer = null;
-        _syncFullPageView();
+        _closeFullPageAnimated('updateModalOverlay');
     }
 
     function backFromUpdateToSettings() {
-        const uov = document.getElementById('updateModalOverlay');
-        if (uov) uov.classList.remove('open');
         clearInterval(updatePollTimer);
         updatePollTimer = null;
         const sov = document.getElementById('settingsModalOverlay');
-        if (sov) sov.classList.add('open');
-        _syncFullPageView();
+        _markModalOpened(sov);
+        _closeFullPageAnimated('updateModalOverlay');
     }
 
     function renderUpdateModalState(data) {
@@ -15149,10 +15248,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeRemoteModal() {
-        document.getElementById('remoteModalOverlay').classList.remove('open');
+        const ov = document.getElementById('remoteModalOverlay');
         clearInterval(remoteTimer);
         remoteTimer = null;
-        setTimeout(_flushDeferredUpdatePopup, 120);
+        _closeDialogAnimated(ov, () => setTimeout(_flushDeferredUpdatePopup, 120));
     }
 
     async function pollVlcRemote() {

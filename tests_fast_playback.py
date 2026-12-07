@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.5")
+        self.assertEqual(app.APP_VERSION, "3.0.6")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2331,9 +2331,24 @@ class AppleGlassUiTests(unittest.TestCase):
 
         # Bottom dock stays visible across 4K, Saved/Downloads, Settings tabs + Apple animations
         self.assertIn("SH_DOCK_KEEP_BAR_PAGES", html)
+        self.assertIn("-webkit-tap-highlight-color: transparent;", html)
+        self.assertIn("id=\"dockSlider\"", html)
+        self.assertIn("function _closeFullPageAnimated(", html)
         self.assertIn("@keyframes shAppleSheetIn", html)
+        self.assertIn("@keyframes shAppleSheetOut", html)
         self.assertIn("@keyframes shAppleDialogIn", html)
+        self.assertIn("@keyframes shAppleDialogOut", html)
+        self.assertIn("@keyframes shApplePosterIn", html)
         self.assertIn("@keyframes shAppleTabPop", html)
+
+        # Cluttered catalog smartFilterStrip & duplicate dock shortcuts removed
+        for removed_id in (
+            'id="smartFilterStrip"',
+            'id="btnHomeDownloadsPill"',
+            'id="btnHomeHub4kPill"',
+            'id="btnAppVersionChip"',
+        ):
+            self.assertNotIn(removed_id, html)
 
 
 if __name__ == "__main__":
