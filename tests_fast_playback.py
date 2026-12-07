@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.7")
+        self.assertEqual(app.APP_VERSION, "3.0.8")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2348,6 +2348,383 @@ class AppleGlassUiTests(unittest.TestCase):
         self.assertIn("shAppleTabFadeIn", html)
         self.assertNotIn("closeSettingsModal(); openVipUnlockModal()", html)
         self.assertNotIn('id="smartFilterStrip"', html)
+
+
+class BugfixRegressionTests(unittest.TestCase):
+    def test_hls_run_fetch_slot_succeeds_without_stream_session_prefetch_crash(self):
+        import io
+        payload = b"TSSEG" * 1024
+
+        class _FakeHlsResp:
+            headers = {"Content-Type": "video/mp2t"}
+
+            def __init__(self, data):
+                self._buf = io.BytesIO(data)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read1(self, n=-1):
+                return self._buf.read(n)
+
+            def read(self, n=-1):
+                return self._buf.read(n)
+
+        sess = app.HLSSession("https://cdn.example/master.m3u8")
+        sess.segments = [{"idx": 0, "url": "https://cdn.example/seg0.ts", "dur": 4.0, "disc": False, "key_info": None, "map_url": None, "start_sec": 0.0}]
+        slot = app._HlsSegSlot()
+        sess.in_flight[0] = slot
+        with mock.patch.object(app._HTTP_POOL, "open", return_value=_FakeHlsResp(payload)):
+            sess._run_fetch_slot(0, slot)
+
+        self.assertTrue(slot.done)
+        self.assertIsNone(slot.err, f"Unexpected HLS slot error: {slot.err!r}")
+        self.assertEqual(b"".join(slot.chunks), payload)
+        self.assertIn(0, sess.seg_cache)
+
+    def test_fetch_update_manifest_ignores_faster_stale_raw_cdn_cache(self):
+        import io
+        import json
+
+        class _FakeJsonResp:
+            def __init__(self, body_dict):
+                self._buf = io.BytesIO(json.dumps(body_dict).encode("utf-8"))
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return self._buf.read()
+
+        def _fake_urlopen(req, timeout=8):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if "raw.githubusercontent.com" in url:
+                return _FakeJsonResp({"version": "3.0.6"})
+            if "releases/latest/download/version.json" in url:
+                time.sleep(0.08)
+                return _FakeJsonResp({"version": "3.0.7"})
+            raise AssertionError(f"Unexpected fallback call to {url}")
+
+        cands = app._build_update_feed_candidates("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest")
+        with mock.patch.object(app.urllib.request, "urlopen", side_effect=_fake_urlopen):
+            manifest, err = app._fetch_update_manifest(cands, {"User-Agent": "StreamHub/3.0.6"})
+
+        self.assertIsNone(err)
+        self.assertIsNotNone(manifest)
+        self.assertEqual(manifest.get("version"), "3.0.7")
+
+    def test_resolve_hubcloud_handles_linkshub_and_gdflix_fastcdn_and_busycdn(self):
+        self.assertTrue(app._is_playable_resolved_host("https://links.linkshub.fun/view/8GnybPNfQx"))
+        self.assertTrue(app._is_playable_resolved_host("https://gdflix.vip/file/Z5V8IDRqezX0ewG"))
+
+        linkshub_html = '''
+        <html><head><title>Mookuthi Amman</title></head><body>
+        <a href="https://new3.drivehub.dad/file/5222652">DriveHub</a>
+        <a href="https://gdflix.vip/file/Z5V8IDRqezX0ewG">GDFlix</a>
+        </body></html>
+        '''
+        gdflix_html = '''
+        <html><head><title>Mookuthi.Amman.2022.1080p.mkv - GDFlix</title></head><body>
+        <span id="size">2.82 GB</span>
+        <a href="https://busycdn.instadl.rest/token123">Instant DL [10GBPS]</a>
+        <a href="https://fastcdn-dl.pages.dev/?url=https%3A%2F%2Fpub-79fd5535.r2.dev%2Fmovie.mkv%3Ftoken%3D1">CLOUD DOWNLOAD [R2]</a>
+        </body></html>
+        '''
+
+        class _FakeBusyResp:
+            url = "https://fastdl-one.pages.dev/?url=https://video-downloads.googleusercontent.com/ADGPM2Fast"
+            def __enter__(self):
+                return self
+            def __exit__(self, exc_type, exc, tb):
+                return False
+            def read(self):
+                return b""
+
+        def _fake_fetch(url, referer=None, timeout=8):
+            if "linkshub.fun" in url:
+                return linkshub_html, url
+            if "gdflix." in url:
+                return gdflix_html, "https://new10.gdflix.io/file/Z5V8IDRqezX0ewG"
+            return "", url
+
+        with (
+            mock.patch.object(app, "fetch_html", side_effect=_fake_fetch),
+            mock.patch.object(app._HTTP_POOL, "open", return_value=_FakeBusyResp()),
+            mock.patch.object(app, "check_link_alive", return_value=True),
+            mock.patch.object(app, "_get_probe_bps", return_value=3_500_000.0),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            app._HOP_HTML_CACHE.clear()
+            res = app.resolve_hubcloud("https://links.linkshub.fun/view/8GnybPNfQx")
+
+        self.assertTrue(res.get("success"), f"Expected linkshub -> gdflix to resolve cleanly, got {res}")
+        urls = [m.get("url", "") for m in (res.get("mirrors") or [])]
+        self.assertTrue(any("pub-79fd5535.r2.dev/movie.mkv?token=1" in u for u in urls), f"Missing unwrapped R2 URL in {urls}")
+        self.assertTrue(any("video-downloads.googleusercontent.com/ADGPM2Fast" in u for u in urls), f"Missing unwrapped busycdn Google URL in {urls}")
+
+    def test_parse_4khdhub_movie_preserves_fallback_links_and_prepare_play_target_fails_over(self):
+        html_4k = """
+        <html><head><title>Ranma 1/2 (2024) - 4KHDHub</title></head><body>
+        <div class="download-item">
+          <div class="download-header">Ranma.1.2.1080p.WEB-DL.mkv <code>HEVC</code></div>
+          <span class="badge">1080p</span>
+          <a href="https://hubcloud.mov/drive/dead404">HubCloud</a>
+          <a href="https://hubdrive.space/file/alive_backup">HubDrive</a>
+          1.4 GB
+        </div>
+        </body></html>
+        """
+        with mock.patch.object(app, "_get_post_html_cached", return_value=(html_4k, "https://4khdhub.one/ranma-1-2/")):
+            parsed = app.parse_4khdhub_movie("https://4khdhub.one/ranma-1-2/", decode_gm=False)
+
+        quals = parsed.get("qualities") or []
+        self.assertEqual(len(quals), 1)
+        self.assertIn("https://hubdrive.space/file/alive_backup", quals[0].get("fallback_links") or [])
+
+        called_links = []
+
+        def _fake_resolve(lnk):
+            called_links.append(lnk)
+            if "dead404" in lnk:
+                return {"success": False, "error": "404 Not Found"}
+            return {
+                "success": True,
+                "title": "Ranma 1/2 1080p",
+                "size": "1.4 GB",
+                "sid": "ok1",
+                "stream_url": "https://pub-ok.r2.dev/ranma.mkv",
+                "seek_url": "https://pub-ok.r2.dev/ranma.mkv",
+                "compress_method": 0,
+                "mirrors": [{"type": "r2_dev", "alive": True, "url": "https://pub-ok.r2.dev/ranma.mkv"}],
+            }
+
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "1080p"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", return_value=parsed),
+            mock.patch.object(app, "_resolve_episode_cached", side_effect=_fake_resolve),
+            mock.patch.object(app.StreamSession, "ensure_init", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({
+                "movie_permalink": "https://4khdhub.one/ranma-1-2/",
+                "hdhub_link": "https://hubcloud.mov/drive/dead404",
+            }, srv_port=5050)
+
+        self.assertIsNone(err, f"Expected fallback_links failover to succeed, got err={err}")
+        self.assertTrue(cfg and cfg.get("target"))
+        self.assertEqual(called_links, ["https://hubcloud.mov/drive/dead404", "https://hubdrive.space/file/alive_backup"])
+
+    def test_resolve_hubcloud_does_not_cut_off_second_r2_mirror_early(self):
+        slow_r2 = "https://fsl.r2.cloudflarestorage.com/slow.mkv"
+        fast_r2 = "https://pub-fast123.r2.dev/fast.mkv"
+        fake_html = f"""
+        <html><head><title>CutOff Test.mkv</title></head><body>
+        <span id="size">8.0 GB</span>
+        <a href="{slow_r2}">FSL</a>
+        <a href="{fast_r2}">FSLv2</a>
+        </body></html>
+        """
+
+        def _fake_alive(url):
+            if url == fast_r2:
+                time.sleep(0.55)
+            else:
+                time.sleep(0.02)
+            return True
+
+        def _fake_bps(url):
+            return 300_000.0 if url == slow_r2 else 5_000_000.0
+
+        with (
+            mock.patch.object(app, "fetch_html", return_value=(fake_html, "https://hubcloud.mov/drive/cutoff_r2")),
+            mock.patch.object(app, "check_link_alive", side_effect=_fake_alive),
+            mock.patch.object(app, "_get_probe_bps", side_effect=_fake_bps),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            app._HOP_HTML_CACHE.clear()
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/cutoff_r2")
+
+        self.assertTrue(res.get("success"))
+        self.assertEqual(res.get("stream_url"), fast_r2, f"Expected resolve_hubcloud to wait for second R2 mirror, got {res.get('stream_url')}")
+
+    def test_resolve_hubcloud_rejects_all_dead_mirrors_instead_of_returning_success(self):
+        fake_html = """
+        <html><head><title>Dead Movie.mkv</title></head><body>
+        <span id="size">2.1 GB</span>
+        <a href="https://pub-dead999.r2.dev/dead.mkv">FSL</a>
+        </body></html>
+        """
+        with (
+            mock.patch.object(app, "fetch_html", return_value=(fake_html, "https://hubcloud.mov/drive/dead_all")),
+            mock.patch.object(app, "check_link_alive", return_value=False),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            app._HOP_HTML_CACHE.clear()
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/dead_all")
+
+        self.assertFalse(res.get("success"), f"Expected dead mirrors to return success=False, got {res}")
+
+    def test_stream_subsplit_range_preserves_partial_slice_bytes_instead_of_restarting_from_zero(self):
+        u = "https://pub-r2.example.com/partial.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 2 * 1024 * 1024 * 1024
+        sess.initialized = True
+        payload = bytes((i % 251) for i in range(524288))
+        recover_starts = []
+
+        class _PartialResp:
+            def __init__(self, chunks, fail_after=False):
+                self._chunks = list(chunks)
+                self._fail_after = fail_after
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, n=-1):
+                if self._chunks:
+                    return self._chunks.pop(0)
+                if self._fail_after:
+                    raise ConnectionResetError("mid-slice reset")
+                return b""
+            def read1(self, n=65536):
+                return self.read(n)
+            def close(self):
+                pass
+
+        def _fake_open(pref, rng, cur_pos=0, timeout=6.0, hedges=(2, 3)):
+            if rng == "bytes=0-262143":
+                return _PartialResp([payload[0:262144]]), 206, u
+            if rng == "bytes=262144-524287":
+                # Delivers 196608 bytes then drops TCP connection before completing the last 64KB
+                return _PartialResp([payload[262144:262144 + 65536], payload[262144 + 65536:262144 + 131072], payload[262144 + 131072:262144 + 196608]], fail_after=True), 206, u
+            sp, ep = rng[6:].split("-", 1)
+            s_i, e_i = int(sp), int(ep)
+            recover_starts.append(s_i)
+            return _PartialResp([payload[s_i:e_i + 1]]), 206, u
+
+        out = bytearray()
+        with mock.patch.object(sess, "open_seek_range", side_effect=_fake_open):
+            wrote = sess._stream_subsplit_range(0, 524287, u, 2, out.extend, timeout=2.0)
+
+        self.assertEqual(wrote, len(payload))
+        self.assertEqual(bytes(out), payload)
+        self.assertEqual(recover_starts, [262144 + 196608], f"Should recover only trailing gap, got starts={recover_starts}")
+
+    def test_http_pool_uses_fifo_and_drops_throttled_slow_socket(self):
+        pool = app._HttpPool()
+        c1 = mock.MagicMock()
+        c1.sock = mock.MagicMock()
+        c2 = mock.MagicMock()
+        c2.sock = mock.MagicMock()
+        key = ("https", "pub-fifo.r2.dev", 443)
+        pool._release(key, c1)
+        pool._release(key, c2)
+
+        got_conn, _, reused = pool._acquire("https", "pub-fifo.r2.dev", 443, 5.0)
+        self.assertTrue(reused)
+        self.assertIs(got_conn, c1, "Pool should rotate connections FIFO instead of pinning LIFO slow socket")
+
+        # Slow throttled response (<80 KB/s across >=64KB read over >0.35s) must close instead of re-pooling
+        slow_resp = mock.MagicMock()
+        slow_resp.status = 206
+        slow_resp.reason = "Partial Content"
+        slow_resp.headers = {}
+        slow_resp.will_close = False
+        slow_resp.isclosed.return_value = True
+        slow_resp.read1.return_value = b"A" * 65536
+        slow_resp.read.return_value = b"A" * 65536
+        slow_conn = mock.MagicMock()
+        slow_conn.sock = mock.MagicMock()
+        wrapped = app._PooledHTTPResponse(pool, ("https", "slow.r2.dev", 443), slow_conn, slow_resp, "https://slow.r2.dev/x.mkv")
+        wrapped._rx_t0 = time.monotonic() - 1.2  # simulate 65KB taking 1.2s (~54 KB/s)
+        wrapped.read(65536)
+        wrapped.close()
+        self.assertNotIn(("https", "slow.r2.dev", 443), pool._idle, "Throttled slow socket must be retired, not re-pooled")
+
+    def test_stream_parallel_blocks_retries_block_recovery_without_downgrading_on_transient_failure(self):
+        import io
+        u = "https://pub-retry.r2.dev/movie.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 5 * 1024 * 1024
+        sess.initialized = True
+        blk_sz = app.LRU_BLOCK_SIZE
+        blk1_data = b"B" * blk_sz
+        blk2_data = b"C" * blk_sz
+        sess.put_lru_bytes(2 * blk_sz, blk2_data)
+
+        class _DummyH:
+            close_connection = False
+            def __init__(self):
+                self.wfile = io.BytesIO()
+            _stream_parallel_blocks = app.RequestHandler._stream_parallel_blocks
+
+        h = _DummyH()
+        empty_slot = app._StreamBlockSlot()
+        empty_slot.done = True
+        empty_slot.err = RuntimeError("transient hiccup")
+        recovery_attempts = {"n": 0}
+
+        def _fake_start(blk_idx, *a, **kw):
+            if blk_idx == 1:
+                return None, empty_slot
+            return sess.lru.get(blk_idx), None
+
+        class _RecResp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, n=-1):
+                if self._pos >= len(blk1_data):
+                    return b""
+                chunk = blk1_data[self._pos:self._pos + n]
+                self._pos += len(chunk)
+                return chunk
+            def __init__(self):
+                self._pos = 0
+            read1 = read
+            def close(self):
+                pass
+
+        def _fake_open_seek(*a, **kw):
+            recovery_attempts["n"] += 1
+            if recovery_attempts["n"] == 1:
+                raise TimeoutError("transient timeout")
+            return _RecResp(), 206, u
+
+        with (
+            mock.patch.object(sess, "_start_or_get_block_slot", side_effect=_fake_start),
+            mock.patch.object(sess, "prefetch_ahead", return_value=None),
+            mock.patch.object(sess, "open_seek_range", side_effect=_fake_open_seek),
+        ):
+            nxt = h._stream_parallel_blocks(sess, u, blk_sz, 3 * blk_sz - 1)
+
+        self.assertGreaterEqual(recovery_attempts["n"], 2)
+        self.assertEqual(nxt, 3 * blk_sz, f"Transient block 1 failure must recover and continue parallel block 2, got nxt={nxt}")
+        self.assertEqual(h.wfile.getvalue(), blk1_data + blk2_data)
+
+    def test_4k_throttled_foreground_uses_6_parallel_parts_when_allowed(self):
+        u = "https://pub-4k-slow.r2.dev/4k.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 15 * 1024 * 1024 * 1024
+        sess.initialized = True
+        sess.record_mirror_bw(u, 200_000.0)
+        slot = app._StreamBlockSlot()
+        seen_parts = []
+        with (
+            mock.patch.object(sess, "_stream_subsplit_range", side_effect=lambda s, e, p, n, emit, **kw: seen_parts.append(n) or emit(b"X" * (e - s + 1)) or (e - s + 1)),
+            mock.patch.object(sess, "prefetch_ahead", return_value=None),
+        ):
+            sess._run_block_slot(1, app.LRU_BLOCK_SIZE, slot, u, is_foreground=True)
+
+        self.assertEqual(seen_parts, [6], f"Expected 6 foreground parallel sockets on throttled 4K mirror, got {seen_parts}")
 
 
 if __name__ == "__main__":

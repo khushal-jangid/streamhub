@@ -53,6 +53,7 @@ _DOH_CACHE = {}        # {host_lower: (mono_ts, [ip_str, ...])}
 _DOH_EVENTS = {}       # {host_lower: threading.Event}
 _DOH_PRIORITY_DOMAINS = (
     'hdhub4u', '4khdhub', 'hblinks', 'hubcloud', 'hubdrive', 'hubcdn',
+    'linkshub', 'gdflix', 'busycdn', 'r2.dev', 'r2.cloudflarestorage.com',
     'pingora.fyi', 'gamerxyt', 'hdstream4u', 'gadgetsweb', 'cryptonewz', 'fsl',
     'greenmotors', 'github.com', 'githubusercontent.com', 'raw.githubusercontent.com',
     'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'api.github.com'
@@ -212,7 +213,7 @@ def _interleave_ip_infos(infos, host_l, port_int):
     now = time.monotonic()
     with _NET_CACHE_LOCK:
         good_ent = _GOOD_IP_CACHE.get((host_l, port_int))
-        good_ip = good_ent[1] if (good_ent and (now - good_ent[0]) < 180.0) else None
+        good_ip = good_ent[1] if (good_ent and (now - good_ent[0]) < 45.0) else None
         bad_set = {ip for (ip, p), exp in _BAD_IP_UNTIL.items() if p == port_int and exp > now}
 
     dedup = []
@@ -235,7 +236,7 @@ def _interleave_ip_infos(infos, host_l, port_int):
     mixed.extend(v4[len(v6):] + v6[len(v4):])
     return good_list + mixed + bad_list, bool(good_list)
 
-def _race_connect_infos(infos, host_l, port_int, t_eff, is_default_to, source_address=None, cached_good_ip=None, stagger_sec=0.20):
+def _race_connect_infos(infos, host_l, port_int, t_eff, is_default_to, source_address=None, cached_good_ip=None, stagger_sec=0.12):
     """Races multiple candidate sockaddr tuples with RFC-8305 Happy Eyeballs stagger and updates IP health cache."""
     cand_infos = infos[:6]
     winner = [None, None]
@@ -295,7 +296,7 @@ def _race_connect_infos(infos, host_l, port_int, t_eff, is_default_to, source_ad
             active[0] += 1
         threading.Thread(target=_try_one, args=(inf, max(1.5, min(t_eff, 6.0))), daemon=True).start()
         if idx + 1 < len(cand_infos):
-            step = 0.45 if (idx == 0 and cached_good_ip and inf[4][0] == cached_good_ip) else stagger_sec
+            step = 0.15 if (idx == 0 and cached_good_ip and inf[4][0] == cached_good_ip) else stagger_sec
             with cond:
                 cond.wait(timeout=min(step, max(0.05, deadline - time.monotonic())))
                 if winner[0] is not None:
@@ -404,7 +405,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.7"
+APP_VERSION = "3.0.8"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -534,15 +535,21 @@ class _PooledHTTPResponse:
         self.headers = resp.headers
         self.url = final_url
         self._closed = False
+        self._rx_bytes = 0
+        self._rx_t0 = time.monotonic()
 
     def read(self, amt=None):
-        return self._resp.read(amt)
+        d = self._resp.read(amt)
+        if d:
+            self._rx_bytes += len(d)
+        return d
 
     def read1(self, amt=65536):
         fn = getattr(self._resp, 'read1', None)
-        if fn is not None:
-            return fn(amt)
-        return self._resp.read(amt)
+        d = fn(amt) if fn is not None else self._resp.read(amt)
+        if d:
+            self._rx_bytes += len(d)
+        return d
 
     def close(self):
         if self._closed:
@@ -554,8 +561,11 @@ class _PooledHTTPResponse:
         self._resp = None
         reusable = False
         try:
+            rx_dt = max(0.001, time.monotonic() - self._rx_t0)
+            throttled = (self._rx_bytes >= 65536 and rx_dt >= 0.35 and (self._rx_bytes / rx_dt) < 80_000.0)
             reusable = bool(
-                conn is not None
+                not throttled
+                and conn is not None
                 and conn.sock is not None
                 and resp is not None
                 and not resp.will_close
@@ -615,7 +625,7 @@ class _HttpPool:
         with self._lock:
             bucket = self._idle.get(key)
             while bucket:
-                conn, ts = bucket.pop()
+                conn, ts = bucket.pop(0)
                 if (now - ts) <= self._idle_ttl and getattr(conn, 'sock', None) is not None:
                     if not bucket:
                         self._idle.pop(key, None)
@@ -874,7 +884,7 @@ def is_range_capable(url):
     """Returns True if the upstream host supports HTTP byte-range (206) seeking."""
     return bool(url) and 'video-downloads.googleusercontent.com' not in url
 
-def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), timeout=12):
+def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), timeout=12, retries=2):
     """Opens an upstream stream, using staged hedged retries on workers.dev to bypass 403 quota rotation."""
     safe_url = make_safe_url(url)
     is_worker = '.workers.dev/' in safe_url
@@ -891,7 +901,7 @@ def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), tim
 
     if not is_worker:
         last_err = None
-        for _ in range(2):
+        for _ in range(max(1, int(retries or 1))):
             try:
                 return _single_attempt()
             except urllib.error.HTTPError as he:
@@ -1329,7 +1339,7 @@ class StreamSession:
         self._handoff_ts = 0.0
         self._prefetch_inflight = set()
         self._active_slots = {}
-        self._prefetch_sem = threading.Semaphore(6)
+        self._prefetch_sem = threading.Semaphore(4)
         self._pf_roll_lock = threading.Lock()
         self._pf_roll_target = None
         self._mirror_bw_lock = threading.Lock()
@@ -1485,10 +1495,12 @@ class StreamSession:
         """Opens a byte-range request, rejecting silent HTTP 200 full-file fallbacks and failing over fast."""
         last_err = None
         last_416 = None
-        for cand_url in self.seek_candidates(primary_seek):
+        cands = self.seek_candidates(primary_seek)
+        per_cand_retries = 1 if len(cands) > 1 else 2
+        for cand_url in cands:
             try:
                 eff_hedges = (1,) if '.workers.dev/' in cand_url else hedges
-                resp, st = open_upstream_range(cand_url, range_hdr=range_hdr, hedges=eff_hedges, timeout=timeout)
+                resp, st = open_upstream_range(cand_url, range_hdr=range_hdr, hedges=eff_hedges, timeout=timeout, retries=per_cand_retries)
                 if cur_pos > 0 and st == 200:
                     # Upstream ignored Range and returned byte 0; never corrupt a seek response
                     try:
@@ -1582,10 +1594,10 @@ class StreamSession:
                             self.upstream_range(0, head_len - 1),
                             cur_pos=0,
                             hedges=(3, 4),
-                            timeout=6,
+                            timeout=4.0,
                         )
                     else:
-                        resp, st = open_upstream_range(self.stream_url, timeout=7)
+                        resp, st = open_upstream_range(self.stream_url, timeout=5.0)
                     keep_handoff = False
                     try:
                         if st not in (200, 206):
@@ -1861,14 +1873,17 @@ class StreamSession:
         with resp_r:
             if st_r in (200, 206):
                 read_fn = getattr(resp_r, 'read1', resp_r.read)
-                while got_r < exp_r:
-                    if check_abort and check_abort():
-                        break
-                    chunk_r = read_fn(min(65536, exp_r - got_r))
-                    if not chunk_r:
-                        break
-                    on_bytes(chunk_r)
-                    got_r += len(chunk_r)
+                try:
+                    while got_r < exp_r:
+                        if check_abort and check_abort():
+                            break
+                        chunk_r = read_fn(min(65536, exp_r - got_r))
+                        if not chunk_r:
+                            break
+                        on_bytes(chunk_r)
+                        got_r += len(chunk_r)
+                except Exception:
+                    pass
         if got_r > 0 and used_r:
             self.record_mirror_bw(used_r, got_r / max(0.004, time.monotonic() - t_r))
         return got_r
@@ -1891,7 +1906,7 @@ class StreamSession:
                 p_end = range_end if (p_idx == n_parts - 1) else (range_start + ((p_idx + 1) * part_sz) - 1)
                 p_exp = p_end - p_start + 1
                 p_pref = cands_all[p_idx % len(cands_all)] if cands_all else primary_seek
-                p_box = {'data': b'', 'used_u': '', 'dt': 0.0}
+                p_box = {'lock': threading.Lock(), 'chunks': [], 'got': 0, 'last_rx': time.monotonic(), 'data': b'', 'used_u': '', 'dt': 0.0}
                 extra_boxes.append((p_start, p_end, p_exp, p_box))
 
                 def _fetch_sub(s_b=p_start, e_b=p_end, exp_b=p_exp, pref_u=p_pref, box=p_box):
@@ -1909,7 +1924,6 @@ class StreamSession:
                         with r_s:
                             if st_s in (200, 206):
                                 read_s = getattr(r_s, 'read1', r_s.read)
-                                buf_s = []
                                 got_s = 0
                                 while got_s < exp_b:
                                     if check_abort and check_abort():
@@ -1917,16 +1931,18 @@ class StreamSession:
                                     d_c = read_s(min(65536, exp_b - got_s))
                                     if not d_c:
                                         break
-                                    buf_s.append(d_c)
-                                    got_s += len(d_c)
-                                d_s = b''.join(buf_s)
-                                if d_s and not (check_abort and check_abort()):
+                                    take_c = d_c[:exp_b - got_s]
+                                    with box['lock']:
+                                        box['chunks'].append(take_c)
+                                        box['got'] += len(take_c)
+                                        box['last_rx'] = time.monotonic()
+                                    got_s += len(take_c)
+                                if got_s > 0 and not (check_abort and check_abort()):
                                     dt_s = max(0.004, time.monotonic() - t_s)
-                                    box['data'] = d_s[:exp_b]
                                     box['used_u'] = u_s
                                     box['dt'] = dt_s
                                     if u_s:
-                                        self.record_mirror_bw(u_s, len(box['data']) / dt_s)
+                                        self.record_mirror_bw(u_s, got_s / dt_s)
                     except Exception:
                         pass
 
@@ -1984,20 +2000,27 @@ class StreamSession:
                 pass
 
         if extra_threads and first_got >= first_exp:
-            join_deadline = t0 + max(timeout + 1.5, 6.0)
+            stall_limit = max(float(timeout) + 0.5, 5.5)
+            hard_slice_cap = max(float(timeout) * 2.5, 14.0)
             for th_s, (p_start, p_end, p_exp, p_box) in zip(extra_threads, extra_boxes):
                 if check_abort and check_abort():
                     break
+                wait_start = time.monotonic()
                 while th_s.is_alive():
                     if check_abort and check_abort():
                         break
-                    rem_j = join_deadline - time.monotonic()
-                    if rem_j <= 0:
+                    now_j = time.monotonic()
+                    with p_box['lock']:
+                        idle_for = now_j - p_box['last_rx']
+                    if idle_for >= stall_limit or (now_j - wait_start) >= hard_slice_cap:
                         break
-                    th_s.join(timeout=min(0.1, rem_j))
+                    rem_j = min(stall_limit - idle_for, hard_slice_cap - (now_j - wait_start))
+                    th_s.join(timeout=min(0.1, max(0.01, rem_j)))
                 if check_abort and check_abort():
                     break
-                d_p = p_box['data']
+                with p_box['lock']:
+                    d_p = b''.join(p_box['chunks'])[:p_exp]
+                    p_box['data'] = d_p
                 if d_p:
                     emitted += len(d_p)
                     on_bytes(d_p)
@@ -2043,7 +2066,7 @@ class StreamSession:
             if blk_end < blk_start:
                 return
             expected_len = blk_end - blk_start + 1
-            eff_max = max_split_parts if max_split_parts is not None else ((4 if self.is_heavy_4k() else 4) if is_foreground else 1)
+            eff_max = max_split_parts if max_split_parts is not None else (6 if is_foreground else 1)
             n_parts = self.compute_parallel_parts(expected_len, max_parts=eff_max, min_chunk=128 * 1024, primary_seek=primary_seek) if expected_len >= 768 * 1024 else 1
 
             def _emit_slot_bytes(chunk):
@@ -2158,7 +2181,7 @@ class StreamSession:
             if worker_only:
                 near_split = 1
             elif 0.0 < top_bps < lim_4x:
-                near_split = 3 if (heavy_4k and idx_i < 3) else 2
+                near_split = 3 if (heavy_4k and idx_i < 2) else 2
             elif top_bps == 0.0 or top_bps < lim_2x:
                 near_split = 2
             else:
@@ -2541,16 +2564,6 @@ class HLSSession:
             with slot.cond:
                 slot.done = True
                 slot.cond.notify_all()
-            # Keep the conveyor-belt pipeline stocked up to lookahead_blocks ahead of active playback
-            fg_pos = self.current_fg_pos()
-            if fg_pos >= 0 and (epoch is None or epoch == self.current_seek_epoch()) and not slot.err:
-                with self._pf_roll_lock:
-                    roll = self._pf_roll_target
-                if roll and (roll[0] == epoch or epoch is None):
-                    _, r_seek, r_max_end = roll
-                    roll_start = ((fg_pos // LRU_BLOCK_SIZE) + 1) * LRU_BLOCK_SIZE
-                    if r_max_end is None or roll_start <= r_max_end:
-                        self.prefetch_ahead(roll_start, r_seek, blocks=self.lookahead_blocks(), max_end=r_max_end, epoch=roll[0])
         except Exception as exc:
             with slot.cond:
                 slot.err = exc
@@ -2803,19 +2816,32 @@ def parse_remote_zip(zip_url):
         print("[RemoteZIP] Parse error:", e)
         return 0, []
 
+def _unwrap_redirect_query_url(url_str):
+    """Extracts nested ?url= or ?link= HTTP target from intermediate CDN redirectors."""
+    try:
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(str(url_str or '').strip()).query)
+        for key in ('link', 'url'):
+            vals = qs.get(key) or []
+            if vals and str(vals[0]).startswith('http'):
+                return vals[0]
+    except Exception:
+        pass
+    return None
+
 def resolve_gpdl(gpdl_url, referer=None):
-    """Follows GPDL redirect to cryptonewz and extracts direct Google UserContent CDN link."""
+    """Follows GPDL/BusyCDN redirect and extracts direct Google CDN or unwrapped link."""
+    direct = _unwrap_redirect_query_url(gpdl_url)
+    if direct:
+        return direct
     try:
         headers = {
             'User-Agent': USER_AGENT,
             'Referer': referer or 'https://gamerxyt.com/'
         }
         with _HTTP_POOL.open('GET', gpdl_url, headers=headers, timeout=5) as resp:
-            final_url = resp.url
-            parsed = urllib.parse.urlparse(final_url)
-            qs = urllib.parse.parse_qs(parsed.query)
-            if 'link' in qs and qs['link'][0].startswith('http'):
-                return qs['link'][0]
+            final_direct = _unwrap_redirect_query_url(resp.url)
+            if final_direct:
+                return final_direct
             html = resp.read().decode('utf-8', errors='ignore')
             m = re.search(r'href=["\'](https?://video-downloads\.googleusercontent\.com/[^"\']+)["\']', html)
             if m:
@@ -3049,6 +3075,22 @@ def search_4khdhub(query, page=1, limit=24):
         print("[4KHub Search] error:", e)
         return []
 
+_4KHDHUB_LINK_RE = re.compile(
+    r'href=["\'](https?://(?:greenmotors\.|hubcloud\.|hubdrive\.|hubcdn\.|hblinks\.|hdstream4u\.|gdflix\.|(?:[a-z0-9-]+\.)?linkshub\.)[^"\'\s]+)["\']',
+    re.I,
+)
+
+def _resolve_4khdhub_links(link_list, gm_map, decode_gm):
+    """Decodes greenmotors tokens across all mirror links and returns ordered unique playable links."""
+    resolved = []
+    seen_l = set()
+    for u in (link_list or []):
+        cand = gm_map.get(u, u)
+        if cand and cand not in seen_l and (_is_playable_resolved_host(cand) or (not decode_gm and 'greenmotors.' in cand.lower())):
+            seen_l.add(cand)
+            resolved.append(cand)
+    return resolved
+
 def _parse_4khdhub_series(post_url, html, decode_gm=True):
     """Parser for 4khdhub.one web series (Season ZIP packs + Individual Episode streams + per-episode qualities)."""
     t_m = re.search(r'<title>(.*?)</title>', html, re.I | re.S)
@@ -3066,7 +3108,7 @@ def _parse_4khdhub_series(post_url, html, decode_gm=True):
     if cp_start != -1:
         cp_sec = html[cp_start:ep_start] if ep_start > cp_start else html[cp_start:]
         for blk in re.split(r'<div[^>]*class=["\'][^"\']*\bdownload-item\b[^"\']*["\'][^>]*>', cp_sec)[1:]:
-            links = re.findall(r'href=["\'](https?://(?:greenmotors\.|hubcloud\.|hubdrive\.|hubcdn\.|hblinks\.)[a-z]+/[^"\'\s]+)["\']', blk, re.I)
+            links = _4KHDHUB_LINK_RE.findall(blk)
             if not links:
                 continue
             hdr_m = re.search(r'<div[^>]*class=["\'][^"\']*download-header[^"\']*["\'][^>]*>(.*?)</div>', blk, re.S)
@@ -3099,7 +3141,7 @@ def _parse_4khdhub_series(post_url, html, decode_gm=True):
 
             eps = []
             for e_blk in re.split(r'<div[^>]*class=["\'][^"\']*episode-download-item[^"\']*["\'][^>]*>', s_blk)[1:]:
-                links = re.findall(r'href=["\'](https?://(?:greenmotors\.|hubcloud\.|hubdrive\.|hubcdn\.|hblinks\.)[a-z]+/[^"\'\s]+)["\']', e_blk, re.I)
+                links = _4KHDHUB_LINK_RE.findall(e_blk)
                 if not links:
                     continue
                 ft_m = re.search(r'class=["\']episode-file-title["\'][^>]*>(.*?)</div>', e_blk, re.S)
@@ -3130,22 +3172,17 @@ def _parse_4khdhub_series(post_url, html, decode_gm=True):
     else:
         gm_map = {}
 
-    def _pick_decoded(link_list):
-        for u in (link_list or []):
-            cand = gm_map.get(u, u)
-            if cand and (_is_playable_resolved_host(cand) or (not decode_gm and 'greenmotors.' in cand.lower())):
-                return cand
-        return link_list[0] if link_list else ''
-
     for p in packs:
-        dec = _pick_decoded(p.get('fallback_links') or [p['link']])
-        if dec:
-            p['link'] = dec
+        dec_list = _resolve_4khdhub_links(p.get('fallback_links') or [p['link']], gm_map, decode_gm)
+        if dec_list:
+            p['link'] = dec_list[0]
+            p['fallback_links'] = dec_list
     for s in seasons:
         for e in s['episodes']:
-            dec = _pick_decoded(e.get('fallback_links') or [e['link']])
-            if dec:
-                e['link'] = dec
+            dec_list = _resolve_4khdhub_links(e.get('fallback_links') or [e['link']], gm_map, decode_gm)
+            if dec_list:
+                e['link'] = dec_list[0]
+                e['fallback_links'] = dec_list
 
     # Map matching (season, ep_label) across quality tiers so In-Player Quality & Auto ABR work for series episodes too!
     ep_variants_map = {}
@@ -3155,7 +3192,11 @@ def _parse_4khdhub_series(post_url, html, decode_gm=True):
         for e in s['episodes']:
             k = (s_key, str(e.get('ep_label') or '').upper())
             q_lbl = f"{s.get('title', '')} • {e.get('size', '')}".strip(' •')
-            ep_variants_map.setdefault(k, []).append({'title': q_lbl, 'link': e['link']})
+            ep_variants_map.setdefault(k, []).append({
+                'title': q_lbl,
+                'link': e['link'],
+                'fallback_links': list(e.get('fallback_links') or []),
+            })
     for s in seasons:
         s_tag = re.search(r'(?:S|Season\s*)0*(\d+)', str(s.get('title') or ''), re.I)
         s_key = s_tag.group(1) if s_tag else '1'
@@ -3185,7 +3226,7 @@ def _parse_4khdhub_series(post_url, html, decode_gm=True):
         "title": series_title,
         "seasons": seasons,
         "packs": packs,
-        "qualities": [{"title": p["title"], "link": p["link"]} for p in packs],
+        "qualities": [{"title": p["title"], "link": p["link"], "fallback_links": list(p.get("fallback_links") or [])} for p in packs],
     }
 
 def parse_4khdhub_movie(post_url, decode_gm=True):
@@ -3206,7 +3247,7 @@ def parse_4khdhub_movie(post_url, decode_gm=True):
             dl_blocks = re.findall(r'<div[^>]*class=["\'][^"\']*download-item[^"\']*["\'][^>]*>(.*?)(?=<div[^>]*class=["\'][^"\']*download-item|\Z)', html, re.DOTALL)
 
         for block in dl_blocks:
-            gm_links = re.findall(r'href=["\'](https?://(?:greenmotors\.|hubcloud\.|hubdrive\.|hubcdn\.|hblinks\.|hdstream4u\.)[a-z]+/[^"\'\s]+)["\']', block, re.I)
+            gm_links = _4KHDHUB_LINK_RE.findall(block)
             if not gm_links:
                 continue
             g_link = gm_links[0]
@@ -3234,15 +3275,10 @@ def parse_4khdhub_movie(post_url, decode_gm=True):
             gm_map = {}
         qualities = []
         for label, links in parsed_items:
-            resolved = None
-            for u in links:
-                cand = gm_map.get(u, u)
-                if cand and (_is_playable_resolved_host(cand) or (not decode_gm and 'greenmotors.' in cand.lower())):
-                    resolved = cand
-                    break
-            if resolved:
+            resolved_links = _resolve_4khdhub_links(links, gm_map, decode_gm)
+            if resolved_links:
                 tag = "[4K HDR]" if ('2160p' in label.lower() or '4k' in label.lower()) else "[HD Stream]"
-                qualities.append({"title": f"{tag} {label}", "link": resolved})
+                qualities.append({"title": f"{tag} {label}", "link": resolved_links[0], "fallback_links": resolved_links})
 
         def _rank_4k_sort_key(q):
             t_str = str(q.get('title', '') or '')
@@ -4224,14 +4260,39 @@ def _fetch_update_manifest(cands, headers):
     if len(direct_cands) > 1:
         ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(direct_cands))
         try:
-            futs = {ex.submit(_fetch_one, u): u for u in direct_cands}
-            for fut in concurrent.futures.as_completed(futs):
-                try:
-                    parsed = fut.result()
-                    if parsed is not None:
-                        return parsed, None
-                except Exception as exc:
-                    last_err = exc
+            futs = {ex.submit(_fetch_one, u): (idx, u) for idx, u in enumerate(direct_cands)}
+            pending = set(futs.keys())
+            valid_results = []
+            has_canonical = False
+            grace_deadline = None
+            is_cdn = lambda u_str: 'raw.githubusercontent.com' in str(u_str).lower()
+            while pending:
+                canonical_pending = any(not is_cdn(futs[f][1]) for f in pending)
+                if valid_results and (has_canonical or not canonical_pending):
+                    break
+                wait_timeout = None if not valid_results else max(0.0, grace_deadline - time.monotonic())
+                done, pending = concurrent.futures.wait(
+                    pending,
+                    timeout=wait_timeout,
+                    return_when=concurrent.futures.FIRST_COMPLETED,
+                )
+                if not done:
+                    break
+                for fut in done:
+                    idx, cand_u = futs[fut]
+                    try:
+                        parsed = fut.result()
+                        if parsed is not None:
+                            ver_key = _parse_ver_tuple(parsed.get('version') or parsed.get('tag_name') or '0')
+                            valid_results.append((ver_key, -idx, parsed))
+                            if not is_cdn(cand_u):
+                                has_canonical = True
+                            elif grace_deadline is None:
+                                grace_deadline = time.monotonic() + 2.5
+                    except Exception as exc:
+                        last_err = exc
+            if valid_results:
+                return max(valid_results, key=lambda item: (item[0], item[1]))[2], None
         finally:
             ex.shutdown(wait=False, cancel_futures=True)
         fallback_cands = api_cands
@@ -4618,7 +4679,7 @@ def _clean_tag_text(raw_html):
     txt = _html.unescape(re.sub(r'<[^>]+>', ' ', raw_html))
     return re.sub(r'\s+', ' ', txt).strip()
 
-_PLAYABLE_HOSTS = ('hubcloud', 'hubdrive', 'hubcdn', 'hdstream4u', 'hblinks')
+_PLAYABLE_HOSTS = ('hubcloud', 'hubdrive', 'hubcdn', 'hdstream4u', 'hblinks', 'linkshub', 'gdflix')
 _DIRECT_STREAM_DOMAINS = ('r2.dev', 'r2.cloudflarestorage.com', 'workers.dev', 'pixeldrain', 'googleusercontent.com')
 _SKIP_LINK_WORDS = ('admin', 'login', 'register', 'telegram', 'whatsapp', 'facebook', 'twitter', 'instagram', '4khdhub', 'snvhost', 'imdb.com', 'how-to')
 
@@ -5263,6 +5324,18 @@ def resolve_hubcloud(input_url):
                 print(f"[Resolver] Picked best HBLInks quality: {best_target}")
                 return resolve_hubcloud(best_target)
 
+        # Step 0c: LinksHub wrapper -> follow GDFlix / HubCloud / HubDrive target
+        if 'linkshub.' in current_url.lower():
+            lh_cands = re.findall(r'href=["\'](https?://(?:[a-z0-9-]+\.)?(?:gdflix|hubcloud|hubdrive|hubcdn|hblinks)\.[a-z0-9.-]+/[^"\'\s<>]+)["\']', html, re.I)
+            lh_cands = [u.replace('&amp;', '&') for u in lh_cands if not any(b in u.lower() for b in ('/login', '/privacy', '/terms', '/copyright', 'how-to'))]
+            lh_cands.sort(key=lambda u: 0 if 'gdflix.' in u.lower() else (1 if 'hubcloud.' in u.lower() else 2))
+            for lh_tgt in lh_cands:
+                res_lh = resolve_hubcloud(lh_tgt)
+                if res_lh and res_lh.get('success'):
+                    return res_lh
+            if lh_cands:
+                return {"success": False, "error": "LinksHub mirrors unreachable"}
+
         # Step 1: Follow HubDrive -> HubCloud before extracting title/size (HubCloud has clean id="size" and filename)
         m_hubcloud = re.search(r'href=["\'](https?://hubcloud\.[a-z]+/drive/[^"\'\s]+)["\']', html)
         if m_hubcloud and '/drive/admin' not in m_hubcloud.group(1):
@@ -5274,11 +5347,11 @@ def resolve_hubcloud(input_url):
         title_m = re.search(r'<title>(.*?)</title>', html, re.I)
         raw_title = _html.unescape(title_m.group(1)).strip() if title_m else "4K Movie Stream"
         movie_title = re.sub(
-            r'^\s*(?:HDHub4u|4KHDHub|HubCloud|HubDrive|StreamHub)\s*[|:-]\s*',
+            r'^\s*(?:HDHub4u|4KHDHub|HubCloud|HubDrive|GDFlix|DriveHub|StreamHub)\s*[|:-]\s*',
             '', raw_title, flags=re.I
         ).strip()
         movie_title = re.sub(
-            r'\s*[-|]\s*(HDHub4u|4KHDHub|HubCloud|HubDrive|StreamHub|Watch Online|Free Download)(\.[a-z]+)?(\.mkv|\.mp4)?.*$',
+            r'\s*[-|]\s*(HDHub4u|4KHDHub|HubCloud|HubDrive|GDFlix|DriveHub|StreamHub|Watch Online|Free Download)(\.[a-z]+)?(\.mkv|\.mp4)?.*$',
             '', movie_title, flags=re.I
         ).strip()
         movie_title = re.sub(r'(\.mkv|\.mp4)$', '', movie_title, flags=re.I).strip()
@@ -5349,7 +5422,7 @@ def resolve_hubcloud(input_url):
             else:
                 _queue_spec('worker', w_url, '⚡ [Full Seeking] Cloudflare Worker Server (Original 4K 60FPS MKV)', None, False)
 
-        # G. Check for hbplay.pages.dev base64 links (decodes to high-speed R2 stream)
+        # G. Check for hbplay / fastcdn-dl / fastdl-one query-wrapped links & GDFlix BusyCDN redirects
         for m in re.finditer(r'href=["\']https?://hbplay\.pages\.dev/\?u=([a-zA-Z0-9+/=]+)["\']', html):
             try:
                 dec_u = make_safe_url(base64.b64decode(m.group(1)).decode('utf-8', errors='ignore'))
@@ -5357,6 +5430,18 @@ def resolve_hubcloud(input_url):
                     _queue_spec('r2', dec_u, '⚡ [Full Seeking] Cloudflare R2 Server', None, False)
             except Exception:
                 pass
+        for m in re.finditer(r'href=["\'](https?://(?:fastcdn-dl|fastdl-one)\.pages\.dev/\?[^"\'\s<>]+)["\']', html, re.I):
+            raw_wrap = _html.unescape(m.group(1))
+            unwrapped = _unwrap_redirect_query_url(raw_wrap)
+            if unwrapped:
+                u_safe = make_safe_url(unwrapped)
+                ul = u_safe.lower()
+                if 'r2.dev' in ul or 'r2.cloudflarestorage.com' in ul:
+                    _queue_spec('r2_dev', u_safe, '⚡ [Full Seeking] Cloudflare R2 Direct Server', None, False)
+                elif 'googleusercontent.com' in ul:
+                    _queue_spec('google_cdn', u_safe, '[10Gbps] Google High-Speed Server (Original 4K 60FPS MKV)', None, False)
+        for m in re.finditer(r'href=["\'](https?://busycdn\.[a-z0-9.-]+/[^"\'\s<>]+)["\']', html, re.I):
+            _queue_spec('google_cdn', _html.unescape(m.group(1)), '[10Gbps] Google High-Speed Server (Original 4K 60FPS MKV)', current_url, True)
 
         # H. Check for PixelDrain links (supports native HTTP 206 seeking)
         for m in re.finditer(r'href=["\'](https?://pixeldrain\.(?:dev|com)/u/([a-zA-Z0-9]+))["\']', html):
@@ -5417,10 +5502,12 @@ def resolve_hubcloud(input_url):
                             )
                             if is_zip:
                                 target_grace = t_now + 1.2
+                            elif r2_still_pending:
+                                # Keep another R2 mirror alive long enough to win over a slower FSL/Google mirror
+                                target_grace = t_now + (1.25 if has_fast_r2 else 2.6)
                             elif has_fast_r2:
                                 target_grace = t_now + 0.35
-                            elif r2_still_pending or (probed.get('type') in ('r2', 'r2_dev') and 0.0 < float(probed.get('bps') or 0.0) < 250_000.0):
-                                # Never let worker or google_cdn cut off an in-flight R2 mirror probe early
+                            elif probed.get('type') in ('r2', 'r2_dev') and 0.0 < float(probed.get('bps') or 0.0) < 250_000.0:
                                 target_grace = t_now + 2.6
                             else:
                                 target_grace = t_now + 0.45
@@ -5565,9 +5652,13 @@ def resolve_hubcloud(input_url):
             seek_stream_url = worker_m['url']
         else:
             working_mirrors = [m for m in mirrors if m['alive']]
-            best_stream_url = working_mirrors[0]['url'] if working_mirrors else (mirrors[0]['url'] if mirrors else None)
+            pending_fallbacks = [m for m in mirrors if '[Pending Fallback]' in str(m.get('name') or '')]
+            best_stream_url = (
+                working_mirrors[0]['url'] if working_mirrors
+                else (pending_fallbacks[0]['url'] if pending_fallbacks else None)
+            )
             seek_cand = worker_m or pd_m or r2_m
-            seek_stream_url = seek_cand['url'] if seek_cand else (best_stream_url if is_range_capable(best_stream_url) else None)
+            seek_stream_url = seek_cand['url'] if seek_cand else (best_stream_url if (best_stream_url and is_range_capable(best_stream_url)) else None)
 
         if not best_stream_url:
             return {
@@ -15806,36 +15897,49 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     return None
 
                 if cur_pos <= blk_limit:
-                    # Recover only this single block via mirror failover instead of downgrading rest of 30GB movie to 1 socket
-                    try:
-                        rec_r, rec_st, rec_u = sess.open_seek_range(primary_seek, sess.upstream_range(cur_pos, blk_limit), cur_pos=cur_pos, timeout=6.0)
-                        if rec_st in (200, 206):
-                            if not headers_dispatched:
-                                send_headers_fn()
-                                headers_dispatched = True
-                            with rec_r:
-                                read_fn = getattr(rec_r, 'read1', rec_r.read)
-                                while cur_pos <= blk_limit:
-                                    if _aborted():
-                                        self.close_connection = True
-                                        return None
-                                    d_rec = read_fn(min(65536, blk_limit - cur_pos + 1))
-                                    if not d_rec:
-                                        break
-                                    self.wfile.write(d_rec)
-                                    chunks_written += 1
-                                    cur_pos += len(d_rec)
-                                    sess.note_foreground_progress(cur_pos)
-                            if cur_pos > blk_limit:
-                                continue
-                        else:
-                            rec_r.close()
-                            sess.record_error("upstream", rec_st, f"Block recovery HTTP {rec_st}")
-                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                        raise
-                    except Exception as exc:
-                        code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
-                        sess.record_error("upstream", code_v, str(exc))
+                    # Recover only this single block via mirror failover (up to 2 attempts) instead of downgrading rest of movie to 1 socket
+                    rec_done = False
+                    for _rec_try in range(2):
+                        if cur_pos > blk_limit:
+                            rec_done = True
+                            break
+                        rec_u = ''
+                        try:
+                            rec_r, rec_st, rec_u = sess.open_seek_range(primary_seek, sess.upstream_range(cur_pos, blk_limit), cur_pos=cur_pos, timeout=5.0)
+                            if rec_st in (200, 206):
+                                if not headers_dispatched:
+                                    send_headers_fn()
+                                    headers_dispatched = True
+                                with rec_r:
+                                    read_fn = getattr(rec_r, 'read1', rec_r.read)
+                                    while cur_pos <= blk_limit:
+                                        if _aborted():
+                                            self.close_connection = True
+                                            return None
+                                        d_rec = read_fn(min(65536, blk_limit - cur_pos + 1))
+                                        if not d_rec:
+                                            break
+                                        self.wfile.write(d_rec)
+                                        chunks_written += 1
+                                        cur_pos += len(d_rec)
+                                        sess.note_foreground_progress(cur_pos)
+                                if cur_pos > blk_limit:
+                                    rec_done = True
+                                    break
+                            else:
+                                rec_r.close()
+                                if rec_u:
+                                    sess.mark_mirror_failed(rec_u)
+                                sess.record_error("upstream", rec_st, f"Block recovery HTTP {rec_st}")
+                        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                            raise
+                        except Exception as exc:
+                            if rec_u:
+                                sess.mark_mirror_failed(rec_u)
+                            code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
+                            sess.record_error("upstream", code_v, str(exc))
+                    if rec_done:
+                        continue
                     return cur_pos
             return cur_pos
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
@@ -16175,7 +16279,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     if eff_end is None or first_blk_end < eff_end:
                         init_pf = 2 if (start_byte == 0 and sess.is_heavy_4k()) else sess.lookahead_blocks()
                         sess.prefetch_ahead(LRU_BLOCK_SIZE, range_primary, blocks=init_pf, max_end=max_pf_end, epoch=fg_epoch)
-                    n_b0_parts = sess.compute_parallel_parts(first_blk_end - cur_pos + 1, max_parts=4, min_chunk=128 * 1024, primary_seek=range_primary)
+                    n_b0_parts = sess.compute_parallel_parts(first_blk_end - cur_pos + 1, max_parts=6, min_chunk=128 * 1024, primary_seek=range_primary)
                     if n_b0_parts > 1:
                         b0_chunks = 0
                         b0_cache = bytearray() if (start_byte == 0 and first_blk_end == LRU_BLOCK_SIZE - 1) else None
@@ -17611,8 +17715,14 @@ def _build_quality_options_from_list(qualities_raw, active_idx=-1, active_link='
             continue
         seen.add(lnk)
         meta = _parse_quality_option_meta(raw_t)
+        fb_list = []
+        if isinstance(q, dict):
+            for fu in (q.get('fallback_links') or []):
+                fus = str(fu or '').strip()
+                if fus and fus not in fb_list:
+                    fb_list.append(fus)
         idx = len(out)
-        is_act = (idx == active_idx) or (bool(act_l) and lnk == act_l)
+        is_act = (idx == active_idx) or (bool(act_l) and (lnk == act_l or act_l in fb_list))
         out.append({
             'id': idx,
             'label': meta['label'],
@@ -17622,6 +17732,7 @@ def _build_quality_options_from_list(qualities_raw, active_idx=-1, active_link='
             'size_gb': meta['size_gb'],
             'raw_title': raw_t,
             'hdhub_link': lnk,
+            'fallback_links': fb_list,
             'stream_url': str((q or {}).get('stream_url', '') or ''),
             'sid': str((q or {}).get('sid', '') or ''),
             'compress_method': int((q or {}).get('compress_method', 0) or 0) if isinstance(q, dict) else 0,
@@ -18075,8 +18186,36 @@ def _prepare_play_target(body, srv_port=None):
         elif hdhub_link:
             cand_links = [(0, hdhub_link, '')]
         else:
+            cand_links = []
+        if not cand_links:
             err_detail = (details_obj or {}).get('error') or 'No active stream link found for this movie'
             return None, {"success": False, "message": err_detail}
+
+        # Expand each quality/episode candidate with any mirror fallback_links (e.g. HubCloud 404 -> HubDrive)
+        body_fbs = [str(u).strip() for u in (body.get('fallback_links') or []) if str(u or '').strip()]
+        ep_fb_by_link = {}
+        for sea in ((details_obj or {}).get('seasons') or []):
+            for ep_item in (sea.get('episodes') or []):
+                el = str(ep_item.get('link') or '').strip()
+                efbs = [str(u).strip() for u in (ep_item.get('fallback_links') or []) if str(u or '').strip()]
+                if el and efbs:
+                    ep_fb_by_link[el] = efbs
+        expanded_cands = []
+        seen_cands = set()
+        for idx_q, prim_u, q_lbl in cand_links:
+            extras = []
+            if quality_options and 0 <= idx_q < len(quality_options):
+                extras.extend(quality_options[idx_q].get('fallback_links') or [])
+            if prim_u in ep_fb_by_link:
+                extras.extend(ep_fb_by_link[prim_u])
+            if prim_u == hdhub_link and body_fbs:
+                extras.extend(body_fbs)
+            for cand_u in [prim_u] + extras:
+                cu = str(cand_u or '').strip()
+                if cu and cu not in seen_cands:
+                    seen_cands.add(cu)
+                    expanded_cands.append((idx_q, cu, q_lbl))
+        cand_links = expanded_cands
 
         def _pick_mirror_for_resolved(r_obj, s_backups):
             m_list = list(r_obj.get('mirrors') or [])
