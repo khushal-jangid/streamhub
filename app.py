@@ -405,7 +405,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.1.0"
+APP_VERSION = "3.1.1"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -4249,36 +4249,20 @@ _COMING_SOON_CACHE = {"ts": 0.0, "payload": None}
 _COMING_SOON_VALID_STATUSES = ("in_progress", "testing", "planned")
 _DEFAULT_COMING_SOON_FEATURES = [
     {
-        "id": "pinch-zoom",
-        "title": "Pinch-to-Zoom Player",
-        "description": "Two-finger pinch gesture to switch smoothly between Best Fit and Fill Screen.",
-        "category": "Player",
-        "status": "in_progress",
-        "target_version": "v3.1.0",
-    },
-    {
-        "id": "hold-2x-speed",
-        "title": "Hold-for-2x Speed",
-        "description": "Press and hold anywhere on the player screen for smooth 2.0x speed with a Liquid Glass pill.",
-        "category": "Player",
-        "status": "in_progress",
-        "target_version": "v3.1.0",
-    },
-    {
         "id": "next-ep-preload",
         "title": "Next Episode Silent Pre-Load",
         "description": "Pre-buffer the next episode stream in the background during the final minutes for near-instant switching.",
         "category": "Streaming",
-        "status": "planned",
-        "target_version": "v3.1.0",
+        "status": "in_progress",
+        "target_version": "v3.1.2",
     },
     {
         "id": "mkv-chapters",
         "title": "MKV Chapters & Seekbar Markers",
         "description": "Display chapter dots and scene labels along the player seekbar for long 4K movies.",
         "category": "Player",
-        "status": "planned",
-        "target_version": "v3.1.0",
+        "status": "in_progress",
+        "target_version": "v3.1.2",
     },
     {
         "id": "tv-dpad-mode",
@@ -4286,7 +4270,7 @@ _DEFAULT_COMING_SOON_FEATURES = [
         "description": "Full D-Pad remote navigation with Apple Glass focus rings for Android TV and Fire TV Stick.",
         "category": "Big Screen",
         "status": "planned",
-        "target_version": "v3.1.x",
+        "target_version": "v3.2.0",
     },
     {
         "id": "cinema-filters",
@@ -4294,7 +4278,7 @@ _DEFAULT_COMING_SOON_FEATURES = [
         "description": "One-tap Daylight Boost, OLED Dark, and Vivid color presets for bright or dark viewing.",
         "category": "Experience",
         "status": "planned",
-        "target_version": "v3.1.x",
+        "target_version": "v3.2.0",
     },
     {
         "id": "online-subtitles",
@@ -4302,7 +4286,7 @@ _DEFAULT_COMING_SOON_FEATURES = [
         "description": "Search and apply external SRT subtitles (Hindi, English & Dual) directly from the player sheet.",
         "category": "Player",
         "status": "planned",
-        "target_version": "v3.1.x",
+        "target_version": "v3.2.0",
     },
     {
         "id": "pip-mode",
@@ -4310,7 +4294,23 @@ _DEFAULT_COMING_SOON_FEATURES = [
         "description": "Keep playback floating in a mini window when switching to other apps on Android.",
         "category": "Player",
         "status": "planned",
-        "target_version": "v3.1.x",
+        "target_version": "v3.2.0",
+    },
+    {
+        "id": "sleep-timer",
+        "title": "Smart Sleep Timer",
+        "description": "Auto-pause playback after 15, 30, 60 minutes or at the end of the current episode.",
+        "category": "Player",
+        "status": "planned",
+        "target_version": "v3.2.x",
+    },
+    {
+        "id": "subtitle-style",
+        "title": "Custom Subtitle Styling",
+        "description": "Adjust subtitle font size, background box opacity, and edge outline right inside the player.",
+        "category": "Player",
+        "status": "planned",
+        "target_version": "v3.2.x",
     },
 ]
 

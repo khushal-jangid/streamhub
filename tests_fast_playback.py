@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.1.0")
+        self.assertEqual(app.APP_VERSION, "3.1.1")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2882,15 +2882,15 @@ class ComingSoonTests(unittest.TestCase):
         self.assertEqual(res_mix["features"][0]["id"], "ok1")
         self.assertEqual(res_mix["features"][0]["status"], "testing")
 
-    def test_coming_soon_v3010_allows_ota_from_v309_apk(self):
+    def test_coming_soon_manifest_version_and_min_apk_valid(self):
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "dist", "version.json"), "r", encoding="utf-8") as f:
             manifest = json.load(f)
         self.assertGreaterEqual(
             tuple(int(x) for x in manifest.get("version", "0.0.0").split(".")[:3]),
-            (3, 0, 10),
+            (3, 1, 1),
         )
-        self.assertLessEqual(int(manifest.get("min_apk_version_code", 999)), 37)
+        self.assertGreaterEqual(int(manifest.get("min_apk_version_code", 0)), 40)
 
     def test_coming_soon_http_endpoint(self):
         import urllib.request
@@ -3177,7 +3177,7 @@ class NetflixReelDetailTests(unittest.TestCase):
         with open(os.path.join(base_dir, "dist", "version.json"), "r", encoding="utf-8") as f:
             manifest = json.load(f)
         self.assertEqual(manifest.get("version"), app.APP_VERSION)
-        self.assertLessEqual(int(manifest.get("min_apk_version_code", 999)), 37)
+        self.assertGreaterEqual(int(manifest.get("min_apk_version_code", 0)), 40)
 
 
 class AppleHigPolishTests(unittest.TestCase):
