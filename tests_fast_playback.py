@@ -3176,8 +3176,46 @@ class NetflixReelDetailTests(unittest.TestCase):
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "dist", "version.json"), "r", encoding="utf-8") as f:
             manifest = json.load(f)
-        self.assertEqual(manifest.get("version"), "3.1.0")
+        self.assertEqual(manifest.get("version"), app.APP_VERSION)
         self.assertLessEqual(int(manifest.get("min_apk_version_code", 999)), 37)
+
+
+class AppleHigPolishTests(unittest.TestCase):
+    def test_mobile_touch_targets_and_placeholder_contrast(self):
+        html = app.HTML_PAGE
+        gc_slice = html[html.index(".sh-glass-circle {"):html.index(".sh-glass-circle:active")]
+        self.assertIn("width: 44px; height: 44px;", gc_slice)
+
+        dl_slice = html[html.index(".sh-ep-dl-btn {"):html.index(".sh-ep-prog-track {")]
+        self.assertIn("width: 36px; height: 36px;", dl_slice)
+
+        del_slice = html[html.index(".shelf-del {"):html.index(".shelf-del:hover")]
+        self.assertIn("width: 32px; height: 32px;", del_slice)
+
+        fav_slice = html[html.index(".fav-btn {"):html.index(".fav-btn.faved")]
+        self.assertIn("width: 36px; height: 36px;", fav_slice)
+
+        self.assertNotIn(".input-group input::placeholder { color: #64748b; }", html)
+        self.assertIn(".input-group input::placeholder { color: #94a3b8; }", html)
+
+    def test_type_floor_single_blur_and_accessibility_media_queries(self):
+        html = app.HTML_PAGE
+        for sub_11px in (
+            "font-size: 0.64rem !important;",
+            "font-size: 0.66rem;",
+            "font-size: 0.67rem;",
+            "font-size: 0.69rem; color: #94a3b8;",
+        ):
+            self.assertNotIn(sub_11px, html, f"Sub-11px HIG floor violation found: {sub_11px}")
+
+        self.assertNotIn("filter: blur(14px) brightness(0.42);", html)
+        self.assertIn("filter: brightness(0.42);", html)
+        self.assertIn("prefers-reduced-transparency: reduce", html)
+        self.assertIn("prefers-contrast: more", html)
+        self.assertIn("function _prefersReducedMotion(", html)
+
+        sync_slice = html[html.index("function _syncDetailMediaLayers("):html.index("function toggleDetailReelMute(")]
+        self.assertIn("_prefersReducedMotion()", sync_slice)
 
 
 if __name__ == "__main__":
