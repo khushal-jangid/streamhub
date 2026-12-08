@@ -7648,111 +7648,285 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
 .remote-btn-play { background: linear-gradient(135deg, var(--vlc), var(--netflix)); border: none; color: #fff; }
 .range-slider { width: 100%; accent-color: var(--netflix); cursor: pointer; height: 6px; }
 
-/* ── Netflix / Prime Movie Detail Page ───────────────────────── */
-.modal-overlay.sh-full-page .settings-dialog.sh-detail-shell {
-    max-width: 960px !important;
+/* ── Netflix Reel-Style 2-Stage Movie & Series Detail UI ───────── */
+@keyframes shReelKenBurns {
+    0% { transform: scale(1.02) translate3d(0, 0, 0); }
+    50% { transform: scale(1.09) translate3d(-1.5%, -1%, 0); }
+    100% { transform: scale(1.02) translate3d(0, 0, 0); }
 }
-#movieDetailPageModal .settings-dialog { background: var(--bg) !important; }
-.sh-detail-hero {
-    position: relative; min-height: 290px; overflow: hidden;
-    display: flex; flex-direction: column; justify-content: flex-end;
-    background: #06070c;
+@keyframes shEqBounce {
+    0%, 100% { transform: scaleY(0.45); }
+    50% { transform: scaleY(1); }
+}
+#movieDetailPageModal {
+    background: #07090f !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+}
+.modal-overlay.sh-full-page .settings-dialog.sh-detail-shell {
+    max-width: 540px !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    position: relative !important;
+    overflow: hidden !important;
+    background: #07090f !important;
+    margin: 0 auto !important;
+}
+.sh-reel-stage {
+    position: absolute; inset: 0; z-index: 1;
+    display: flex; flex-direction: column; overflow: hidden; background: #07090f;
+}
+.sh-reel-media {
+    position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+    transition: filter 0.34s ease, transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .sh-detail-backdrop {
-    position: absolute; inset: -8px; background-size: cover; background-position: center 20%;
-    opacity: 0.46; transform: scale(1.04);
-    pointer-events: none;
+    position: absolute; inset: -10px; background-size: cover; background-position: center 20%;
+    opacity: 0.88; transform: scale(1.03); pointer-events: none;
+}
+.sh-detail-backdrop.is-animated {
+    animation: shReelKenBurns 18s ease-in-out infinite;
+}
+.sh-reel-iframe {
+    position: absolute; top: 50%; left: 50%;
+    width: 178vh; height: 100vh; min-width: 100%; min-height: 100%;
+    transform: translate(-50%, -50%); border: 0; pointer-events: none;
 }
 .sh-detail-scrim {
-    position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(180deg, rgba(5,6,11,0.72) 0%, rgba(5,6,11,0.35) 38%, rgba(5,6,11,0.92) 84%, var(--bg) 100%);
+    position: absolute; inset: 0; pointer-events: none; z-index: 2;
+    background: linear-gradient(180deg, rgba(6,8,14,0.68) 0%, rgba(6,8,14,0.08) 32%, rgba(6,8,14,0.52) 56%, rgba(6,8,14,0.94) 79%, #07090f 100%);
 }
-.sh-detail-topbar {
-    position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; padding: 12px 14px;
+.sh-reel-top {
+    position: relative; z-index: 3;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 0;
 }
-.sh-detail-topbar-title {
-    flex: 1; min-width: 0; text-align: center; font-size: 0.85rem; font-weight: 700; color: rgba(255,255,255,0.85);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.sh-reel-prog-track {
+    height: 3px; border-radius: 999px; background: rgba(255,255,255,0.22); overflow: hidden; margin-bottom: 12px;
 }
-.sh-detail-navbtn {
-    display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 12px;
-    border-radius: 999px; border: 1px solid rgba(255,255,255,0.18);
-    background: rgba(9,11,18,0.68); backdrop-filter: blur(10px);
-    color: #fff; font-size: 0.78rem; font-weight: 700; cursor: pointer; flex-shrink: 0;
+.sh-reel-prog-fill {
+    width: 34%; height: 100%; border-radius: 999px; background: #ffffff; transition: width 0.4s ease;
 }
-.sh-detail-navbtn.active { background: rgba(229,9,20,0.86); border-color: rgba(255,255,255,0.3); }
-.sh-detail-hero-inner {
-    position: relative; z-index: 2; display: flex; gap: 14px; align-items: flex-end;
-    padding: 18px 16px 16px;
+.sh-reel-btns { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sh-glass-circle {
+    width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.20);
+    background: rgba(15, 20, 32, 0.68); backdrop-filter: blur(10px);
+    color: #ffffff; display: grid; place-items: center; cursor: pointer;
+    transition: transform 0.2s ease, background-color 0.16s ease;
 }
-.sh-detail-poster {
-    width: 104px; aspect-ratio: 2/3; object-fit: cover; border-radius: 10px; flex-shrink: 0;
-    border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 14px 32px rgba(0,0,0,0.75);
-    background: var(--surface-2);
+.sh-glass-circle:active { transform: scale(0.90); }
+.sh-reel-bottom {
+    position: relative; z-index: 3; margin-top: auto;
+    padding: 0 18px calc(18px + env(safe-area-inset-bottom));
+    transition: opacity 0.22s ease;
 }
-.sh-detail-hero-meta { flex: 1; min-width: 0; }
-.sh-detail-kicker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.sh-reel-kicker {
+    font-size: 0.7rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase;
+    color: #ef4444; margin-bottom: 4px;
+}
+.sh-reel-title {
+    font-size: 1.9rem; font-weight: 900; line-height: 1.08; letter-spacing: -0.6px;
+    color: #ffffff; margin-bottom: 10px; word-break: break-word;
+}
+.sh-detail-kicker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .sh-detail-pill {
-    display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 5px;
-    font-size: 0.66rem; font-weight: 800; letter-spacing: 0.3px;
-    background: rgba(255,255,255,0.12); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.14);
+    display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 6px;
+    font-size: 0.67rem; font-weight: 700; letter-spacing: 0.2px;
+    background: rgba(255,255,255,0.13); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.14);
 }
 .sh-detail-pill.red { background: var(--netflix); border-color: transparent; color: #fff; }
+.sh-reel-summary {
+    font-size: 0.8rem; line-height: 1.44; color: #cbd5e1; margin-bottom: 15px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sh-reel-actions, .sh-detail-actions { display: flex; align-items: center; gap: 10px; }
+.sh-white-play-pill {
+    flex: 1 1 auto; min-width: 0; height: 46px; padding: 0 18px; border-radius: 999px; border: none;
+    background: #ffffff; color: #090b10; font-size: 0.9rem; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+    transition: transform 0.16s ease, opacity 0.16s ease;
+}
+.sh-white-play-pill:active { transform: scale(0.97); }
+.sh-circle-action {
+    width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.19); background: rgba(255,255,255,0.13);
+    color: #ffffff; display: grid; place-items: center; cursor: pointer;
+    transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+.sh-circle-action:active { transform: scale(0.90); }
+.sh-circle-action.active {
+    background: rgba(229,9,20,0.28); border-color: rgba(248,113,113,0.65); color: #fca5a5;
+}
+.sh-swipe-prompt {
+    width: 100%; margin-top: 14px; padding: 6px 10px; border: none; background: transparent;
+    color: rgba(255,255,255,0.82); font-size: 0.74rem; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+
+/* Stage 2: Blurred Details Sheet */
+.sh-detail-sheet-overlay {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    transform: translate3d(0, 100%, 0); opacity: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(12,15,24,0.68), rgba(8,10,16,0.92) 34%, rgba(7,9,15,0.97));
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    padding: calc(8px + env(safe-area-inset-top)) 16px calc(38px + env(safe-area-inset-bottom));
+    transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.22s ease;
+}
+#movieDetailPageModal.is-sheet-open .sh-detail-sheet-overlay {
+    transform: translate3d(0, 0, 0); opacity: 1; pointer-events: auto;
+}
+#movieDetailPageModal.is-sheet-open .sh-reel-bottom {
+    opacity: 0; pointer-events: none;
+}
+#movieDetailPageModal.is-sheet-open .sh-reel-media {
+    filter: blur(14px) brightness(0.42);
+    transform: scale(1.06);
+}
+.sh-sheet-grabber {
+    width: 40px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.30);
+    margin: 0 auto 10px; cursor: pointer; flex-shrink: 0;
+}
+.sh-sheet-topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-shrink: 0;
+}
+.sh-mini-row {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-shrink: 0;
+}
+.sh-mini-player {
+    width: 88px; height: 76px; border-radius: 14px; flex-shrink: 0; overflow: hidden;
+    position: relative; border: 1px solid rgba(255,255,255,0.22);
+    background: #0f172a; box-shadow: 0 10px 24px rgba(0,0,0,0.52); cursor: pointer;
+}
+.sh-mini-player img, .sh-mini-player iframe {
+    width: 100%; height: 100%; object-fit: cover; border: 0; pointer-events: none; display: block;
+}
+.sh-mini-prog {
+    position: absolute; left: 6px; right: 6px; bottom: 5px; height: 2.5px;
+    border-radius: 999px; background: rgba(255,255,255,0.26); overflow: hidden; pointer-events: none;
+}
+.sh-mini-prog > span { display: block; width: 42%; height: 100%; background: #ffffff; border-radius: 999px; }
+.sh-eq-line {
+    display: flex; align-items: center; gap: 6px; font-size: 0.7rem; font-weight: 700; color: #e2e8f0; margin-bottom: 3px;
+}
+.sh-eq-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; }
+.sh-eq-bars span {
+    width: 2px; background: #ef4444; border-radius: 2px; transform-origin: bottom;
+    animation: shEqBounce 0.9s ease-in-out infinite;
+}
+.sh-eq-bars span:nth-child(2) { animation-delay: 0.18s; }
+.sh-eq-bars span:nth-child(3) { animation-delay: 0.34s; }
 .sh-detail-title {
-    font-size: 1.28rem; font-weight: 900; line-height: 1.22; color: #fff;
-    letter-spacing: -0.3px; margin-bottom: 8px; word-break: break-word;
+    font-size: 1.32rem; font-weight: 900; line-height: 1.18; color: #fff;
+    letter-spacing: -0.4px; margin-bottom: 6px; word-break: break-word;
 }
-.sh-detail-stat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.sh-detail-stat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sh-detail-resume-chip {
-    font-size: 0.72rem; font-weight: 700; color: #fde68a;
+    font-size: 0.69rem; font-weight: 700; color: #fde68a;
     background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.35);
-    padding: 3px 8px; border-radius: 6px;
+    padding: 2px 8px; border-radius: 6px;
 }
-.sh-detail-body { padding: 8px 14px 48px; display: flex; flex-direction: column; gap: 14px; }
-.sh-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.sh-detail-play-btn {
-    flex: 1 1 210px; min-height: 48px; padding: 11px 18px; border-radius: 10px; border: none;
-    background: var(--netflix); color: #fff; font-size: 0.95rem; font-weight: 800;
-    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    box-shadow: 0 10px 26px rgba(229,9,20,0.34);
+.sh-detail-info-card {
+    margin-top: 13px; padding: 13px 14px; border-radius: 16px;
+    background: rgba(255,255,255,0.065); border: 1px solid rgba(255,255,255,0.12);
 }
-.sh-detail-play-btn:active { transform: scale(0.985); }
-.sh-detail-sec-btn {
-    flex: 1 1 130px; min-height: 46px; padding: 10px 14px; border-radius: 10px;
-    border: 1px solid var(--border-strong); background: var(--surface-solid); color: var(--text);
-    font-size: 0.85rem; font-weight: 700; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+.sh-detail-story { font-size: 0.79rem; line-height: 1.48; color: #cbd5e1; margin: 0; }
+.sh-detail-story.is-clamped {
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
-.sh-detail-sec-btn:active { transform: scale(0.985); }
+.sh-story-toggle {
+    background: none; border: none; color: #ffffff; font-size: 0.75rem; font-weight: 700;
+    cursor: pointer; padding: 2px 0 0; margin-top: 3px;
+}
+.sh-credits-grid {
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 12px;
+    margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.09);
+}
+.sh-cred-lbl { font-size: 0.66rem; font-weight: 700; color: #94a3b8; margin-bottom: 2px; }
+.sh-cred-val { font-size: 0.74rem; font-weight: 600; color: #f8fafc; line-height: 1.32; word-break: break-word; }
 .sh-detail-qualities-wrap {
-    background: var(--surface-solid); border: 1px solid var(--border);
-    border-radius: 12px; padding: 11px 12px;
+    margin-top: 11px; background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.11);
+    border-radius: 14px; padding: 10px 12px;
 }
 .sh-detail-sec-head {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font-size: 0.84rem; font-weight: 800; color: var(--text);
+    font-size: 0.88rem; font-weight: 800; color: #ffffff;
 }
-.sh-detail-q-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.sh-detail-q-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .sh-q-chip {
-    padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border-strong);
-    background: var(--bg); color: var(--text-muted); font-size: 0.76rem; font-weight: 700;
+    padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 0.72rem; font-weight: 700;
     cursor: pointer; transition: border-color 0.14s, background 0.14s, color 0.14s;
 }
-.sh-q-chip.active {
-    background: rgba(229,9,20,0.18); border-color: var(--netflix); color: #fff;
+.sh-q-chip.active { background: rgba(229,9,20,0.22); border-color: #ef4444; color: #fff; }
+.sh-q-chip.locked-4k { border-color: rgba(234,179,8,0.42); color: #fde047; background: rgba(234,179,8,0.08); }
+.sh-detail-tabs {
+    margin-top: 14px; display: flex; align-items: center; gap: 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.11); flex-shrink: 0;
 }
-.sh-q-chip.locked-4k {
-    border-color: rgba(234,179,8,0.42); color: #fde047; background: rgba(234,179,8,0.08);
+.sh-detail-tab {
+    background: none; border: none; color: #94a3b8; font-size: 0.82rem; font-weight: 700;
+    padding: 6px 0 9px; position: relative; cursor: pointer; white-space: nowrap;
 }
-.sh-detail-story { font-size: 0.84rem; line-height: 1.55; color: var(--text-muted); }
-.sh-detail-more { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
+.sh-detail-tab.active { color: #ffffff; }
+.sh-detail-tab.active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2.5px;
+    background: #e50914; border-radius: 999px;
+}
+.sh-detail-season-select {
+    width: auto !important; max-width: 175px; padding: 5px 11px !important; border-radius: 999px !important;
+    font-size: 0.74rem !important; font-weight: 700 !important;
+    background: rgba(255,255,255,0.09) !important; border: 1px solid rgba(255,255,255,0.16) !important;
+    color: #f8fafc !important;
+}
+.sh-ep-carousel {
+    display: flex; flex-direction: row; gap: 11px;
+    overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+    padding: 4px 2px 10px; scrollbar-width: none;
+}
+.sh-ep-carousel::-webkit-scrollbar { display: none; }
+.sh-ep-card {
+    flex: 0 0 186px; scroll-snap-align: start;
+    display: flex; flex-direction: column; cursor: pointer; min-width: 0;
+}
+.sh-ep-thumb-wrap {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.15); background: linear-gradient(135deg, #1e293b, #0b1120);
+}
+.sh-ep-card.active .sh-ep-thumb-wrap {
+    border-color: #ef4444; box-shadow: 0 0 0 1px rgba(239,68,68,0.4);
+}
+.sh-ep-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.88; }
+.sh-ep-thumb-grad {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.05) 55%, rgba(0,0,0,0.68) 100%);
+}
+.sh-ep-dl-btn {
+    position: absolute; top: 7px; right: 7px; z-index: 2; width: 28px; height: 28px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.20); background: rgba(9,11,18,0.74); color: #ffffff;
+    display: grid; place-items: center; cursor: pointer;
+}
+.sh-ep-prog-track {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.22);
+}
+.sh-ep-prog-fill { height: 100%; background: #e50914; transition: width 0.25s ease; }
+.sh-ep-title {
+    font-size: 0.78rem; font-weight: 700; color: #ffffff; margin-top: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sh-ep-meta { font-size: 0.69rem; color: #94a3b8; margin-top: 2px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.sh-detail-more { margin-top: 12px; }
+.sh-trailer-card {
+    display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 14px;
+    background: rgba(255,255,255,0.065); border: 1px solid rgba(255,255,255,0.12);
+    cursor: pointer; width: 100%; text-align: left; color: #ffffff; margin-bottom: 10px;
+}
 @media (min-width: 680px) {
-    .sh-detail-hero { min-height: 340px; }
-    .sh-detail-hero-inner { padding: 24px 22px 20px; gap: 18px; }
-    .sh-detail-poster { width: 132px; }
-    .sh-detail-title { font-size: 1.65rem; }
-    .sh-detail-body { padding: 12px 22px 56px; }
+    .sh-reel-title { font-size: 2.15rem; }
+    .sh-detail-title { font-size: 1.52rem; }
+    .sh-ep-card { flex: 0 0 210px; }
 }
 
 /* ── Responsive & Overflow Safety Guards (Phone / Tablet / PC) ── */
@@ -8718,14 +8892,11 @@ body[data-sh-subview="1"]::before {
 .modal-overlay.open.sh-modal-closing .modal-box {
     animation: shAppleDialogOut 0.18s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
-#movieDetailPageModal.sh-page-visible .sh-detail-poster {
-    animation: shApplePosterIn 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+#movieDetailPageModal.sh-page-visible .sh-reel-title {
+    animation: shAppleFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-#movieDetailPageModal.sh-page-visible .sh-detail-hero-meta {
-    animation: shAppleFadeUp 0.30s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
-}
-#movieDetailPageModal.sh-page-visible .sh-detail-actions {
-    animation: shAppleFadeUp 0.30s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+#movieDetailPageModal.sh-page-visible .sh-reel-actions {
+    animation: shAppleFadeUp 0.30s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
 }
 .mobile-search-bar.open {
     animation: shAppleSearchDrop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -9912,79 +10083,152 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     </div>
 </div>
 
-<!-- Sub-Page 8: Netflix / Prime Video Dedicated Movie & Web Series Detail Page -->
+<!-- Sub-Page 8: Netflix Reel-Style Movie & Web Series Detail Page -->
 <div class="modal-overlay fullscreen-mobile sh-full-page" id="movieDetailPageModal" role="dialog" aria-modal="true" aria-labelledby="detailPageTitle">
     <div class="settings-dialog sh-detail-shell">
-        <div class="sh-detail-hero">
-            <div class="sh-detail-backdrop" id="detailHeroBg"></div>
-            <div class="sh-detail-scrim"></div>
-            <div class="sh-detail-topbar">
-                <button type="button" class="sh-detail-navbtn" id="btnDetailBack" onclick="closeMovieDetailPage()" aria-label="Back">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
-                    <span>Back</span>
-                </button>
-                <div class="sh-detail-topbar-title" id="detailTopbarTitle"></div>
-                <button type="button" class="sh-detail-navbtn" id="btnDetailFav" onclick="toggleActiveFavorite()" aria-label="Save to My List">+ My List</button>
+        <div class="sh-reel-stage" id="detailReelStage">
+            <div class="sh-reel-media" id="detailReelMediaWrap">
+                <div class="sh-detail-backdrop" id="detailHeroBg"></div>
+                <iframe id="detailReelIframe" class="sh-reel-iframe" title="Trailer preview" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" style="display:none;"></iframe>
             </div>
-            <div class="sh-detail-hero-inner">
-                <img id="detailHeroPoster" class="sh-detail-poster" src="" alt="" style="display:none;">
-                <div class="sh-detail-hero-meta">
-                    <div class="sh-detail-kicker" id="detailPageBadges"></div>
+            <div class="sh-detail-scrim"></div>
+            <div class="sh-reel-top">
+                <div class="sh-reel-prog-track"><div class="sh-reel-prog-fill" id="detailReelProgressFill"></div></div>
+                <div class="sh-reel-btns">
+                    <button type="button" class="sh-glass-circle" id="btnDetailBack" onclick="closeMovieDetailPage()" aria-label="Close">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                    <button type="button" class="sh-glass-circle" id="btnDetailReelMute" onclick="toggleDetailReelMute()" aria-label="Toggle sound">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="sh-reel-bottom">
+                <div class="sh-reel-kicker" id="detailReelKicker">StreamHub Movie</div>
+                <h2 class="sh-reel-title" id="detailReelTitle">Loading...</h2>
+                <div class="sh-detail-kicker" id="detailPageBadges"></div>
+                <p class="sh-reel-summary" id="detailReelSummary"></p>
+                <div class="sh-reel-actions">
+                    <button type="button" class="sh-white-play-pill" id="btnReelPlay" onclick="playFromDetailPage(false)">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="#090b10" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                        <span id="btnReelPlayLabel">Play</span>
+                    </button>
+                    <button type="button" class="sh-circle-action" id="btnReelDownload" onclick="openDownloadPickerFromDetails()" aria-label="Download">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </button>
+                    <button type="button" class="sh-circle-action" id="btnReelFav" onclick="toggleActiveFavorite()" aria-label="Add to My List">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
+                <button type="button" class="sh-swipe-prompt" id="btnSwipeUpDetails" onclick="openDetailSheet()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+                    <span id="detailSwipePromptText">Swipe up for episodes and more</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="sh-detail-sheet-overlay" id="detailSheetOverlay">
+            <div class="sh-sheet-grabber" id="detailSheetGrabber" onclick="collapseDetailSheet()" title="Return to full-screen preview"></div>
+            <div class="sh-sheet-topbar">
+                <button type="button" class="sh-glass-circle" onclick="closeMovieDetailPage()" aria-label="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+                <button type="button" class="sh-glass-circle" id="btnDetailShare" onclick="shareActiveDetailTitle()" aria-label="Share">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+            </div>
+
+            <div class="sh-mini-row">
+                <div class="sh-mini-player" id="detailMiniPlayer" onclick="collapseDetailSheet()" title="Expand preview">
+                    <img id="detailMiniImg" src="" alt="" style="display:none;">
+                    <iframe id="detailMiniIframe" title="Mini trailer" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" style="display:none;"></iframe>
+                    <div class="sh-mini-prog"><span></span></div>
+                </div>
+                <div style="flex:1;min-width:0;">
+                    <div class="sh-eq-line">
+                        <span class="sh-eq-bars" id="detailMiniEq"><span></span><span></span><span></span></span>
+                        <span id="detailMiniStatus">Preview ready</span>
+                    </div>
                     <h1 class="sh-detail-title" id="detailPageTitle">Loading...</h1>
                     <div class="sh-detail-stat-row">
+                        <div class="sh-detail-kicker" id="detailSheetBadges" style="margin-bottom:0;"></div>
                         <a id="detailHeroImdbBadge" class="imdb-pill" target="_blank" href="#" style="display:none;"></a>
-                        <button id="detailHeroTrailerBtn" class="trailer-pill" type="button" onclick="openTrailerModal()" style="display:none;">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-                            Trailer
-                        </button>
                         <span class="sh-detail-resume-chip" id="detailResumeHint" style="display:none;"></span>
                     </div>
                 </div>
             </div>
-        </div>
 
-        <div class="sh-detail-body">
             <div class="sh-detail-actions" id="detailActionBar">
-                <button type="button" class="sh-detail-play-btn" id="btnDetailPlay" onclick="playFromDetailPage(false)">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                <button type="button" class="sh-white-play-pill" id="btnDetailPlay" onclick="playFromDetailPage(false)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="#090b10" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                     <span id="btnDetailPlayLabel">Play</span>
                 </button>
-                <button type="button" class="sh-detail-sec-btn" id="btnDetailStartOver" onclick="playFromDetailPage(true)" style="display:none;" title="Play from beginning">
+                <button type="button" class="sh-circle-action" id="btnDetailStartOver" onclick="playFromDetailPage(true)" style="display:none;" title="Play from beginning" aria-label="Start Over">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-                    <span>Start Over</span>
                 </button>
-                <button type="button" class="sh-detail-sec-btn" id="btnDetailDownload" onclick="openDownloadPickerFromDetails()">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    <span>Download</span>
+                <button type="button" class="sh-circle-action" id="btnDetailDownload" onclick="openDownloadPickerFromDetails()" aria-label="Download">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 </button>
+                <button type="button" class="sh-circle-action" id="btnDetailFav" onclick="toggleActiveFavorite()" aria-label="Save to My List">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+            </div>
+
+            <div class="sh-detail-info-card" id="detailInfoCard">
+                <p class="sh-detail-story is-clamped" id="detailPageStory">Loading story and release details...</p>
+                <button type="button" class="sh-story-toggle" id="detailStoryToggle" onclick="toggleDetailStoryExpand()" style="display:none;">more</button>
+                <div class="sh-credits-grid">
+                    <div>
+                        <div class="sh-cred-lbl">Starring</div>
+                        <div class="sh-cred-val" id="detailCastText">&mdash;</div>
+                    </div>
+                    <div>
+                        <div class="sh-cred-lbl">Created by</div>
+                        <div class="sh-cred-val" id="detailCreatorText">&mdash;</div>
+                    </div>
+                </div>
             </div>
 
             <div class="sh-detail-qualities-wrap" id="detailQualityWrap" style="display:none;">
                 <div class="sh-detail-sec-head">
                     <span>Quality &amp; Audio</span>
-                    <span id="detailQualityStatus" style="font-size:0.72rem;color:var(--text-muted);font-weight:500;">Loading links...</span>
+                    <span id="detailQualityStatus" style="font-size:0.72rem;color:#94a3b8;font-weight:500;">Loading links...</span>
                 </div>
                 <div class="sh-detail-q-chips" id="detailQualityChips"></div>
             </div>
 
-            <p class="sh-detail-story" id="detailPageStory" style="display:none;"></p>
-            <div class="screenshots-strip" id="detailPageShots" style="display:none;margin-top:4px;"></div>
+            <div class="sh-detail-tabs" id="detailTabBar">
+                <button type="button" class="sh-detail-tab active" id="detailTabEpisodes" data-tab="episodes" onclick="switchDetailTab('episodes')" style="display:none;">Episodes</button>
+                <button type="button" class="sh-detail-tab" id="detailTabMore" data-tab="more" onclick="switchDetailTab('more')">More Like This</button>
+                <button type="button" class="sh-detail-tab" id="detailTabTrailers" data-tab="trailers" onclick="switchDetailTab('trailers')">Trailers &amp; More</button>
+            </div>
 
-            <div id="detailSeriesSection" style="display:none;margin-top:6px;">
-                <div class="sh-detail-sec-head" style="margin-bottom:8px;">
-                    <span>Episodes &amp; Seasons</span>
-                    <span id="detailSeriesCount" style="font-size:0.72rem;color:var(--text-muted);font-weight:500;"></span>
+            <div id="detailSeriesSection" style="display:none;margin-top:11px;">
+                <div class="sh-detail-sec-head" style="margin-bottom:9px;">
+                    <div style="display:flex;align-items:baseline;gap:8px;">
+                        <span>Episodes</span>
+                        <span id="detailSeriesCount" style="font-size:0.72rem;color:#94a3b8;font-weight:600;"></span>
+                    </div>
+                    <select id="detailSeasonSelect" class="select-control sh-detail-season-select" onchange="onDetailSeasonChange()"></select>
                 </div>
-                <select id="detailSeasonSelect" class="select-control" onchange="onDetailSeasonChange()"></select>
-                <div id="detailEpisodesList" class="ep-list" style="max-height:none;overflow:visible;"></div>
+                <div id="detailEpisodesList" class="sh-ep-carousel"></div>
             </div>
 
             <div class="sh-detail-more" id="detailMoreSection" style="display:none;">
-                <div class="sh-detail-sec-head" style="margin-bottom:10px;">
-                    <span>More Like This</span>
-                    <span style="font-size:0.72rem;color:var(--text-muted);font-weight:500;">Recommended Movies &amp; Series</span>
-                </div>
                 <div class="search-grid" id="detailMoreGrid"></div>
+            </div>
+
+            <div id="detailTrailersSection" style="display:none;margin-top:12px;">
+                <button type="button" class="sh-trailer-card" id="detailTrailerCard" onclick="openTrailerModal()" style="display:none;">
+                    <span class="sh-glass-circle" style="width:42px;height:42px;background:rgba(229,9,20,0.22);border-color:rgba(248,113,113,0.45);">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                    </span>
+                    <div style="flex:1;min-width:0;">
+                        <div style="font-size:0.84rem;font-weight:800;">Watch Official Trailer</div>
+                        <div style="font-size:0.72rem;color:#94a3b8;margin-top:2px;">Opens full-screen trailer player</div>
+                    </div>
+                </button>
+                <div class="screenshots-strip" id="detailPageShots" style="display:none;margin-top:4px;"></div>
             </div>
         </div>
     </div>

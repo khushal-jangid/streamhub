@@ -2999,6 +2999,72 @@ class NetflixReelDetailTests(unittest.TestCase):
         self.assertEqual(meta.get("year"), "")
         self.assertEqual(meta.get("screenshots"), [])
 
+    def test_reel_detail_ui_structure_and_css_compliance(self):
+        html = app.HTML_PAGE
+        for req_token in (
+            'id="movieDetailPageModal"',
+            'id="detailMoreGrid"',
+            'id="detailReelStage"',
+            'id="detailReelMediaWrap"',
+            'id="detailHeroBg"',
+            'id="detailReelIframe"',
+            'id="detailReelProgressFill"',
+            'id="btnDetailReelMute"',
+            'id="detailReelKicker"',
+            'id="detailReelTitle"',
+            'id="detailPageBadges"',
+            'id="detailReelSummary"',
+            'id="btnReelPlay"',
+            'id="btnReelPlayLabel"',
+            'id="btnReelDownload"',
+            'id="btnReelFav"',
+            'id="btnSwipeUpDetails"',
+            'id="detailSheetOverlay"',
+            'id="detailSheetGrabber"',
+            'id="btnDetailShare"',
+            'id="detailMiniPlayer"',
+            'id="detailMiniImg"',
+            'id="detailMiniIframe"',
+            'id="detailMiniStatus"',
+            'id="detailPageTitle"',
+            'id="detailSheetBadges"',
+            'id="detailHeroImdbBadge"',
+            'id="detailResumeHint"',
+            'id="detailActionBar"',
+            'id="btnDetailPlay"',
+            'id="btnDetailPlayLabel"',
+            'id="btnDetailStartOver"',
+            'id="btnDetailDownload"',
+            'id="btnDetailFav"',
+            'id="detailInfoCard"',
+            'id="detailPageStory"',
+            'id="detailStoryToggle"',
+            'id="detailCastText"',
+            'id="detailCreatorText"',
+            'id="detailQualityWrap"',
+            'id="detailQualityChips"',
+            'id="detailTabBar"',
+            'id="detailSeriesSection"',
+            'id="detailSeasonSelect"',
+            'id="detailSeriesCount"',
+            'id="detailEpisodesList"',
+            'id="detailMoreSection"',
+            'id="detailTrailersSection"',
+            'id="detailTrailerCard"',
+            'id="detailPageShots"',
+            ".sh-ep-carousel",
+            ".sh-ep-card",
+            ".is-sheet-open",
+        ):
+            self.assertTrue(req_token in html, f"Missing UI/CSS token: {req_token}")
+        for forbidden in (
+            "background-attachment: fixed;",
+            "backdrop-filter: blur(16px)",
+            "backdrop-filter: blur(26px)",
+            "filter: brightness(0.76)",
+        ):
+            self.assertNotIn(forbidden, html)
+
 
 if __name__ == "__main__":
     unittest.main()
