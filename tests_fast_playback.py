@@ -2960,5 +2960,45 @@ class ComingSoonTests(unittest.TestCase):
             self.assertEqual(f1.read(), f2.read(), "streamhub_app.py is out of sync with app.py")
 
 
+class NetflixReelDetailTests(unittest.TestCase):
+    def test_extract_post_meta_extracts_cast_creator_languages_year_and_youtube(self):
+        sample_html = """
+        <main>
+          <h1>Black Mirror (Season 7) 2025 WEB-DL</h1>
+          <p><a href="https://www.imdb.com/title/tt2085059/">8.7/10</a></p>
+          <p>Release Year: 2025</p>
+          <p>Language: Hindi + English (Dual Audio)</p>
+          <p>Stars: Awkwafina, Peter Capaldi, Rashida Jones</p>
+          <p>Director: Charlie Brooker</p>
+          <p>Storyline: Dystopian anthology tales exploring technology. Download 1080p Links</p>
+          <img src="https://image.tmdb.org/t/p/w500/blackmirror.jpg" />
+          <img src="https://catimages.org/images/2025/04/10/shot1.jpg" />
+          <iframe src="https://www.youtube.com/watch?v=dQw4w9WgXcQ"></iframe>
+        </main>
+        """
+        meta = app._extract_hdhub4u_post_meta(sample_html)
+        self.assertEqual(meta.get("imdb_rating"), "8.7/10")
+        self.assertEqual(meta.get("youtube_id"), "dQw4w9WgXcQ")
+        self.assertIn("youtube.com/embed/dQw4w9WgXcQ", meta.get("trailer_url", ""))
+        self.assertIn("mute=1", meta.get("trailer_url", ""))
+        self.assertIn("enablejsapi=1", meta.get("trailer_url", ""))
+        self.assertIn("Awkwafina", meta.get("cast", ""))
+        self.assertEqual(meta.get("creator"), "Charlie Brooker")
+        self.assertIn("Hindi", meta.get("languages", ""))
+        self.assertEqual(meta.get("year"), "2025")
+        self.assertNotIn("Download", meta.get("storyline", ""))
+
+    def test_extract_post_meta_handles_missing_optional_fields(self):
+        minimal_html = "<div><p>Plain post with no trailer or credits</p></div>"
+        meta = app._extract_hdhub4u_post_meta(minimal_html)
+        self.assertEqual(meta.get("youtube_id"), "")
+        self.assertEqual(meta.get("trailer_url"), "")
+        self.assertEqual(meta.get("cast"), "")
+        self.assertEqual(meta.get("creator"), "")
+        self.assertEqual(meta.get("languages"), "")
+        self.assertEqual(meta.get("year"), "")
+        self.assertEqual(meta.get("screenshots"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

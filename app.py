@@ -5084,7 +5084,7 @@ def _parse_hdhub4u_series_post(post_url, html, decode_gm=True):
     }
 
 def _extract_hdhub4u_post_meta(body):
-    """Extracts IMDb rating, YouTube trailer, storyline synopsis, TMDB poster & screenshots from HDHub4u post HTML."""
+    """Extracts IMDb rating, YouTube trailer, credits, language/year, synopsis, poster & screenshots from post HTML."""
     imdb_rating = ""
     imdb_url = ""
     m_imdb = re.search(r'href=["\'](https?://(?:www\.)?imdb\.com/title/[^"\']+)["\'][^>]*>([^<]+)<', body, re.I)
@@ -5092,10 +5092,15 @@ def _extract_hdhub4u_post_meta(body):
         imdb_url = m_imdb.group(1).strip()
         imdb_rating = _clean_tag_text(m_imdb.group(2))
 
+    youtube_id = ""
     trailer_url = ""
     m_yt = re.search(r'https?://(?:www\.)?(?:youtube\.com/embed/|youtu\.be/|youtube\.com/watch\?v=)([a-zA-Z0-9_-]{8,15})', body, re.I)
     if m_yt:
-        trailer_url = f"https://www.youtube.com/embed/{m_yt.group(1)}?autoplay=1&rel=0"
+        youtube_id = m_yt.group(1)
+        trailer_url = (
+            f"https://www.youtube.com/embed/{youtube_id}"
+            f"?autoplay=1&mute=1&playsinline=1&enablejsapi=1&rel=0&controls=0&loop=1&playlist={youtube_id}"
+        )
 
     poster = ""
     m_pos = re.search(r'https?://image\.tmdb\.org/t/p/[^"\'\s<>]+', body, re.I)
@@ -5112,26 +5117,53 @@ def _extract_hdhub4u_post_meta(body):
 
     clean_html = re.sub(r'<(?:script|style)[^>]*>.*?</(?:script|style)>', ' ', body, flags=re.S | re.I)
     plain = _html.unescape(re.sub(r'<[^>]+>', '\n', clean_html))
+    plain_lines = [re.sub(r'\s+', ' ', ln).strip() for ln in plain.splitlines() if ln.strip()]
+    plain_flat = re.sub(r'\s+', ' ', plain)
+
+    def _pick_labeled(label_pat, max_len):
+        rx = re.compile(rf'^(?:{label_pat})\s*:?\s*(.+)$', re.I)
+        stop_rx = re.compile(r'\s+(?:Download|Director|Stars|Starring|Cast|Language|Genre|Quality|Release\s*Year|Storyline)\s*:.*$', re.I)
+        for ln in plain_lines:
+            m = rx.match(ln)
+            if m:
+                val = stop_rx.sub('', m.group(1)).strip(" -|:\t")
+                if val:
+                    return val[:max_len]
+        return ""
+
     storyline = ""
-    for line in plain.splitlines():
-        l = re.sub(r'\s+', ' ', line).strip()
+    for l in plain_lines:
         if re.match(r'^Storyline\b', l, re.I):
             storyline = re.sub(r'^Storyline\s*:?\s*', '', l, flags=re.I)
             storyline = re.sub(r'\s*Download\s+.*$', '', storyline, flags=re.I).strip()
             break
     if not storyline:
-        m_st = re.search(r'Storyline\s*:?\s*(.{25,360})', re.sub(r'\s+', ' ', plain), re.I)
+        m_st = re.search(r'Storyline\s*:?\s*(.{25,360})', plain_flat, re.I)
         if m_st:
             storyline = re.sub(r'\s*Download\s+.*$', '', m_st.group(1), flags=re.I).strip()
+
+    cast = _pick_labeled(r'Stars|Starring|Cast', 160)
+    creator = _pick_labeled(r'Created\s*by|Creators?|Director', 100)
+    languages = _pick_labeled(r'Languages?|Audio', 64)
+    year = ""
+    raw_yr = _pick_labeled(r'Release\s*(?:Year|Date)|Year', 24)
+    m_yr = re.search(r'\b(19\d{2}|20\d{2})\b', raw_yr or (plain_lines[0] if plain_lines else ""))
+    if m_yr:
+        year = m_yr.group(1)
 
     return {
         "imdb_rating": imdb_rating,
         "imdb_url": imdb_url,
         "imdb_id": _extract_imdb_id(imdb_url),
+        "youtube_id": youtube_id,
         "trailer_url": trailer_url,
         "poster": poster,
         "storyline": storyline[:340],
-        "screenshots": screenshots
+        "screenshots": screenshots,
+        "cast": cast,
+        "creator": creator,
+        "languages": languages,
+        "year": year,
     }
 
 def parse_movie_details(post_url, decode_gm=True):
