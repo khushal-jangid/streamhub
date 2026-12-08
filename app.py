@@ -5099,7 +5099,7 @@ def _extract_hdhub4u_post_meta(body):
         youtube_id = m_yt.group(1)
         trailer_url = (
             f"https://www.youtube.com/embed/{youtube_id}"
-            f"?autoplay=1&mute=1&playsinline=1&enablejsapi=1&rel=0&controls=0&loop=1&playlist={youtube_id}"
+            "?autoplay=1&playsinline=1&enablejsapi=1&rel=0"
         )
 
     poster = ""
@@ -5122,11 +5122,15 @@ def _extract_hdhub4u_post_meta(body):
 
     def _pick_labeled(label_pat, max_len):
         rx = re.compile(rf'^(?:{label_pat})\s*:?\s*(.+)$', re.I)
-        stop_rx = re.compile(r'\s+(?:Download|Director|Stars|Starring|Cast|Language|Genre|Quality|Release\s*Year|Storyline)\s*:.*$', re.I)
+        stop_rx = re.compile(
+            r'\s*(?:Download|Director|Stars?|Starring|Cast|Created\s*by|Creators?|Language|Genre|Quality|Release\s*(?:Year|Date)|Storyline|Synopsis)\s*:.*$',
+            re.I,
+        )
+        tail_rx = re.compile(r'\s*(?:\bDownload\s+\S.*$|\bStreamHub\b.*$)', re.I)
         for ln in plain_lines:
             m = rx.match(ln)
             if m:
-                val = stop_rx.sub('', m.group(1)).strip(" -|:\t")
+                val = tail_rx.sub('', stop_rx.sub('', m.group(1))).strip(" -|:\t")
                 if val:
                     return val[:max_len]
         return ""
@@ -7739,7 +7743,7 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
     font-size: 0.8rem; line-height: 1.44; color: #cbd5e1; margin-bottom: 15px;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.sh-reel-actions, .sh-detail-actions { display: flex; align-items: center; gap: 10px; }
+.sh-reel-actions, .sh-detail-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .sh-white-play-pill {
     flex: 1 1 auto; min-width: 0; height: 46px; padding: 0 18px; border-radius: 999px; border: none;
     background: #ffffff; color: #090b10; font-size: 0.9rem; font-weight: 800; cursor: pointer;
@@ -7829,7 +7833,7 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
     padding: 2px 8px; border-radius: 6px;
 }
 .sh-detail-info-card {
-    margin-top: 13px; padding: 13px 14px; border-radius: 16px;
+    margin-top: 13px; padding: 13px 14px; border-radius: 16px; flex-shrink: 0;
     background: rgba(255,255,255,0.065); border: 1px solid rgba(255,255,255,0.12);
 }
 .sh-detail-story { font-size: 0.79rem; line-height: 1.48; color: #cbd5e1; margin: 0; }
@@ -7848,7 +7852,7 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
 .sh-cred-val { font-size: 0.74rem; font-weight: 600; color: #f8fafc; line-height: 1.32; word-break: break-word; }
 .sh-detail-qualities-wrap {
     margin-top: 11px; background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.11);
-    border-radius: 14px; padding: 10px 12px;
+    border-radius: 14px; padding: 10px 12px; flex-shrink: 0;
 }
 .sh-detail-sec-head {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -7917,7 +7921,7 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sh-ep-meta { font-size: 0.69rem; color: #94a3b8; margin-top: 2px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.sh-detail-more { margin-top: 12px; }
+.sh-detail-more, #detailSeriesSection, #detailTrailersSection { margin-top: 12px; flex-shrink: 0; }
 .sh-trailer-card {
     display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 14px;
     background: rgba(255,255,255,0.065); border: 1px solid rgba(255,255,255,0.12);
@@ -8903,12 +8907,12 @@ body[data-sh-subview="1"]::before {
     transform-origin: top center;
 }
 .btn-nf-play, .btn-hero-circle, .btn-nf-glass, .btn-primary,
-.vip-nav-pill, .nav-circle-btn, .cat-chip, .filter-btn, .sh-detail-navbtn,
+.vip-nav-pill, .nav-circle-btn, .cat-chip, .filter-btn,
 .cw-glass-card, .rail-card, .movie-card, .settings-menu-item {
     transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease !important;
 }
 .btn-nf-play:active, .btn-hero-circle:active, .btn-nf-glass:active, .btn-primary:active,
-.vip-nav-pill:active, .nav-circle-btn:active, .cat-chip:active, .filter-btn:active, .sh-detail-navbtn:active {
+.vip-nav-pill:active, .nav-circle-btn:active, .cat-chip:active, .filter-btn:active {
     transition-duration: 0.08s !important;
     transform: scale(0.90) !important;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.30), 0 0 18px rgba(255, 255, 255, 0.16) !important;
@@ -10128,7 +10132,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         </div>
 
         <div class="sh-detail-sheet-overlay" id="detailSheetOverlay">
-            <div class="sh-sheet-grabber" id="detailSheetGrabber" onclick="collapseDetailSheet()" title="Return to full-screen preview"></div>
+            <div class="sh-sheet-grabber" id="detailSheetGrabber" role="button" tabindex="0" aria-label="Collapse details sheet" onclick="collapseDetailSheet()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();collapseDetailSheet();}" title="Return to full-screen preview"></div>
             <div class="sh-sheet-topbar">
                 <button type="button" class="sh-glass-circle" onclick="closeMovieDetailPage()" aria-label="Close">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -10139,7 +10143,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             </div>
 
             <div class="sh-mini-row">
-                <div class="sh-mini-player" id="detailMiniPlayer" onclick="collapseDetailSheet()" title="Expand preview">
+                <div class="sh-mini-player" id="detailMiniPlayer" role="button" tabindex="0" aria-label="Expand preview full-screen" onclick="collapseDetailSheet()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();collapseDetailSheet();}" title="Expand preview">
                     <img id="detailMiniImg" src="" alt="" style="display:none;">
                     <iframe id="detailMiniIframe" title="Mini trailer" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" style="display:none;"></iframe>
                     <div class="sh-mini-prog"><span></span></div>
@@ -10604,7 +10608,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (el && el.classList.contains('open')) {
                 if (id === 'vipUnlockModal') closeVipUnlockModal();
                 else if (id === 'startupUpdateModal') closeStartupUpdateModal(true);
-                else if (id === 'movieDetailPageModal') closeMovieDetailPage();
+                else if (id === 'movieDetailPageModal') { if (detailSheetOpen) collapseDetailSheet(); else closeMovieDetailPage(); }
                 else if (id === 'hub4kPageModal') closeHub4kModal();
                 else if (id === 'downloadPickerModal') closeDownloadPicker();
                 else if (id === 'inlineWebPlayerModal') closeInlinePlayer();
@@ -10912,6 +10916,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     function _closeFullPageAnimated(id, afterCb) {
         const el = document.getElementById(id);
+        if (id === 'movieDetailPageModal' && typeof _clearDetailIframes === 'function') {
+            _clearDetailIframes();
+            detailSheetOpen = false;
+            if (el) el.classList.remove('is-sheet-open');
+        }
         if (!el || !el.classList.contains('open')) {
             if (afterCb) afterCb();
             return;
@@ -10956,6 +10965,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeAllDockViews(exceptId) {
+        if (exceptId !== 'movieDetailPageModal' && typeof _clearDetailIframes === 'function') {
+            _clearDetailIframes();
+            detailSheetOpen = false;
+        }
         SH_FULL_PAGES.forEach(id => {
             if (id === exceptId) return;
             const el = document.getElementById(id);
@@ -11247,6 +11260,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     function openTrailerModal() {
         if (!activeTrailerUrl) return;
+        _clearDetailIframes();
         document.getElementById('trailerIframe').src = activeTrailerUrl;
         document.getElementById('trailerModalOverlay').classList.add('open');
     }
@@ -11256,6 +11270,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         const ifr = document.getElementById('trailerIframe');
         _closeDialogAnimated(ov, () => {
             if (ifr) ifr.src = '';
+            if (_isDetailPageOpen() && activeTrailerUrl) _syncDetailMediaLayers();
             setTimeout(_flushDeferredUpdatePopup, 120);
         });
     }
@@ -11986,11 +12001,13 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (!okVip) return;
         }
         if (!pack || !pack.link) return;
-        const msgHtml = `<div class="ep-row"><div class="ep-info"><div class="ep-title">Unpacking episodes from ${esc(cleanDisplayTitle(pack.title))}...</div><div class="ep-meta">Loading individual episodes for 1-tap playback</div></div></div>`;
-        ['episodesList', 'detailEpisodesList'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.innerHTML = msgHtml;
-        });
+        const myToken = _detailReqToken;
+        const deskMsg = `<div class="ep-row"><div class="ep-info"><div class="ep-title">Unpacking episodes from ${esc(cleanDisplayTitle(pack.title))}...</div><div class="ep-meta">Loading individual episodes for 1-tap playback</div></div></div>`;
+        const detMsg = `<div class="sh-ep-card"><div class="sh-ep-title">Unpacking ${esc(cleanDisplayTitle(pack.title))}...</div><div class="sh-ep-meta"><span>Loading individual episodes</span></div></div>`;
+        const deskEl = document.getElementById('episodesList');
+        const detEl = document.getElementById('detailEpisodesList');
+        if (deskEl) deskEl.innerHTML = deskMsg;
+        if (detEl) detEl.innerHTML = detMsg;
         try {
             const resp = await fetch('/api/resolve', {
                 method: 'POST',
@@ -11998,17 +12015,17 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 body: JSON.stringify({ url: pack.link })
             });
             const data = await resp.json();
+            if (myToken !== _detailReqToken) return;
             if (!data || !data.success) {
                 if (data && data.vip_required) {
                     refreshVipStatus(false);
                     if (!silentAuto) window.openVipUnlockModal(false, Boolean(data.upgrade_4k_required));
                 }
                 if (!silentAuto) showToast((data && data.error) || 'Failed to load pack episodes', 'err');
-                const errHtml = `<div class="ep-row"><div class="ep-info"><div class="ep-title">Could not unpack season pack — please try another pack</div><div class="ep-meta">${esc((data && data.error) || 'Server unavailable')}</div></div></div>`;
-                ['episodesList', 'detailEpisodesList'].forEach(id => {
-                    const el = document.getElementById(id);
-                    if (el) el.innerHTML = errHtml;
-                });
+                const deskErr = `<div class="ep-row"><div class="ep-info"><div class="ep-title">Could not unpack season pack — please try another pack</div><div class="ep-meta">${esc((data && data.error) || 'Server unavailable')}</div></div></div>`;
+                const detErr = `<div class="sh-ep-card"><div class="sh-ep-title">Could not unpack pack</div><div class="sh-ep-meta"><span>${esc((data && data.error) || 'Try another pack')}</span></div></div>`;
+                if (deskEl) deskEl.innerHTML = deskErr;
+                if (detEl) detEl.innerHTML = detErr;
                 return;
             }
             if (data.is_series && data.seasons && data.seasons.length) {
@@ -12042,11 +12059,12 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 return;
             }
             if (!silentAuto) {
+                if (_isDetailPageOpen()) _closeFullPageAnimated('movieDetailPageModal');
                 document.getElementById('urlInput').value = pack.link;
                 resolveLink();
             }
         } catch (e) {
-            if (!silentAuto) showToast('Pack load error: ' + e.message, 'err');
+            if (myToken === _detailReqToken && !silentAuto) showToast('Pack load error: ' + e.message, 'err');
         }
     }
 
@@ -12133,10 +12151,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
         if (val === 'zip_unpacked' && activeZipEntries.length) {
             if (cntEl) cntEl.textContent = `${activeZipEntries.length} Episodes`;
+            const pKeyZip = (currentMovieMeta && currentMovieMeta.permalink) || '';
             activeZipEntries.forEach((ep, zIdx) => {
                 const seekTag = ep.seekable ? 'Seekable' : 'Sequential';
                 const watchedBool = isWatched(ep.sid || ep.name);
                 const wTag = watchedBool ? '<span class="watched-chip">Watched</span>' : '';
+                const zKey = pKeyZip ? `${pKeyZip}::zip::${ep.name}` : (ep.sid || ep.name);
+                const zPr = getProgressForKey(zKey) || getProgressForKey(ep.sid || ep.name);
+                const zPct = (zPr && zPr.pct > 0) ? zPr.pct : 0;
                 const is4kLockedEp = Boolean(vipState.active && !vipState.allow_4k && (_is4kVaultItem(currentMovieMeta) || (_is4kText(ep.name) && !_hasHdNon4kText(ep.name))));
                 const k4Tag = is4kLockedEp ? '<span class="watched-chip" style="background:rgba(234,179,8,0.2);color:#fde047;border-color:rgba(234,179,8,0.45);">4K 6M+</span>' : '';
                 if (deskEl) {
@@ -12157,11 +12179,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 if (detEl) {
                     const card = document.createElement('div');
                     card.className = 'sh-ep-card' + (zIdx === activeZipIndex ? ' active' : '');
+                    card.setAttribute('role', 'button');
+                    card.tabIndex = 0;
                     card.onclick = () => playZipEpisodeDirect(zIdx);
+                    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playZipEpisodeDirect(zIdx); } };
                     card.innerHTML = `
-                        ${buildCardThumb(fallbackShot(zIdx), `openDownloadPickerForZipEp(${zIdx})`, watchedBool ? 100 : 0, ep.name)}
+                        ${buildCardThumb(fallbackShot(zIdx), `openDownloadPickerForZipEp(${zIdx})`, zPct, ep.name)}
                         <div class="sh-ep-title">${zIdx + 1}. ${esc(ep.name)}</div>
-                        <div class="sh-ep-meta"><span>Episode ${zIdx + 1}</span><span>&bull; ${esc(ep.size || 'HD')}</span>${k4Tag}</div>
+                        <div class="sh-ep-meta"><span>Episode ${zIdx + 1}</span><span>&bull; ${esc(ep.size || 'HD')}</span>${wTag}${k4Tag}</div>
                     `;
                     detEl.appendChild(card);
                 }
@@ -12194,11 +12219,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 if (detEl) {
                     const card = document.createElement('div');
                     card.className = 'sh-ep-card';
+                    card.setAttribute('role', 'button');
+                    card.tabIndex = 0;
                     card.onclick = () => unpackSeriesPackInline(pIdx, false);
+                    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); unpackSeriesPackInline(pIdx, false); } };
                     card.innerHTML = `
-                        ${buildCardThumb(fallbackShot(pIdx), '', watchedBool ? 100 : 0, p.title)}
+                        ${buildCardThumb(fallbackShot(pIdx), '', 0, p.title)}
                         <div class="sh-ep-title">${esc(cleanDisplayTitle(p.title))}</div>
-                        <div class="sh-ep-meta"><span>${is4kLockedPk ? 'Upgrade 4K' : 'Tap to unpack'}</span>${k4Tag}</div>
+                        <div class="sh-ep-meta"><span>${is4kLockedPk ? 'Upgrade 4K' : 'Tap to unpack'}</span>${wTag}${k4Tag}</div>
                     `;
                     detEl.appendChild(card);
                 }
@@ -12212,6 +12240,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         if (!season) return;
         if (cntEl) cntEl.textContent = `${season.episodes.length} Episodes`;
         const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
+        const seaCount = (activeSeriesData.seasons || []).length;
         season.episodes.forEach((ep, epIdx) => {
             const watchedBool = isWatched(ep.link);
             const wTag = watchedBool ? '<span class="watched-chip">Watched</span>' : '';
@@ -12220,9 +12249,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             const is4kLockedEp = Boolean(vipState.active && !vipState.allow_4k && (_is4kVaultItem(currentMovieMeta) || (_is4kText(ep.title) && !_hasHdNon4kText(ep.title))));
             const k4Tag = is4kLockedEp ? '<span class="watched-chip" style="background:rgba(234,179,8,0.2);color:#fde047;border-color:rgba(234,179,8,0.45);">4K 6M+</span>' : '';
             const qBadge = (ep.qualities && ep.qualities.length > 1) ? ` • ${ep.qualities.length} Qualities` : '';
-            const epKey = pKey ? `${pKey}::ep::${ep.ep_label || ''}` : ep.link;
-            const pr = getProgressForKey(epKey) || getProgressForKey(ep.link);
-            const progPct = (pr && pr.pct > 0) ? pr.pct : (watchedBool ? 100 : 0);
+            const epKey = _episodeProgressKey(pKey, season.title, ep.ep_label, ep.link);
+            const legacyKey = pKey ? `${pKey}::ep::${ep.ep_label || ''}` : '';
+            const pr = getProgressForKey(epKey) || ((idx === 0 || seaCount <= 1) && legacyKey ? getProgressForKey(legacyKey) : null) || getProgressForKey(ep.link);
+            const progPct = (pr && pr.pct > 0) ? pr.pct : 0;
             if (deskEl) {
                 const row = document.createElement('div');
                 row.className = 'ep-row' + (epIdx === activeSeriesEpIdx ? ' active' : '');
@@ -12233,19 +12263,24 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                     </div>
                     <div class="ep-actions">
                         <button class="btn-sm btn-copy-sm" onclick="openDownloadPickerForEpisode(${idx}, ${epIdx})" title="Download Offline" aria-label="Download Offline">${_SH_ICONS.download}</button>
-                        <button class="btn-sm btn-vlc-sm" onclick="pickSeriesLink('${encodeURIComponent(ep.link)}', ${idx}, ${epIdx})">${is4kLockedEp ? 'Upgrade 4K' : 'Play'}</button>
+                        <button class="btn-sm btn-vlc-sm" type="button">${is4kLockedEp ? 'Upgrade 4K' : 'Play'}</button>
                     </div>
                 `;
+                const deskPlayBtn = row.querySelector('.btn-vlc-sm');
+                if (deskPlayBtn) deskPlayBtn.onclick = () => pickSeriesLink(encodeURIComponent(ep.link), idx, epIdx);
                 deskEl.appendChild(row);
             }
             if (detEl) {
                 const card = document.createElement('div');
                 card.className = 'sh-ep-card' + (epIdx === activeSeriesEpIdx ? ' active' : '');
+                card.setAttribute('role', 'button');
+                card.tabIndex = 0;
                 card.onclick = () => pickSeriesLink(encodeURIComponent(ep.link), idx, epIdx);
+                card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickSeriesLink(encodeURIComponent(ep.link), idx, epIdx); } };
                 card.innerHTML = `
                     ${buildCardThumb(fallbackShot(epIdx), `openDownloadPickerForEpisode(${idx}, ${epIdx})`, progPct, ep.title)}
                     <div class="sh-ep-title">${esc(ep.title)}</div>
-                    <div class="sh-ep-meta"><span>${esc(ep.ep_label)}${ep.size ? ' &bull; ' + esc(ep.size) : ''}</span>${offTag}${k4Tag}</div>
+                    <div class="sh-ep-meta"><span>${esc(ep.ep_label)}${ep.size ? ' &bull; ' + esc(ep.size) : ''}</span>${wTag}${offTag}${k4Tag}</div>
                 `;
                 detEl.appendChild(card);
             }
@@ -12260,9 +12295,16 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         return /\b(?:season\s*\d+|s\d{1,2}\s*[-–]?\s*e?\d{0,2}|all\s*episodes|complete\s*series|web\s*series)\b/i.test(t) || /series/i.test(tag);
     }
 
+    function _episodeProgressKey(pKey, seaTitle, epLbl, fallbackLink) {
+        if (!pKey) return fallbackLink || '';
+        const sSlug = String(seaTitle || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32);
+        return sSlug ? `${pKey}::${sSlug}::ep::${epLbl || ''}` : `${pKey}::ep::${epLbl || ''}`;
+    }
+
     function launchAndroidDirectStream(cfg) {
         if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;
         if (!isAndroidApp()) return false;
+        _clearDetailIframes();
         const profLang = (userSettingsState.profile && userSettingsState.profile.preferred_language) || 'Auto';
         const defQual = (userSettingsState.download_prefs && userSettingsState.download_prefs.stream_quality) || 'auto';
         const payload = Object.assign({
@@ -12281,18 +12323,27 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     function _pickDefaultDetailEpisode() {
         if (!activeSeriesData) return null;
+        const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
         if (activeZipEntries && activeZipEntries.length) {
-            const zi = activeZipIndex >= 0 ? activeZipIndex : 0;
-            return { type: 'zip', zipIdx: zi, label: `Ep ${zi + 1}` };
+            let bestZ = activeZipIndex >= 0 ? activeZipIndex : 0, bestZTs = -1;
+            activeZipEntries.forEach((ep, zi) => {
+                const zk = pKey ? `${pKey}::zip::${ep.name}` : (ep.sid || ep.name);
+                const pr = getProgressForKey(zk) || getProgressForKey(ep.sid || ep.name);
+                if (pr && Number(pr.updated_at || 0) > bestZTs) {
+                    bestZTs = Number(pr.updated_at || 0);
+                    bestZ = zi;
+                }
+            });
+            return { type: 'zip', zipIdx: bestZ, label: `Ep ${bestZ + 1}` };
         }
         const seasons = activeSeriesData.seasons || [];
         if (!seasons.length) return null;
         let bestS = _default4kSeasonIdx(seasons), bestE = 0, bestTs = -1;
-        const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
         seasons.forEach((sea, si) => {
             (sea.episodes || []).forEach((ep, ei) => {
-                const k = pKey ? `${pKey}::ep::${ep.ep_label || ''}` : ep.link;
-                const pr = getProgressForKey(k) || getProgressForKey(ep.link);
+                const k = _episodeProgressKey(pKey, sea.title, ep.ep_label, ep.link);
+                const leg = pKey ? `${pKey}::ep::${ep.ep_label || ''}` : '';
+                const pr = getProgressForKey(k) || ((si === 0 || seasons.length <= 1) && leg ? getProgressForKey(leg) : null) || getProgressForKey(ep.link);
                 if (pr && Number(pr.updated_at || 0) > bestTs) {
                     bestTs = Number(pr.updated_at || 0);
                     bestS = si; bestE = ei;
@@ -12301,7 +12352,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         });
         const epObj = seasons[bestS] && seasons[bestS].episodes ? seasons[bestS].episodes[bestE] : null;
         if (!epObj) return null;
-        return { type: 'ep', sIdx: bestS, epIdx: bestE, ep: epObj };
+        return { type: 'ep', sIdx: bestS, epIdx: bestE, ep: epObj, seaTitle: seasons[bestS].title || '' };
     }
 
     function _refreshDetailPlayCta() {
@@ -12320,19 +12371,29 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (reelDlBtn) reelDlBtn.onclick = fn;
         };
         if (!currentMovieMeta) return;
+        const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
         if (activeSeriesData) {
             const pick = _pickDefaultDetailEpisode();
             if (pick && pick.type === 'zip') {
-                setPlayLabels(`Play ${pick.label}`);
+                const zEp = activeZipEntries[pick.zipIdx];
+                const zk = (pKey && zEp) ? `${pKey}::zip::${zEp.name}` : (zEp ? (zEp.sid || zEp.name) : '');
+                const zpr = zk ? (getProgressForKey(zk) || (zEp ? getProgressForKey(zEp.sid || zEp.name) : null)) : null;
+                if (zpr && zpr.position_sec >= 10 && zpr.pct < 95) {
+                    setPlayLabels(`Resume ${pick.label} (${fmtResumeShort(zpr.position_sec)})`);
+                    if (hintEl) { hintEl.textContent = `${pick.label} • ${fmtResumeShort(zpr.position_sec)}`; hintEl.style.display = 'inline-flex'; }
+                } else {
+                    setPlayLabels(`Play ${pick.label}`);
+                    if (hintEl) hintEl.style.display = 'none';
+                }
                 if (startBtn) startBtn.style.display = 'none';
-                if (hintEl) hintEl.style.display = 'none';
                 setDlHandlers(() => openDownloadPickerForZipEp(pick.zipIdx));
                 return;
             }
             if (pick && pick.type === 'ep') {
-                const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
-                const epKey = pKey ? `${pKey}::ep::${pick.ep.ep_label || ''}` : pick.ep.link;
-                const pr = getProgressForKey(epKey) || getProgressForKey(pick.ep.link);
+                const epKey = _episodeProgressKey(pKey, pick.seaTitle, pick.ep.ep_label, pick.ep.link);
+                const legKey = pKey ? `${pKey}::ep::${pick.ep.ep_label || ''}` : '';
+                const seaLen = (activeSeriesData.seasons || []).length;
+                const pr = getProgressForKey(epKey) || ((pick.sIdx === 0 || seaLen <= 1) && legKey ? getProgressForKey(legKey) : null) || getProgressForKey(pick.ep.link);
                 if (pr && pr.position_sec >= 10 && pr.pct < 95) {
                     setPlayLabels(`Resume ${pick.ep.ep_label} (${fmtResumeShort(pr.position_sec)})`);
                     if (hintEl) { hintEl.textContent = `${pick.ep.ep_label} • ${fmtResumeShort(pr.position_sec)}`; hintEl.style.display = 'inline-flex'; }
@@ -12353,7 +12414,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (startBtn) startBtn.style.display = 'inline-flex';
             if (hintEl) { hintEl.textContent = `${prog.ep_label ? prog.ep_label + ' • ' : ''}Left at ${tShort}`; hintEl.style.display = 'inline-flex'; }
         } else {
-            setPlayLabels(_isLikelySeriesItem(currentMovieMeta) ? 'Play Episode 1' : 'Play Movie');
+            const isActualSer = activeSeriesData ? Boolean(activeSeriesData.is_series) : _isLikelySeriesItem(currentMovieMeta);
+            setPlayLabels(isActualSer ? 'Play Episode 1' : 'Play Movie');
             if (startBtn) startBtn.style.display = 'none';
             if (hintEl) hintEl.style.display = 'none';
         }
@@ -12490,6 +12552,27 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
     }
 
+    function _safeCssBgUrl(url) {
+        return String(url || '').replace(/["'\r\n\\<>]/g, '');
+    }
+
+    function _buildDetailReelEmbedUrl(rawUrl, muted) {
+        if (!rawUrl) return '';
+        const sep = rawUrl.includes('?') ? '&' : '?';
+        const ytM = rawUrl.match(/\/embed\/([a-zA-Z0-9_-]{8,15})/);
+        const ytId = ytM ? ytM[1] : '';
+        return `${rawUrl}${sep}mute=${muted ? 1 : 0}&controls=0&loop=1${ytId ? `&playlist=${encodeURIComponent(ytId)}` : ''}`;
+    }
+
+    function _clearDetailIframes() {
+        const reelIfr = document.getElementById('detailReelIframe');
+        const miniIfr = document.getElementById('detailMiniIframe');
+        if (reelIfr) { reelIfr.src = ''; reelIfr.style.display = 'none'; }
+        if (miniIfr) { miniIfr.src = ''; miniIfr.style.display = 'none'; }
+        detailReelMuted = true;
+        _renderDetailMuteIcon();
+    }
+
     function _syncDetailMediaLayers() {
         const reelIfr = document.getElementById('detailReelIframe');
         const miniIfr = document.getElementById('detailMiniIframe');
@@ -12497,26 +12580,45 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         const bgEl = document.getElementById('detailHeroBg');
         const miniSt = document.getElementById('detailMiniStatus');
         const miniEq = document.getElementById('detailMiniEq');
+        const muteBtn = document.getElementById('btnDetailReelMute');
         const hasTrailer = Boolean(activeTrailerUrl);
 
+        if (muteBtn) {
+            muteBtn.disabled = !hasTrailer;
+            muteBtn.style.opacity = hasTrailer ? '1' : '0.42';
+            muteBtn.style.pointerEvents = hasTrailer ? 'auto' : 'none';
+        }
         if (bgEl) bgEl.classList.toggle('is-animated', !hasTrailer);
         if (!hasTrailer) {
             if (reelIfr) { reelIfr.src = ''; reelIfr.style.display = 'none'; }
             if (miniIfr) { miniIfr.src = ''; miniIfr.style.display = 'none'; }
-            if (miniImg && currentDetailPosterUrl) { miniImg.src = currentDetailPosterUrl; miniImg.style.display = 'block'; }
+            if (miniImg) {
+                if (currentDetailPosterUrl) {
+                    miniImg.src = currentDetailPosterUrl;
+                    miniImg.style.display = 'block';
+                } else {
+                    miniImg.src = '';
+                    miniImg.style.display = 'none';
+                }
+            }
             if (miniSt) miniSt.textContent = 'Preview ready';
             if (miniEq) miniEq.style.display = 'none';
+            detailReelMuted = true;
+            _renderDetailMuteIcon();
             return;
         }
 
+        const embedUrl = _buildDetailReelEmbedUrl(activeTrailerUrl, true);
         if (detailSheetOpen) {
             if (reelIfr) { reelIfr.src = ''; reelIfr.style.display = 'none'; }
             if (miniIfr) {
                 if (!miniIfr.src || !miniIfr.src.includes('youtube.com')) {
-                    miniIfr.src = activeTrailerUrl;
+                    miniIfr.src = embedUrl;
                 }
                 miniIfr.style.display = 'block';
             }
+            detailReelMuted = true;
+            _renderDetailMuteIcon();
             if (miniImg) miniImg.style.display = 'none';
             if (miniSt) miniSt.textContent = 'Trailer playing';
             if (miniEq) miniEq.style.display = 'inline-flex';
@@ -12524,7 +12626,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (miniIfr) { miniIfr.src = ''; miniIfr.style.display = 'none'; }
             if (reelIfr) {
                 if (!reelIfr.src || !reelIfr.src.includes('youtube.com')) {
-                    reelIfr.src = activeTrailerUrl;
+                    reelIfr.src = embedUrl;
+                    detailReelMuted = true;
+                    _renderDetailMuteIcon();
                 }
                 reelIfr.style.display = 'block';
             }
@@ -12534,10 +12638,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function toggleDetailReelMute() {
+        if (!activeTrailerUrl) return;
         detailReelMuted = !detailReelMuted;
         _renderDetailMuteIcon();
         const reelIfr = document.getElementById('detailReelIframe');
-        if (reelIfr && reelIfr.contentWindow && activeTrailerUrl) {
+        if (reelIfr && reelIfr.contentWindow) {
             try {
                 reelIfr.contentWindow.postMessage(JSON.stringify({
                     event: 'command',
@@ -12568,7 +12673,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function switchDetailTab(tabName) {
-        const isSer = Boolean(activeSeriesData && activeSeriesData.is_series) || _isLikelySeriesItem(currentMovieMeta);
+        const isSer = activeSeriesData ? Boolean(activeSeriesData.is_series) : _isLikelySeriesItem(currentMovieMeta);
         let eff = tabName || (isSer ? 'episodes' : 'more');
         if (eff === 'episodes' && !isSer) eff = 'more';
         currentDetailTab = eff;
@@ -12625,19 +12730,34 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             }, { passive: true });
         }
         if (sheet) {
+            let xStart = 0;
             let yStart = 0;
             let stStart = 0;
+            let skipCarousel = false;
             sheet.addEventListener('touchstart', (e) => {
+                if (e.target && e.target.closest && e.target.closest('.sh-ep-carousel, .screenshots-strip, .sh-detail-q-chips')) {
+                    skipCarousel = true;
+                    yStart = 0;
+                    return;
+                }
+                skipCarousel = false;
                 if (e.touches && e.touches[0]) {
+                    xStart = e.touches[0].clientX;
                     yStart = e.touches[0].clientY;
                     stStart = sheet.scrollTop || 0;
                 }
             }, { passive: true });
+            sheet.addEventListener('touchcancel', () => {
+                xStart = 0; yStart = 0; stStart = 0; skipCarousel = false;
+            }, { passive: true });
             sheet.addEventListener('touchend', (e) => {
-                if (!yStart || !e.changedTouches || !e.changedTouches[0]) return;
+                if (skipCarousel || !yStart || !e.changedTouches || !e.changedTouches[0]) {
+                    skipCarousel = false; yStart = 0; return;
+                }
+                const dx = e.changedTouches[0].clientX - xStart;
                 const dy = e.changedTouches[0].clientY - yStart;
-                yStart = 0;
-                if (stStart <= 4 && (sheet.scrollTop || 0) <= 4 && dy >= 56) {
+                xStart = 0; yStart = 0; skipCarousel = false;
+                if (stStart <= 4 && (sheet.scrollTop || 0) <= 4 && dy >= 56 && Math.abs(dy) > Math.abs(dx) * 1.25) {
                     collapseDetailSheet();
                 }
             }, { passive: true });
@@ -12655,9 +12775,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             detailNavStack.push(currentMovieMeta);
         } else if (!opts.fromStack) {
             detailNavStack = [];
+            lastBrowseScrollY = window.scrollY || 0;
         }
 
         const myToken = ++_detailReqToken;
+        _clearDetailIframes();
         currentMovieMeta = movie;
         activeImdbId = movie.imdb_id || '';
         activeSeriesData = null;
@@ -12713,11 +12835,12 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         if (reelSum) reelSum.textContent = 'Stream directly in HD & 4K with multi-audio & subtitles.';
         if (swipeTxt) swipeTxt.textContent = isSerGuess ? 'Swipe up for episodes and more' : 'Swipe up for qualities and more';
 
-        const upUrl = _upgradeBackdropUrl(movie.thumbnail || '');
+        const upUrl = _safeCssBgUrl(_upgradeBackdropUrl(movie.thumbnail || ''));
         if (bgEl) bgEl.style.backgroundImage = upUrl ? `url("${upUrl}")` : '';
 
+        let isSerDisplay = isSerGuess;
         const renderBadgePills = (extraPills) => {
-            const typeLbl = isSerGuess ? 'SERIES' : 'MOVIE';
+            const typeLbl = isSerDisplay ? 'SERIES' : 'MOVIE';
             const pills = [`<span class="sh-detail-pill red">${typeLbl}</span>`];
             if (movie.card_tag && String(movie.card_tag).trim().toLowerCase() !== typeLbl.toLowerCase()) {
                 pills.push(`<span class="sh-detail-pill">${esc(movie.card_tag)}</span>`);
@@ -12742,6 +12865,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         if (shotsEl) { shotsEl.style.display = 'none'; shotsEl.innerHTML = ''; }
         if (qWrap) qWrap.style.display = 'none';
         if (actBar) actBar.style.display = 'flex';
+        const dEpList = document.getElementById('detailEpisodesList');
+        const dSeaSel = document.getElementById('detailSeasonSelect');
+        const dSerCnt = document.getElementById('detailSeriesCount');
+        const dSerSec = document.getElementById('detailSeriesSection');
+        if (dEpList) dEpList.innerHTML = '';
+        if (dSeaSel) { dSeaSel.innerHTML = ''; dSeaSel.style.display = 'none'; }
+        if (dSerCnt) dSerCnt.textContent = '';
+        if (dSerSec) dSerSec.style.display = 'none';
 
         _syncDetailMediaLayers();
         updateFavActiveButton();
@@ -12771,8 +12902,12 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             activeImdbId = meta.imdb_id || activeImdbId;
             if (meta.poster) {
                 if (!currentDetailPosterUrl) currentDetailPosterUrl = meta.poster;
-                if (bgEl && !bgEl.style.backgroundImage) bgEl.style.backgroundImage = `url("${_upgradeBackdropUrl(meta.poster)}")`;
+                const safeMetaPoster = _safeCssBgUrl(_upgradeBackdropUrl(meta.poster));
+                if (bgEl && !bgEl.style.backgroundImage && safeMetaPoster) bgEl.style.backgroundImage = `url("${safeMetaPoster}")`;
             }
+            isSerDisplay = Boolean(details && (details.is_series || (details.seasons && details.seasons.length)));
+            if (reelKicker) reelKicker.textContent = isSerDisplay ? 'StreamHub Series' : (_is4kVaultItem(movie) ? 'StreamHub 4K Cinema' : 'StreamHub Movie');
+            if (swipeTxt) swipeTxt.textContent = isSerDisplay ? 'Swipe up for episodes and more' : 'Swipe up for qualities and more';
             if (Array.isArray(meta.screenshots) && meta.screenshots.length) {
                 currentDetailScreenshots = meta.screenshots;
                 if (shotsEl) {
@@ -12821,7 +12956,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 switchDetailTab('episodes');
                 return;
             }
+            activeSeriesData = { is_series: false };
             currentDetailsQualities = (details && details.qualities) || [];
+            if (currentDetailTab === 'episodes') currentDetailTab = 'more';
             renderDetailQualityChips(details, movie);
             _refreshDetailPlayCta();
             switchDetailTab(currentDetailTab);
@@ -12839,10 +12976,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         _detailReqToken++;
         activeTrailerUrl = '';
         detailSheetOpen = false;
-        const reelIfr = document.getElementById('detailReelIframe');
-        const miniIfr = document.getElementById('detailMiniIframe');
-        if (reelIfr) { reelIfr.src = ''; reelIfr.style.display = 'none'; }
-        if (miniIfr) { miniIfr.src = ''; miniIfr.style.display = 'none'; }
+        _clearDetailIframes();
         const ov = document.getElementById('movieDetailPageModal');
         if (ov) ov.classList.remove('is-sheet-open');
         if (detailNavStack.length) {
@@ -12850,7 +12984,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             openMovieDetailPage(prev, { fromStack: true });
             return;
         }
-        _closeFullPageAnimated('movieDetailPageModal');
+        const restoreY = lastBrowseScrollY;
+        _closeFullPageAnimated('movieDetailPageModal', () => {
+            if (restoreY > 0) window.scrollTo(0, restoreY);
+        });
     }
 
     function playFromDetailPage(startZero) {
@@ -13029,9 +13166,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
         if (isAndroidApp() && sIdx >= 0 && epIdx >= 0) {
             const sea = (activeSeriesData && activeSeriesData.seasons || [])[sIdx];
+            const seaCount = (activeSeriesData && activeSeriesData.seasons || []).length;
             const epObjCur = sea && sea.episodes ? sea.episodes[epIdx] : null;
-            const epKey = pKey ? `${pKey}::ep::${epLbl}` : link;
-            const prevProg = getProgressForKey(epKey) || getProgressForKey(link);
+            const epKey = _episodeProgressKey(pKey, sea ? sea.title : '', epLbl, link);
+            const legKey = pKey ? `${pKey}::ep::${epLbl}` : '';
+            const prevProg = getProgressForKey(epKey) || ((sIdx === 0 || seaCount <= 1) && legKey ? getProgressForKey(legKey) : null) || getProgressForKey(link);
             const startSec = (prevProg && prevProg.position_sec >= 10 && prevProg.pct < 95) ? Math.floor(prevProg.position_sec) : 0;
             launchAndroidDirectStream({
                 hdhub_link: link,
@@ -13385,7 +13524,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             const season = (activeSeriesData.seasons || [])[activeSeriesSeasonIdx];
             const epObj = season && season.episodes ? season.episodes[activeSeriesEpIdx] : null;
             activeEpLabel = (epObj && epObj.ep_label) || `Ep ${activeSeriesEpIdx + 1}`;
-            activeMediaKey = activeParentKey ? `${activeParentKey}::ep::${activeEpLabel}` : (activeSid || activeTitle);
+            activeMediaKey = _episodeProgressKey(activeParentKey, season ? season.title : '', activeEpLabel, activeSid || activeTitle);
         } else {
             activeEpLabel = '';
             activeMediaKey = activeParentKey || activeSid || activeTitle;
@@ -13612,6 +13751,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         markWatched(ep.sid || ep.name);
         renderZipEpisodesList(true);
         setActiveEntry(ep.stream_url, ep.seek_url, ep.name, ep.size, ep.base_offset, ep.sub_size, ep.compress_method, ep.watch_online_url, ep.sid);
+        if (!isAndroidApp() && _isDetailPageOpen()) _closeFullPageAnimated('movieDetailPageModal');
         if (!isAndroidApp() && isMobileDevice() && ep.sid) {
             openInPhoneVlc(ep.sid, ep.name);
             return;
@@ -13905,7 +14045,15 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeInlinePlayer();
+        if (e.key === 'Escape') {
+            closeInlinePlayer();
+            const trOv = document.getElementById('trailerModalOverlay');
+            if (trOv && trOv.classList.contains('open')) closeTrailerModal();
+            else if (_isDetailPageOpen()) {
+                if (detailSheetOpen) collapseDetailSheet();
+                else closeMovieDetailPage();
+            }
+        }
         const ov = document.getElementById('inlineWebPlayerModal');
         if (ov && ov.classList.contains('open') && (e.key === 's' || e.key === 'S')) {
             const tag = (document.activeElement && document.activeElement.tagName) || '';
@@ -13917,6 +14065,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     });
 
     async function launchAndroidPlayerWithPayload(payload, forceExternal) {
+        _clearDetailIframes();
         showToast(forceExternal ? 'Opening External VLC...' : 'Starting StreamHub Cinema Player...');
         try {
             const resp = await fetch('/api/prepare_play', {
@@ -15345,6 +15494,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function closeAllSettingsPages() {
+        if (typeof _clearDetailIframes === 'function') _clearDetailIframes();
+        detailSheetOpen = false;
         SH_FULL_PAGES.forEach(id => {
             const ov = document.getElementById(id);
             if (ov) ov.classList.remove('open');
@@ -16425,13 +16576,18 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     window.__shOnAppResume = function() {
+        if (_isDetailPageOpen() && activeTrailerUrl) _syncDetailMediaLayers();
         if (deferredUpdatePopupData) _flushDeferredUpdatePopup();
         if (updateCheckInFlight) return;
         const stale = !lastUpdateCheckSuccessMs || (Date.now() - lastUpdateCheckSuccessMs > 300000);
         if (stale) checkAppUpdate(true, false, true);
     };
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') window.__shOnAppResume();
+        if (document.visibilityState === 'hidden') {
+            if (typeof _clearDetailIframes === 'function') _clearDetailIframes();
+        } else if (document.visibilityState === 'visible') {
+            window.__shOnAppResume();
+        }
     });
     window.addEventListener('online', () => {
         if (!lastUpdateCheckSuccessMs || !startupPopupShownForVer) {

@@ -2886,8 +2886,11 @@ class ComingSoonTests(unittest.TestCase):
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "dist", "version.json"), "r", encoding="utf-8") as f:
             manifest = json.load(f)
-        if manifest.get("version") == "3.0.10":
-            self.assertLessEqual(int(manifest.get("min_apk_version_code", 0)), 37)
+        self.assertGreaterEqual(
+            tuple(int(x) for x in manifest.get("version", "0.0.0").split(".")[:3]),
+            (3, 0, 10),
+        )
+        self.assertLessEqual(int(manifest.get("min_apk_version_code", 999)), 37)
 
     def test_coming_soon_http_endpoint(self):
         import urllib.request
@@ -2968,8 +2971,8 @@ class NetflixReelDetailTests(unittest.TestCase):
           <p><a href="https://www.imdb.com/title/tt2085059/">8.7/10</a></p>
           <p>Release Year: 2025</p>
           <p>Language: Hindi + English (Dual Audio)</p>
-          <p>Stars: Awkwafina, Peter Capaldi, Rashida Jones</p>
-          <p>Director: Charlie Brooker</p>
+          <p>Stars: Awkwafina, Peter Capaldi, Rashida Jones Download 1080p Links</p>
+          <p>Director: Charlie Brooker StreamHub Exclusive</p>
           <p>Storyline: Dystopian anthology tales exploring technology. Download 1080p Links</p>
           <img src="https://image.tmdb.org/t/p/w500/blackmirror.jpg" />
           <img src="https://catimages.org/images/2025/04/10/shot1.jpg" />
@@ -2980,9 +2983,11 @@ class NetflixReelDetailTests(unittest.TestCase):
         self.assertEqual(meta.get("imdb_rating"), "8.7/10")
         self.assertEqual(meta.get("youtube_id"), "dQw4w9WgXcQ")
         self.assertIn("youtube.com/embed/dQw4w9WgXcQ", meta.get("trailer_url", ""))
-        self.assertIn("mute=1", meta.get("trailer_url", ""))
         self.assertIn("enablejsapi=1", meta.get("trailer_url", ""))
+        self.assertNotIn("mute=1", meta.get("trailer_url", ""))
+        self.assertNotIn("controls=0", meta.get("trailer_url", ""))
         self.assertIn("Awkwafina", meta.get("cast", ""))
+        self.assertNotIn("Download", meta.get("cast", ""))
         self.assertEqual(meta.get("creator"), "Charlie Brooker")
         self.assertIn("Hindi", meta.get("languages", ""))
         self.assertEqual(meta.get("year"), "2025")
@@ -3092,12 +3097,57 @@ class NetflixReelDetailTests(unittest.TestCase):
         self.assertIn("btnDetailFav", fav_slice)
         self.assertIn("btnReelFav", fav_slice)
 
-        # Iframe cleanup on close and mute sync on sheet transitions
+        # Iframe cleanup helper, mute/controls split, stage transitions, and modal close paths
+        for req_js in (
+            "function _clearDetailIframes(",
+            "function _buildDetailReelEmbedUrl(",
+            "function _episodeProgressKey(",
+            "function _syncDetailMediaLayers(",
+        ):
+            self.assertIn(req_js, html, f"Missing JS helper: {req_js}")
+
         cl_idx = html.index("function closeMovieDetailPage(")
         cl_end = html.index("function playFromDetailPage(", cl_idx)
         cl_slice = html[cl_idx:cl_end]
-        self.assertIn("detailReelIframe", cl_slice)
-        self.assertIn("detailMiniIframe", cl_slice)
+        self.assertIn("_clearDetailIframes(", cl_slice)
+        self.assertIn("lastBrowseScrollY", cl_slice)
+
+        sync_idx = html.index("function _syncDetailMediaLayers(")
+        sync_end = html.index("function toggleDetailReelMute(", sync_idx)
+        sync_slice = html[sync_idx:sync_end]
+        self.assertIn("_buildDetailReelEmbedUrl(", sync_slice)
+        self.assertIn("btnDetailReelMute", sync_slice)
+
+        # No 100% progress bar on mere tap; ZIP progress key read for carousel cards
+        self.assertNotIn("watchedBool ? 100 : 0", ep_slice)
+        self.assertIn("::zip::", ep_slice)
+        self.assertIn("_episodeProgressKey(", ep_slice)
+
+        # Swipe gesture guards horizontal carousel & vertical dominance
+        sw_idx = html.index("function _bindDetailSwipeGestures(")
+        sw_end = html.index("async function openMovieDetailPage(", sw_idx)
+        sw_slice = html[sw_idx:sw_end]
+        self.assertIn(".sh-ep-carousel", sw_slice)
+        self.assertIn("touchcancel", sw_slice)
+        self.assertIn("Math.abs(dy)", sw_slice)
+
+        # Stale request token guard in unpackSeriesPackInline + closes detail modal before fallback resolve
+        up_idx = html.index("async function unpackSeriesPackInline(")
+        up_end = html.index("function _default4kSeasonIdx(", up_idx)
+        up_slice = html[up_idx:up_end]
+        self.assertIn("_detailReqToken", up_slice)
+        self.assertIn("_closeFullPageAnimated('movieDetailPageModal')", up_slice)
+
+        # Full-screen trailer modal pauses ambient reel/mini iframes and Android/zip launch clears iframes
+        tr_idx = html.index("function openTrailerModal(")
+        tr_end = html.index("function _upgradeBackdropUrl(", tr_idx)
+        tr_slice = html[tr_idx:tr_end]
+        self.assertIn("_clearDetailIframes(", tr_slice)
+
+        zp_idx = html.index("function playZipEntry(")
+        zp_end = html.index("function downloadSeasonPlaylist(", zp_idx)
+        zp_slice = html[zp_idx:zp_end]
+        self.assertIn("_closeFullPageAnimated('movieDetailPageModal')", zp_slice)
 
     def test_reel_detail_ui_escaping_and_tokens(self):
         html = app.HTML_PAGE
@@ -3108,6 +3158,7 @@ class NetflixReelDetailTests(unittest.TestCase):
         self.assertIn("esc(ep.ep_label)", ep_slice)
         self.assertIn("esc(ep.size", ep_slice)
         self.assertIn("esc(cleanDisplayTitle(p.title))", ep_slice)
+        self.assertNotIn("pickSeriesLink('${encodeURIComponent(ep.link)}'", ep_slice)
 
     def test_reel_detail_mobile_web_playback_routing(self):
         html = app.HTML_PAGE
@@ -3121,6 +3172,12 @@ class NetflixReelDetailTests(unittest.TestCase):
         pl_slice = html[pl_idx:pl_end]
         self.assertIn("_closeFullPageAnimated('movieDetailPageModal')", pl_slice)
         self.assertNotIn("useSelectedQuality();", pl_slice)
+
+        base_dir = os.path.dirname(os.path.abspath(app.__file__))
+        with open(os.path.join(base_dir, "dist", "version.json"), "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+        self.assertEqual(manifest.get("version"), "3.1.0")
+        self.assertLessEqual(int(manifest.get("min_apk_version_code", 999)), 37)
 
 
 if __name__ == "__main__":
