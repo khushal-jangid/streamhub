@@ -405,7 +405,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.10"
+APP_VERSION = "3.1.0"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -7888,7 +7888,7 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
 }
 .sh-ep-carousel::-webkit-scrollbar { display: none; }
 .sh-ep-card {
-    flex: 0 0 186px; scroll-snap-align: start;
+    flex: 0 0 168px; scroll-snap-align: start;
     display: flex; flex-direction: column; cursor: pointer; min-width: 0;
 }
 .sh-ep-thumb-wrap {
@@ -12717,8 +12717,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         if (bgEl) bgEl.style.backgroundImage = upUrl ? `url("${upUrl}")` : '';
 
         const renderBadgePills = (extraPills) => {
-            const pills = [`<span class="sh-detail-pill red">${isSerGuess ? 'SERIES' : 'MOVIE'}</span>`];
-            if (movie.card_tag) pills.push(`<span class="sh-detail-pill">${esc(movie.card_tag)}</span>`);
+            const typeLbl = isSerGuess ? 'SERIES' : 'MOVIE';
+            const pills = [`<span class="sh-detail-pill red">${typeLbl}</span>`];
+            if (movie.card_tag && String(movie.card_tag).trim().toLowerCase() !== typeLbl.toLowerCase()) {
+                pills.push(`<span class="sh-detail-pill">${esc(movie.card_tag)}</span>`);
+            }
             if (movie.badges) pills.push(`<span class="sh-detail-pill">${esc(cleanDisplayTitle(movie.badges))}</span>`);
             (extraPills || []).forEach(p => { if (p) pills.push(`<span class="sh-detail-pill">${esc(p)}</span>`); });
             const htmlP = pills.join('');

@@ -1,15 +1,15 @@
 {
-    "version": "3.0.10",
-    "apk_version": "3.0.10",
+    "version": "3.1.0",
+    "apk_version": "3.1.0",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.10/StreamHub.apk",
-    "apk_sha256": "72981846af6db4e2c8aede628389d4d2dce3b8ea60a046c0a3240e299e1f2524",
-    "apk_size_bytes": 78240608,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.0.10/streamhub_app.py",
-    "py_sha256": "00bd2adf7216a88f388c7fc68df2bc506734b5150b551fe4cf2806f69c636919",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.1.0/StreamHub.apk",
+    "apk_sha256": "4ef487be8a8f02b782021c81b1a728be426f567ef2473558995f60d28a93dc8d",
+    "apk_size_bytes": 78247576,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.1.0/streamhub_app.py",
+    "py_sha256": "7ad3786a6320a35f37656a220e71e90441bc73b6e53bb82a0d99ece3f59c5442",
     "min_apk_version_code": 37,
-    "notes": "v3.0.10 (Coming Soon Roadmap in Settings): Adds an Apple Grouped Glass Coming Soon subpage inside Settings -> System with status filters (All, In Progress, Planned), live roadmap feed from dist/coming_soon.json, and offline built-in fallback."
+    "notes": "v3.1.0 (Netflix Reel Detail UI + Settings Coming Soon Roadmap): Full-screen Stage 1 Trailer Reel hero with swipe-up Stage 2 blurred details sheet, top-left mini-player, horizontal episode carousel with progress bars, safe mobile web fallback playback, and the Apple Grouped Glass Coming Soon roadmap subpage in Settings."
 }
