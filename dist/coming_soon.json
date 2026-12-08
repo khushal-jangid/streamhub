@@ -1,0 +1,69 @@
+{
+  "updated_at": "2026-12-08",
+  "features": [
+    {
+      "id": "pinch-zoom",
+      "title": "Pinch-to-Zoom Player",
+      "description": "Two-finger pinch gesture to switch smoothly between Best Fit and Fill Screen.",
+      "category": "Player",
+      "status": "in_progress",
+      "target_version": "v3.1.0"
+    },
+    {
+      "id": "hold-2x-speed",
+      "title": "Hold-for-2x Speed",
+      "description": "Press and hold anywhere on the player screen for smooth 2.0x speed with a Liquid Glass pill.",
+      "category": "Player",
+      "status": "in_progress",
+      "target_version": "v3.1.0"
+    },
+    {
+      "id": "next-ep-preload",
+      "title": "Next Episode Silent Pre-Load",
+      "description": "Pre-buffer the next episode stream in the background during the final minutes for near-instant switching.",
+      "category": "Streaming",
+      "status": "planned",
+      "target_version": "v3.1.0"
+    },
+    {
+      "id": "mkv-chapters",
+      "title": "MKV Chapters & Seekbar Markers",
+      "description": "Display chapter dots and scene labels along the player seekbar for long 4K movies.",
+      "category": "Player",
+      "status": "planned",
+      "target_version": "v3.1.0"
+    },
+    {
+      "id": "tv-dpad-mode",
+      "title": "Android TV & Firestick Mode",
+      "description": "Full D-Pad remote navigation with Apple Glass focus rings for Android TV and Fire TV Stick.",
+      "category": "Big Screen",
+      "status": "planned",
+      "target_version": "v3.1.x"
+    },
+    {
+      "id": "cinema-filters",
+      "title": "Cinema Screen Filter Presets",
+      "description": "One-tap Daylight Boost, OLED Dark, and Vivid color presets for bright or dark viewing.",
+      "category": "Experience",
+      "status": "planned",
+      "target_version": "v3.1.x"
+    },
+    {
+      "id": "online-subtitles",
+      "title": "Online Subtitles Search",
+      "description": "Search and apply external SRT subtitles (Hindi, English & Dual) directly from the player sheet.",
+      "category": "Player",
+      "status": "planned",
+      "target_version": "v3.1.x"
+    },
+    {
+      "id": "pip-mode",
+      "title": "Picture-in-Picture Mode",
+      "description": "Keep playback floating in a mini window when switching to other apps on Android.",
+      "category": "Player",
+      "status": "planned",
+      "target_version": "v3.1.x"
+    }
+  ]
+}

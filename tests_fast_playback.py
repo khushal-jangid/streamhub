@@ -2727,5 +2727,138 @@ class BugfixRegressionTests(unittest.TestCase):
         self.assertEqual(seen_parts, [6], f"Expected 6 foreground parallel sockets on throttled 4K mirror, got {seen_parts}")
 
 
+class ComingSoonTests(unittest.TestCase):
+    def setUp(self):
+        if hasattr(app, "_COMING_SOON_CACHE") and isinstance(app._COMING_SOON_CACHE, dict):
+            app._COMING_SOON_CACHE.clear()
+            app._COMING_SOON_CACHE.update({"ts": 0.0, "payload": None})
+
+    def _fake_http_resp(self, raw_bytes):
+        class _FakeResp:
+            def __init__(self, b):
+                self._b = b
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self):
+                return self._b
+        return _FakeResp(raw_bytes)
+
+    def test_dist_coming_soon_json_valid_and_populated(self):
+        feed_path = os.path.join(os.path.dirname(os.path.abspath(app.__file__)), "dist", "coming_soon.json")
+        self.assertTrue(os.path.isfile(feed_path), f"Missing {feed_path}")
+        with open(feed_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertIsInstance(data, dict)
+        self.assertTrue(str(data.get("updated_at") or "").strip())
+        features = data.get("features")
+        self.assertIsInstance(features, list)
+        self.assertGreaterEqual(len(features), 8)
+        for item in features:
+            for key in ("id", "title", "description", "category", "target_version"):
+                self.assertTrue(str(item.get(key) or "").strip(), f"Missing {key} in {item}")
+            self.assertIn(item.get("status"), ("in_progress", "testing", "planned"))
+
+    def test_coming_soon_falls_back_to_builtin_when_remote_unreachable(self):
+        with mock.patch.object(app.urllib.request, "urlopen", side_effect=OSError("Network unreachable")):
+            res = app.get_coming_soon_features()
+        self.assertTrue(res["success"])
+        self.assertEqual(res["source"], "builtin")
+        self.assertGreaterEqual(len(res["features"]), 8)
+        for item in res["features"]:
+            self.assertIn(item["status"], ("in_progress", "testing", "planned"))
+            self.assertTrue(item["title"])
+
+    def test_coming_soon_rejects_malformed_or_empty_payload(self):
+        for bad_bytes in (b'{"bad": 123}', b'{"features": [{"title": ""}]}', b'not-json'):
+            app._COMING_SOON_CACHE.update({"ts": 0.0, "payload": None})
+            with mock.patch.object(app.urllib.request, "urlopen", return_value=self._fake_http_resp(bad_bytes)):
+                res = app.get_coming_soon_features(force_refresh=True)
+            self.assertTrue(res["success"])
+            self.assertEqual(res["source"], "builtin")
+            self.assertGreaterEqual(len(res["features"]), 8)
+
+    def test_coming_soon_normalizes_fields_and_status(self):
+        payload = json.dumps({
+            "updated_at": "2026-12-08",
+            "features": [{
+                "id": "x1",
+                "title": "  New Feature  ",
+                "description": "  Fast buffer mode  ",
+                "status": "experimental",
+                "category": "",
+                "target_version": "",
+            }],
+        }).encode("utf-8")
+        with mock.patch.object(app.urllib.request, "urlopen", return_value=self._fake_http_resp(payload)):
+            res = app.get_coming_soon_features(force_refresh=True)
+        self.assertEqual(res["source"], "remote")
+        self.assertEqual(len(res["features"]), 1)
+        feat = res["features"][0]
+        self.assertEqual(feat["title"], "New Feature")
+        self.assertEqual(feat["description"], "Fast buffer mode")
+        self.assertEqual(feat["status"], "planned")
+        self.assertEqual(feat["category"], "General")
+        self.assertEqual(feat["target_version"], "Upcoming")
+
+    def test_coming_soon_cache_ttl_and_force_refresh(self):
+        payload = json.dumps({
+            "updated_at": "2026-12-08",
+            "features": [{
+                "id": "f1",
+                "title": "Pinch-to-Zoom",
+                "description": "Zoom player",
+                "category": "Player",
+                "status": "in_progress",
+                "target_version": "v3.1.0",
+            }],
+        }).encode("utf-8")
+        calls = {"n": 0}
+        def _fake_open(req, timeout=6):
+            calls["n"] += 1
+            return self._fake_http_resp(payload)
+
+        with mock.patch.object(app.urllib.request, "urlopen", side_effect=_fake_open):
+            first = app.get_coming_soon_features()
+            second = app.get_coming_soon_features()
+            third = app.get_coming_soon_features(force_refresh=True)
+
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(first["source"], "remote")
+        self.assertEqual(second["source"], "cache")
+        self.assertEqual(third["source"], "remote")
+
+    def test_coming_soon_http_endpoint(self):
+        import urllib.request
+        fake_res = {
+            "success": True,
+            "source": "remote",
+            "updated_at": "2026-12-08",
+            "feed_url": "https://example.test/coming_soon.json",
+            "features": [{
+                "id": "pinch-zoom",
+                "title": "Pinch-to-Zoom Player",
+                "description": "Zoom",
+                "category": "Player",
+                "status": "in_progress",
+                "target_version": "v3.1.0",
+            }],
+        }
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), app.RequestHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with mock.patch.object(app, "get_coming_soon_features", return_value=fake_res) as m_fn:
+                with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_port}/api/coming_soon?refresh=1", timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    body = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(body, fake_res)
+            m_fn.assert_called_once_with(force_refresh=True)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

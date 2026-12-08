@@ -4243,6 +4243,171 @@ def _build_update_feed_candidates(eff_url):
     urls.append(u)
     return urls
 
+_COMING_SOON_LOCK = threading.Lock()
+_COMING_SOON_TTL_SEC = 300.0
+_COMING_SOON_CACHE = {"ts": 0.0, "payload": None}
+_COMING_SOON_VALID_STATUSES = ("in_progress", "testing", "planned")
+_DEFAULT_COMING_SOON_FEATURES = [
+    {
+        "id": "pinch-zoom",
+        "title": "Pinch-to-Zoom Player",
+        "description": "Two-finger pinch gesture to switch smoothly between Best Fit and Fill Screen.",
+        "category": "Player",
+        "status": "in_progress",
+        "target_version": "v3.1.0",
+    },
+    {
+        "id": "hold-2x-speed",
+        "title": "Hold-for-2x Speed",
+        "description": "Press and hold anywhere on the player screen for smooth 2.0x speed with a Liquid Glass pill.",
+        "category": "Player",
+        "status": "in_progress",
+        "target_version": "v3.1.0",
+    },
+    {
+        "id": "next-ep-preload",
+        "title": "Next Episode Silent Pre-Load",
+        "description": "Pre-buffer the next episode stream in the background during the final minutes for near-instant switching.",
+        "category": "Streaming",
+        "status": "planned",
+        "target_version": "v3.1.0",
+    },
+    {
+        "id": "mkv-chapters",
+        "title": "MKV Chapters & Seekbar Markers",
+        "description": "Display chapter dots and scene labels along the player seekbar for long 4K movies.",
+        "category": "Player",
+        "status": "planned",
+        "target_version": "v3.1.0",
+    },
+    {
+        "id": "tv-dpad-mode",
+        "title": "Android TV & Firestick Mode",
+        "description": "Full D-Pad remote navigation with Apple Glass focus rings for Android TV and Fire TV Stick.",
+        "category": "Big Screen",
+        "status": "planned",
+        "target_version": "v3.1.x",
+    },
+    {
+        "id": "cinema-filters",
+        "title": "Cinema Screen Filter Presets",
+        "description": "One-tap Daylight Boost, OLED Dark, and Vivid color presets for bright or dark viewing.",
+        "category": "Experience",
+        "status": "planned",
+        "target_version": "v3.1.x",
+    },
+    {
+        "id": "online-subtitles",
+        "title": "Online Subtitles Search",
+        "description": "Search and apply external SRT subtitles (Hindi, English & Dual) directly from the player sheet.",
+        "category": "Player",
+        "status": "planned",
+        "target_version": "v3.1.x",
+    },
+    {
+        "id": "pip-mode",
+        "title": "Picture-in-Picture Mode",
+        "description": "Keep playback floating in a mini window when switching to other apps on Android.",
+        "category": "Player",
+        "status": "planned",
+        "target_version": "v3.1.x",
+    },
+]
+
+def _normalize_coming_soon_features(raw_items):
+    """Sanitize and normalize roadmap entries from remote JSON or built-in defaults."""
+    if not isinstance(raw_items, list):
+        return []
+    cleaned = []
+    for idx, item in enumerate(raw_items[:50]):
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()[:96]
+        if not title:
+            continue
+        fid = str(item.get("id") or f"feat-{idx + 1}").strip()[:48] or f"feat-{idx + 1}"
+        desc = str(item.get("description") or "").strip()[:240]
+        cat = str(item.get("category") or "General").strip()[:32] or "General"
+        raw_st = str(item.get("status") or "planned").strip().lower()
+        status = raw_st if raw_st in _COMING_SOON_VALID_STATUSES else "planned"
+        tver = str(item.get("target_version") or "Upcoming").strip()[:24] or "Upcoming"
+        cleaned.append({
+            "id": fid,
+            "title": title,
+            "description": desc,
+            "category": cat,
+            "status": status,
+            "target_version": tver,
+        })
+    return cleaned
+
+def _build_coming_soon_feed_candidates():
+    """Derive coming_soon.json raw URLs from the configured update repository."""
+    eff_url, _ = _get_effective_update_url()
+    u = str(eff_url or "").strip()
+    m_api = re.match(r'^https?://api\.github\.com/repos/([^/]+/[^/]+)/releases/latest/?$', u, re.I)
+    if m_api:
+        repo = m_api.group(1)
+        return [f"https://raw.githubusercontent.com/{repo}/main/dist/coming_soon.json"]
+    if u.startswith(("http://", "https://")):
+        if u.lower().endswith("/coming_soon.json"):
+            return [u]
+        if u.lower().endswith("/version.json"):
+            return [u[:-len("version.json")] + "coming_soon.json"]
+    return [f"https://raw.githubusercontent.com/{DEFAULT_UPDATE_URL}/main/dist/coming_soon.json"]
+
+def get_coming_soon_features(force_refresh=False):
+    """Fetch upcoming roadmap features from GitHub JSON with TTL cache and built-in fallback."""
+    cands = _build_coming_soon_feed_candidates()
+    feed_url = cands[0] if cands else ""
+    now_mono = time.monotonic()
+    with _COMING_SOON_LOCK:
+        cached_payload = _COMING_SOON_CACHE.get("payload")
+        cached_ts = float(_COMING_SOON_CACHE.get("ts") or 0.0)
+        if not force_refresh and cached_payload and (now_mono - cached_ts) < _COMING_SOON_TTL_SEC:
+            return {**cached_payload, "source": "cache"}
+
+    headers = {
+        "User-Agent": f"StreamHub/{APP_VERSION}",
+        "Accept": "application/json",
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache",
+    }
+    for cand in cands:
+        req_url = f"{cand}{'&' if '?' in cand else '?'}_ts={int(time.time())}" if force_refresh else cand
+        try:
+            req = urllib.request.Request(req_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                parsed = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if isinstance(parsed, dict) and isinstance(parsed.get("features"), list):
+                norm = _normalize_coming_soon_features(parsed.get("features"))
+                if norm:
+                    payload = {
+                        "success": True,
+                        "source": "remote",
+                        "updated_at": str(parsed.get("updated_at") or "").strip()[:32] or "2026-12-08",
+                        "feed_url": feed_url,
+                        "features": norm,
+                    }
+                    with _COMING_SOON_LOCK:
+                        _COMING_SOON_CACHE["ts"] = time.monotonic()
+                        _COMING_SOON_CACHE["payload"] = payload
+                    return payload
+        except Exception:
+            continue
+
+    with _COMING_SOON_LOCK:
+        prev = _COMING_SOON_CACHE.get("payload")
+    if prev and prev.get("features"):
+        return {**prev, "source": "cache"}
+    return {
+        "success": True,
+        "source": "builtin",
+        "updated_at": "2026-12-08",
+        "feed_url": feed_url,
+        "features": _normalize_coming_soon_features(_DEFAULT_COMING_SOON_FEATURES),
+    }
+
 def _fetch_update_manifest(cands, headers):
     """Fetch first valid update manifest, racing direct JSON mirrors before API fallback."""
     def _fetch_one(cand_url):
@@ -17090,6 +17255,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         # User Settings & Private Offline Downloads APIs
         if path == '/api/settings':
             self._json(get_user_settings())
+            return
+
+        if path == '/api/coming_soon':
+            force_ref = str(qp.get('refresh', [''])[0] or '').strip().lower() in ('1', 'true', 'yes')
+            self._json(get_coming_soon_features(force_refresh=force_ref))
             return
 
         if path == '/api/downloads':
