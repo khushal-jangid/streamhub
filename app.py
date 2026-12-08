@@ -4399,7 +4399,7 @@ def get_coming_soon_features(force_refresh=False):
     with _COMING_SOON_LOCK:
         prev = _COMING_SOON_CACHE.get("payload")
     if prev and prev.get("features"):
-        return {**prev, "source": "cache"}
+        return {**prev, "source": "cache", "stale": True}
     return {
         "success": True,
         "source": "builtin",
@@ -14737,8 +14737,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         if (btn) btn.disabled = true;
         try {
             const data = await loadComingSoonRoadmap(true);
-            if (data && data.source === 'builtin') {
-                showToast('Offline mode — showing built-in roadmap', 'ok');
+            if (data && (data.source === 'builtin' || data.stale)) {
+                showToast(data.stale ? 'Offline mode — showing cached roadmap' : 'Offline mode — showing built-in roadmap', 'ok');
             } else if (data && data.success) {
                 showToast(`Roadmap refreshed (${(data.features || []).length} features)`, 'ok');
             } else {

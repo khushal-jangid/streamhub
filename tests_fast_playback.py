@@ -2829,6 +2829,66 @@ class ComingSoonTests(unittest.TestCase):
         self.assertEqual(second["source"], "cache")
         self.assertEqual(third["source"], "remote")
 
+    def test_coming_soon_refresh_failure_preserves_cache_and_marks_stale(self):
+        payload = json.dumps({
+            "updated_at": "2026-12-08",
+            "features": [{
+                "id": "cached-1",
+                "title": "Cached Feature",
+                "description": "Kept across failed refresh",
+                "category": "Player",
+                "status": "in_progress",
+                "target_version": "v3.1.0",
+            }],
+        }).encode("utf-8")
+        seen_reqs = []
+        def _open_ok(req, timeout=6):
+            seen_reqs.append(req)
+            return self._fake_http_resp(payload)
+
+        with mock.patch.object(app.urllib.request, "urlopen", side_effect=_open_ok):
+            primed = app.get_coming_soon_features(force_refresh=True)
+        self.assertEqual(primed["source"], "remote")
+        self.assertFalse(primed.get("stale", False))
+        self.assertIn("_ts=", seen_reqs[0].full_url)
+        self.assertEqual(seen_reqs[0].get_header("Cache-control"), "no-cache")
+
+        with mock.patch.object(app.urllib.request, "urlopen", side_effect=OSError("offline")):
+            stale_res = app.get_coming_soon_features(force_refresh=True)
+        self.assertEqual(stale_res["source"], "cache")
+        self.assertTrue(stale_res.get("stale"))
+        self.assertEqual(stale_res["features"][0]["id"], "cached-1")
+        self.assertIn("data.stale", app.HTML_PAGE)
+
+    def test_coming_soon_filters_partial_invalid_entries_and_non_list(self):
+        non_list_bytes = json.dumps({"updated_at": "2026-12-08", "features": "bad"}).encode("utf-8")
+        with mock.patch.object(app.urllib.request, "urlopen", return_value=self._fake_http_resp(non_list_bytes)):
+            res_bad = app.get_coming_soon_features(force_refresh=True)
+        self.assertEqual(res_bad["source"], "builtin")
+        self.assertGreaterEqual(len(res_bad["features"]), 8)
+
+        mixed_bytes = json.dumps({
+            "updated_at": "2026-12-08",
+            "features": [
+                "not-a-dict",
+                {"id": "empty", "title": "   "},
+                {"id": "ok1", "title": "Valid One", "status": "testing", "category": "Player", "target_version": "v3.1.0"},
+            ],
+        }).encode("utf-8")
+        with mock.patch.object(app.urllib.request, "urlopen", return_value=self._fake_http_resp(mixed_bytes)):
+            res_mix = app.get_coming_soon_features(force_refresh=True)
+        self.assertEqual(res_mix["source"], "remote")
+        self.assertEqual(len(res_mix["features"]), 1)
+        self.assertEqual(res_mix["features"][0]["id"], "ok1")
+        self.assertEqual(res_mix["features"][0]["status"], "testing")
+
+    def test_coming_soon_v3010_allows_ota_from_v309_apk(self):
+        base_dir = os.path.dirname(os.path.abspath(app.__file__))
+        with open(os.path.join(base_dir, "dist", "version.json"), "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+        if manifest.get("version") == "3.0.10":
+            self.assertLessEqual(int(manifest.get("min_apk_version_code", 0)), 37)
+
     def test_coming_soon_http_endpoint(self):
         import urllib.request
         fake_res = {
