@@ -3065,6 +3065,63 @@ class NetflixReelDetailTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, html)
 
+    def test_reel_detail_js_fallbacks_and_navigation(self):
+        html = app.HTML_PAGE
+        for fn in (
+            "function openDetailSheet(",
+            "function collapseDetailSheet(",
+            "function toggleDetailReelMute(",
+            "function switchDetailTab(",
+            "function shareActiveDetailTitle(",
+            "function toggleDetailStoryExpand(",
+        ):
+            self.assertIn(fn, html, f"Missing JS function: {fn}")
+
+        # Desktop vertical ep-row preserved alongside horizontal .sh-ep-card carousel
+        r_ep_idx = html.index("function renderSeriesEpisodes(")
+        r_ep_end = html.index("function _isLikelySeriesItem(", r_ep_idx)
+        ep_slice = html[r_ep_idx:r_ep_end]
+        self.assertIn("ep-row", ep_slice)
+        self.assertIn("sh-ep-card", ep_slice)
+        self.assertIn("sh-ep-prog-fill", ep_slice)
+
+        # Both Reel + Sheet Favorite buttons updated cleanly
+        fav_idx = html.index("function updateFavActiveButton(")
+        fav_end = html.index("function markWatched(", fav_idx)
+        fav_slice = html[fav_idx:fav_end]
+        self.assertIn("btnDetailFav", fav_slice)
+        self.assertIn("btnReelFav", fav_slice)
+
+        # Iframe cleanup on close and mute sync on sheet transitions
+        cl_idx = html.index("function closeMovieDetailPage(")
+        cl_end = html.index("function playFromDetailPage(", cl_idx)
+        cl_slice = html[cl_idx:cl_end]
+        self.assertIn("detailReelIframe", cl_slice)
+        self.assertIn("detailMiniIframe", cl_slice)
+
+    def test_reel_detail_ui_escaping_and_tokens(self):
+        html = app.HTML_PAGE
+        r_ep_idx = html.index("function renderSeriesEpisodes(")
+        r_ep_end = html.index("function _isLikelySeriesItem(", r_ep_idx)
+        ep_slice = html[r_ep_idx:r_ep_end]
+        self.assertIn("esc(ep.title)", ep_slice)
+        self.assertIn("esc(ep.ep_label)", ep_slice)
+        self.assertIn("esc(ep.size", ep_slice)
+        self.assertIn("esc(cleanDisplayTitle(p.title))", ep_slice)
+
+    def test_reel_detail_mobile_web_playback_routing(self):
+        html = app.HTML_PAGE
+        nt_idx = html.index("function openTitleNetflixStyle(")
+        nt_end = html.index("async function quickOpenMovieDownload(", nt_idx)
+        nt_slice = html[nt_idx:nt_end]
+        self.assertIn("isAndroidApp() || isMobileDevice()", nt_slice)
+
+        pl_idx = html.index("function playFromDetailPage(")
+        pl_end = html.index("function openTitleNetflixStyle(", pl_idx)
+        pl_slice = html[pl_idx:pl_end]
+        self.assertIn("_closeFullPageAnimated('movieDetailPageModal')", pl_slice)
+        self.assertNotIn("useSelectedQuality();", pl_slice)
+
 
 if __name__ == "__main__":
     unittest.main()
