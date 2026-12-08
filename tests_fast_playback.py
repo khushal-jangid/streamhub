@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.0.9")
+        self.assertEqual(app.APP_VERSION, "3.0.10")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2858,6 +2858,46 @@ class ComingSoonTests(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+    def test_coming_soon_ui_structure_stacking_and_escaping(self):
+        html = app.HTML_PAGE
+        for token in (
+            'id="settingsComingSoonItem"',
+            'id="settingsComingSoonBadge"',
+            'id="comingSoonPageModal"',
+            'id="comingSoonList"',
+            'id="comingSoonSourcePill"',
+            'id="comingSoonChips"',
+            "closeSubPage('comingSoonPageModal')",
+            "closeAllSettingsPages()",
+            "function openComingSoonPage(",
+            "function refreshComingSoonPage(",
+            "function filterComingSoon(",
+            "#comingSoonPageModal",
+            "loadComingSoonRoadmap(",
+        ):
+            self.assertIn(token, html, f"Missing UI/JS token: {token}")
+        sh_pages_idx = html.index("const SH_FULL_PAGES = [")
+        sh_pages_end = html.index("];", sh_pages_idx)
+        self.assertIn("'comingSoonPageModal'", html[sh_pages_idx:sh_pages_end])
+        render_idx = html.index("function renderComingSoonUi(")
+        render_end = html.index("async function loadComingSoonRoadmap(", render_idx)
+        render_slice = html[render_idx:render_end]
+        self.assertIn("esc(feat.title", render_slice)
+        self.assertIn("esc(feat.description", render_slice)
+        self.assertIn("esc(feat.category", render_slice)
+        self.assertIn("esc(feat.target_version", render_slice)
+
+    def test_android_python_synced_with_app_py(self):
+        app_path = os.path.abspath(app.__file__)
+        android_py = os.path.join(
+            os.path.dirname(os.path.dirname(app_path)),
+            "StreamHubAndroid", "app", "src", "main", "python", "streamhub_app.py",
+        )
+        if not os.path.isfile(android_py):
+            self.skipTest("Sibling StreamHubAndroid directory not present")
+        with open(app_path, "rb") as f1, open(android_py, "rb") as f2:
+            self.assertEqual(f1.read(), f2.read(), "streamhub_app.py is out of sync with app.py")
 
 
 if __name__ == "__main__":

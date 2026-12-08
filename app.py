@@ -405,7 +405,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.0.9"
+APP_VERSION = "3.0.10"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8445,7 +8445,7 @@ body[data-sh-subview="1"]::before {
     padding: 0 0 32px !important;
 }
 #movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal,
-#dlSettingsPageModal, #toolsPageModal, #updateModalOverlay, #startupUpdateModal {
+#dlSettingsPageModal, #toolsPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal {
     z-index: 140 !important;
 }
 #downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
@@ -8531,6 +8531,91 @@ body[data-sh-subview="1"]::before {
     background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.32);
     white-space: nowrap; flex-shrink: 0;
 }
+.sh-cs-pill {
+    font-size: 0.66rem; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.36);
+    white-space: nowrap; flex-shrink: 0;
+}
+#comingSoonPageModal .settings-dialog {
+    background:
+        radial-gradient(circle at 18% 8%, rgba(56, 189, 248, 0.20), transparent 36%),
+        radial-gradient(circle at 86% 24%, rgba(99, 102, 241, 0.18), transparent 40%),
+        #060911 !important;
+}
+#comingSoonPageModal .settings-head {
+    background: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+#comingSoonPageModal .settings-body {
+    background: transparent !important;
+    gap: 11px !important;
+}
+.sh-cs-banner {
+    padding: 14px; border-radius: 18px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(99, 102, 241, 0.16) 55%, rgba(15, 22, 38, 0.92));
+    border: 1px solid rgba(56, 189, 248, 0.30);
+}
+.sh-cs-banner-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
+.sh-cs-live-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 0.66rem; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+    background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.32);
+    white-space: nowrap; flex-shrink: 0;
+}
+.sh-cs-live-pill.builtin {
+    background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.30);
+}
+.sh-cs-chips { display: flex; gap: 7px; flex-wrap: wrap; }
+.sh-cs-chip {
+    padding: 6px 12px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; cursor: pointer;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.13); color: #94a3b8;
+    transition: transform 0.2s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+.sh-cs-chip.active {
+    background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.45); color: #ffffff;
+}
+.sh-cs-chip:active { transform: scale(0.95); }
+.sh-cs-list { display: flex; flex-direction: column; gap: 9px; }
+.sh-cs-card {
+    padding: 12px 13px; border-radius: 17px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.068), rgba(15, 22, 38, 0.88));
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    display: flex; align-items: flex-start; gap: 11px;
+}
+.sh-cs-ico {
+    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+    display: grid; place-items: center; margin-top: 1px;
+}
+.sh-cs-main { flex: 1; min-width: 0; }
+.sh-cs-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sh-cs-title { font-size: 0.86rem; font-weight: 750; color: #ffffff; line-height: 1.25; }
+.sh-cs-desc { font-size: 0.74rem; color: #94a3b8; line-height: 1.4; margin-top: 4px; }
+.sh-cs-meta { display: flex; align-items: center; gap: 7px; margin-top: 7px; flex-wrap: wrap; }
+.sh-cs-cat {
+    font-size: 0.66rem; font-weight: 700; color: #cbd5e1;
+    background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 2px 8px; border-radius: 6px;
+}
+.sh-cs-ver { font-size: 0.67rem; font-weight: 700; color: #94a3b8; font-variant-numeric: tabular-nums; }
+.sh-cs-status {
+    font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    white-space: nowrap; flex-shrink: 0;
+}
+.sh-cs-status.st-in_progress {
+    background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.36);
+}
+.sh-cs-status.st-testing {
+    background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.34);
+}
+.sh-cs-status.st-planned {
+    background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.34);
+}
+.sh-cs-footer {
+    padding: 10px 12px; border-radius: 13px;
+    background: rgba(255, 255, 255, 0.04); border: 1px dashed rgba(255, 255, 255, 0.14);
+    font-size: 0.7rem; color: #94a3b8; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.sh-cs-footer code { color: #7dd3fc; font-size: 0.68rem; }
 .sh-settings-prof-card, .sh-settings-vip-card, .sh-settings-close {
     transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, box-shadow 0.2s ease !important;
 }
@@ -9346,6 +9431,21 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                     </div>
                     <span class="sh-upd-badge-pill" id="settingsUpdateBadge">v3.0.7 Latest</span>
                 </button>
+                <button type="button" class="settings-menu-item" id="settingsComingSoonItem" onclick="openComingSoonPage()">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico" style="background:rgba(56,189,248,0.18);color:#38bdf8;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Coming Soon</div>
+                            <div class="settings-menu-sub" id="settingsComingSoonSub">Upcoming features &amp; roadmap</div>
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                        <span class="sh-cs-pill" id="settingsComingSoonBadge">8 Planned</span>
+                        <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                    </div>
+                </button>
                 <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('toolsPageModal')">
                     <div class="settings-menu-left">
                         <span class="settings-menu-ico" style="background:rgba(148,163,184,0.16);color:#cbd5e1;">
@@ -9602,6 +9702,43 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 <input type="text" id="toolsCustomUrlInput" class="select-control" placeholder="Paste HubCloud, HDHub4u, or .m3u8 link..." style="width:100%;margin-bottom:10px;">
                 <button type="button" class="vlc-banner" style="min-height:44px;font-size:0.9rem;justify-content:center;" onclick="playToolsCustomLink()">Play Custom Stream</button>
             </section>
+        </div>
+    </div>
+</div>
+
+<!-- Sub-Page 4B: Coming Soon Roadmap Page -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="comingSoonPageModal" onclick="if(event.target===this) closeSubPage('comingSoonPageModal')" role="dialog" aria-modal="true" aria-labelledby="comingSoonPageTitle">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <button type="button" class="btn-sm btn-copy-sm" onclick="closeSubPage('comingSoonPageModal')">Back</button>
+                <h2 id="comingSoonPageTitle" style="font-size:1rem;font-weight:700;color:#fff;">Coming Soon</h2>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                <button type="button" class="sh-settings-close" id="btnComingSoonRefresh" onclick="refreshComingSoonPage()" title="Refresh roadmap" aria-label="Refresh roadmap">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+                <button class="btn-close-card" onclick="closeAllSettingsPages()" aria-label="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+        </div>
+        <div class="settings-body">
+            <section class="sh-cs-banner">
+                <div class="sh-cs-banner-top">
+                    <span style="font-size:0.94rem;font-weight:800;color:#ffffff;">StreamHub Feature Roadmap</span>
+                    <span class="sh-cs-live-pill" id="comingSoonSourcePill">Live Feed</span>
+                </div>
+                <div style="font-size:0.75rem;color:#cbd5e1;line-height:1.45;">
+                    Upcoming player upgrades and new capabilities. Synced from GitHub without needing an APK rebuild.
+                </div>
+            </section>
+            <div class="sh-cs-chips" id="comingSoonChips"></div>
+            <div class="sh-cs-list" id="comingSoonList"></div>
+            <div class="sh-cs-footer">
+                <span>Source: <code>dist/coming_soon.json</code></span>
+                <span id="comingSoonUpdatedAt">Updated 2026-12-08</span>
+            </div>
         </div>
     </div>
 </div>
@@ -10185,7 +10322,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             setDockActive(document.getElementById('dockBtnHome'));
             return true;
         }
-        const modals = ['vipUnlockModal', 'startupUpdateModal', 'downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'movieDetailPageModal', 'hub4kPageModal', 'profilePageModal', 'themePageModal', 'dlSettingsPageModal', 'toolsPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'settingsModalOverlay'];
+        const modals = ['vipUnlockModal', 'startupUpdateModal', 'downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'movieDetailPageModal', 'hub4kPageModal', 'profilePageModal', 'themePageModal', 'dlSettingsPageModal', 'toolsPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'settingsModalOverlay'];
         for (const id of modals) {
             const el = document.getElementById(id);
             if (el && el.classList.contains('open')) {
@@ -13603,11 +13740,12 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             }
         } catch (e) {}
         await refreshDownloadsState(false);
+        loadComingSoonRoadmap(false);
     }
 
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
-        'dlSettingsPageModal', 'toolsPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
+        'dlSettingsPageModal', 'toolsPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
         'vipUnlockModal', 'startupUpdateModal'
     ];
 
@@ -14446,6 +14584,174 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         const ov = document.getElementById(id);
         _markModalOpened(ov);
         _syncFullPageView();
+    }
+
+    let comingSoonState = {
+        features: [],
+        source: 'builtin',
+        updated_at: '2026-12-08',
+        filter: 'all',
+        loading: false
+    };
+
+    function _comingSoonCategoryMeta(cat) {
+        const c = String(cat || '').toLowerCase();
+        if (c.includes('stream')) {
+            return {
+                bg: 'rgba(34,197,94,0.16)', fg: '#4ade80',
+                svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>'
+            };
+        }
+        if (c.includes('screen') || c.includes('tv')) {
+            return {
+                bg: 'rgba(168,85,247,0.16)', fg: '#c084fc',
+                svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>'
+            };
+        }
+        if (c.includes('experience') || c.includes('theme')) {
+            return {
+                bg: 'rgba(250,204,21,0.16)', fg: '#fde047',
+                svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>'
+            };
+        }
+        return {
+            bg: 'rgba(56,189,248,0.18)', fg: '#38bdf8',
+            svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>'
+        };
+    }
+
+    function _comingSoonStatusLabel(st) {
+        if (st === 'in_progress') return 'In Progress';
+        if (st === 'testing') return 'Testing';
+        return 'Planned';
+    }
+
+    function renderComingSoonUi() {
+        const listEl = document.getElementById('comingSoonList');
+        const chipsEl = document.getElementById('comingSoonChips');
+        const srcEl = document.getElementById('comingSoonSourcePill');
+        const updEl = document.getElementById('comingSoonUpdatedAt');
+        const badgeEl = document.getElementById('settingsComingSoonBadge');
+        const subEl = document.getElementById('settingsComingSoonSub');
+
+        const items = Array.isArray(comingSoonState.features) ? comingSoonState.features : [];
+        if (badgeEl) {
+            badgeEl.textContent = items.length > 0 ? `${items.length} Planned` : 'Roadmap';
+        }
+        if (subEl && items.length > 0) {
+            const progCnt = items.filter(x => x.status === 'in_progress').length;
+            subEl.textContent = progCnt > 0
+                ? `${progCnt} in progress • ${items.length} upcoming features`
+                : `${items.length} upcoming features & roadmap`;
+        }
+        if (srcEl) {
+            if (comingSoonState.loading) {
+                srcEl.textContent = 'Syncing...';
+                srcEl.classList.remove('builtin');
+            } else if (comingSoonState.source === 'builtin') {
+                srcEl.textContent = 'Offline Built-in';
+                srcEl.classList.add('builtin');
+            } else {
+                srcEl.textContent = comingSoonState.source === 'cache' ? 'Live Cached' : 'Live Feed';
+                srcEl.classList.remove('builtin');
+            }
+        }
+        if (updEl) {
+            updEl.textContent = `Updated ${esc(comingSoonState.updated_at || '2026-12-08')}`;
+        }
+
+        const counts = {
+            all: items.length,
+            in_progress: items.filter(x => x.status === 'in_progress').length,
+            testing: items.filter(x => x.status === 'testing').length,
+            planned: items.filter(x => x.status === 'planned').length,
+        };
+        const activeFilter = comingSoonState.filter || 'all';
+        if (chipsEl) {
+            const chipDefs = [
+                ['all', `All (${counts.all})`],
+                ['in_progress', `In Progress (${counts.in_progress})`],
+                ...(counts.testing > 0 ? [['testing', `Testing (${counts.testing})`]] : []),
+                ['planned', `Planned (${counts.planned})`],
+            ];
+            chipsEl.innerHTML = chipDefs.map(([k, lbl]) =>
+                `<button type="button" class="sh-cs-chip${activeFilter === k ? ' active' : ''}" onclick="filterComingSoon('${esc(k)}')">${esc(lbl)}</button>`
+            ).join('');
+        }
+
+        if (!listEl) return;
+        const visible = activeFilter === 'all' ? items : items.filter(x => x.status === activeFilter);
+        if (!visible.length) {
+            listEl.innerHTML = `<div class="sh-cs-card"><div class="sh-cs-main"><div class="sh-cs-title">${comingSoonState.loading ? 'Loading upcoming features...' : 'No features in this filter'}</div><div class="sh-cs-desc">Try switching to All or tap Refresh.</div></div></div>`;
+            return;
+        }
+        listEl.innerHTML = visible.map(feat => {
+            const st = ['in_progress', 'testing', 'planned'].includes(feat.status) ? feat.status : 'planned';
+            const meta = _comingSoonCategoryMeta(feat.category);
+            return `<div class="sh-cs-card">
+                <span class="sh-cs-ico" style="background:${meta.bg};color:${meta.fg};">${meta.svg}</span>
+                <div class="sh-cs-main">
+                    <div class="sh-cs-top">
+                        <span class="sh-cs-title">${esc(feat.title)}</span>
+                        <span class="sh-cs-status st-${esc(st)}">${esc(_comingSoonStatusLabel(st))}</span>
+                    </div>
+                    ${feat.description ? `<div class="sh-cs-desc">${esc(feat.description)}</div>` : ''}
+                    <div class="sh-cs-meta">
+                        <span class="sh-cs-cat">${esc(feat.category || 'General')}</span>
+                        <span class="sh-cs-ver">Target ${esc(feat.target_version || 'Upcoming')}</span>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    async function loadComingSoonRoadmap(forceRefresh) {
+        comingSoonState.loading = true;
+        renderComingSoonUi();
+        try {
+            const url = forceRefresh ? '/api/coming_soon?refresh=1' : '/api/coming_soon';
+            const resp = await fetch(url);
+            const data = await resp.json();
+            if (data && data.success && Array.isArray(data.features)) {
+                comingSoonState.features = data.features;
+                comingSoonState.source = data.source || 'builtin';
+                comingSoonState.updated_at = data.updated_at || '2026-12-08';
+            }
+            return data;
+        } catch (e) {
+            return null;
+        } finally {
+            comingSoonState.loading = false;
+            renderComingSoonUi();
+        }
+    }
+
+    function openComingSoonPage() {
+        openSettingsSubPage('comingSoonPageModal');
+        renderComingSoonUi();
+        loadComingSoonRoadmap(false);
+    }
+
+    async function refreshComingSoonPage() {
+        const btn = document.getElementById('btnComingSoonRefresh');
+        if (btn) btn.disabled = true;
+        try {
+            const data = await loadComingSoonRoadmap(true);
+            if (data && data.source === 'builtin') {
+                showToast('Offline mode — showing built-in roadmap', 'ok');
+            } else if (data && data.success) {
+                showToast(`Roadmap refreshed (${(data.features || []).length} features)`, 'ok');
+            } else {
+                showToast('Could not refresh roadmap right now', 'err');
+            }
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    function filterComingSoon(filterKey) {
+        comingSoonState.filter = filterKey || 'all';
+        renderComingSoonUi();
     }
 
     function closeSubPage(id) {
