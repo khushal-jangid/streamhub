@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.1.2")
+        self.assertEqual(app.APP_VERSION, "3.1.3")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -3604,6 +3604,301 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
         self.assertTrue(res.get("ota_supported"))
         self.assertEqual(res.get("latest_version"), app.APP_VERSION)
         self.assertIn(f"/v{app.APP_VERSION}/streamhub_app.py", res.get("py_download_url", ""))
+
+    def test_pipe_and_cache_resumes_upstream_connection_reset_without_aborting_client(self):
+        import io
+        payload = bytes((i % 251) for i in range(512 * 1024))
+        u = "https://pub-rst.r2.dev/movie.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = len(payload)
+        sess.initialized = True
+
+        class _UpResp:
+            def __init__(self, start, chunks_len, raise_rst=False):
+                self._buf = payload[start:start + chunks_len]
+                self._pos = 0
+                self._raise_rst = raise_rst
+            def read(self, amt=65536):
+                if self._pos < len(self._buf):
+                    take = self._buf[self._pos:self._pos + (amt or 65536)]
+                    self._pos += len(take)
+                    return take
+                if self._raise_rst:
+                    raise ConnectionResetError("upstream peer reset")
+                return b""
+            read1 = read
+            def close(self):
+                pass
+
+        resp1 = _UpResp(0, 128 * 1024, raise_rst=True)
+        resp2 = _UpResp(128 * 1024, 384 * 1024, raise_rst=False)
+
+        class _H:
+            wfile = io.BytesIO()
+            close_connection = False
+            _pipe_and_cache = app.RequestHandler._pipe_and_cache
+
+        h = _H()
+        abort_evt = threading.Event()
+        with mock.patch.object(sess, "open_seek_range", return_value=(resp2, 206, u)) as rec_mock:
+            ok = h._pipe_and_cache(sess, u, resp1, 0, len(payload) - 1, client_abort_evt=abort_evt)
+
+        self.assertTrue(ok, "Upstream ConnectionResetError must resume seamlessly instead of aborting")
+        self.assertFalse(abort_evt.is_set(), "Upstream reset must NOT set client_abort_evt")
+        self.assertFalse(h.close_connection)
+        self.assertEqual(h.wfile.getvalue(), payload)
+        rec_mock.assert_called_once()
+
+    def test_block_recovery_resumes_upstream_connection_reset_without_aborting_client(self):
+        import io
+        blk = bytes((i % 251) for i in range(app.LRU_BLOCK_SIZE))
+        u = "https://pub-blk.r2.dev/movie.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 4 * app.LRU_BLOCK_SIZE
+        sess.initialized = True
+
+        empty_slot = app._StreamBlockSlot()
+        empty_slot.done = True
+        calls = {"n": 0}
+
+        class _RstResp:
+            def __init__(self, start, length, rst):
+                self._data = blk[start:start + length]
+                self._pos = 0
+                self._rst = rst
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, amt=65536):
+                if self._pos < len(self._data):
+                    c = self._data[self._pos:self._pos + (amt or 65536)]
+                    self._pos += len(c)
+                    return c
+                if self._rst:
+                    raise ConnectionResetError("upstream block recovery rst")
+                return b""
+            read1 = read
+            def close(self):
+                pass
+
+        def _fake_rec(primary, rng, cur_pos=0, timeout=5.0, hedges=(3, 4)):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return _RstResp(0, 262144, rst=True), 206, u
+            return _RstResp(262144, app.LRU_BLOCK_SIZE - 262144, rst=False), 206, u
+
+        class _H:
+            wfile = io.BytesIO()
+            close_connection = False
+            _stream_parallel_blocks = app.RequestHandler._stream_parallel_blocks
+
+        h = _H()
+        abort_evt = threading.Event()
+        with (
+            mock.patch.object(sess, "_start_or_get_block_slot", return_value=(None, empty_slot)),
+            mock.patch.object(sess, "prefetch_ahead", return_value=None),
+            mock.patch.object(sess, "open_seek_range", side_effect=_fake_rec),
+        ):
+            nxt = h._stream_parallel_blocks(sess, u, 0, app.LRU_BLOCK_SIZE - 1, client_abort_evt=abort_evt)
+
+        self.assertEqual(nxt, app.LRU_BLOCK_SIZE)
+        self.assertFalse(abort_evt.is_set(), "Upstream reset during block recovery must not set client_abort_evt")
+        self.assertEqual(h.wfile.getvalue(), blk)
+
+    def test_open_upstream_range_retries_429_with_backoff_and_does_not_blacklist_solo_mirror(self):
+        r2_u = "https://546c8.r2.cloudflarestorage.com/hub/movie.mkv"
+        ok_resp = mock.MagicMock()
+        ok_resp.status = 206
+        err_429 = app.urllib.error.HTTPError(r2_u, 429, "Too Many Requests", {"Retry-After": "0"}, None)
+        attempts = {"n": 0}
+
+        def _fake_pool_open(*a, **kw):
+            attempts["n"] += 1
+            if attempts["n"] <= 2:
+                raise err_429
+            return ok_resp
+
+        with (
+            mock.patch.object(app._HTTP_POOL, "open", side_effect=_fake_pool_open),
+            mock.patch("time.sleep") as sleep_mock,
+        ):
+            resp, st = app.open_upstream_range(r2_u, range_hdr="bytes=0-65535", timeout=5, retries=2)
+
+        self.assertEqual(st, 206)
+        self.assertIs(resp, ok_resp)
+        self.assertEqual(attempts["n"], 3)
+        self.assertGreaterEqual(sleep_mock.call_count, 2, "HTTP 429 retries must back off before hammering R2 again")
+
+        # Solo mirror hitting permanent 429 in open_seek_range must mark rate limit without purging its solo bandwidth/blacklist
+        sess = app.StreamSession(r2_u, seek_url=r2_u)
+        sess.record_mirror_bw(r2_u, 900_000.0)
+        with mock.patch.object(app, "open_upstream_range", side_effect=app.urllib.error.HTTPError(r2_u, 429, "Too Many Requests", {}, None)):
+            with self.assertRaises(app.urllib.error.HTTPError):
+                sess.open_seek_range(r2_u, "bytes=0-65535", cur_pos=0)
+        self.assertEqual(sess._mirror_bps.get(r2_u), 900_000.0, "Solo mirror 429 must not wipe measured bps to 0")
+
+    def test_serve_direct_stream_recovers_block0_remainder_instead_of_truncating_at_262kb(self):
+        import urllib.parse
+        import urllib.request
+
+        payload = bytes((i % 251) for i in range(20 * 1024 * 1024))
+        total_sz = len(payload)
+
+        class _B0FailSrv(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                path = self.path.split("?", 1)[0]
+                rng = self.headers.get("Range", "")
+                sp, ep = rng[6:].split("-", 1)
+                start = int(sp) if sp else 0
+                end = min(int(ep), total_sz - 1) if ep else total_sz - 1
+                if path == "/flaky.mkv" and start >= 262144:
+                    self.send_response(503)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if path == "/solo429.mkv" and start >= 262144:
+                    solo_hits["n"] += 1
+                    if solo_hits["n"] <= 2:
+                        self.send_response(429)
+                        self.send_header("Retry-After", "0")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                chunk = payload[start:end + 1]
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{total_sz}")
+                self.send_header("Content-Length", str(len(chunk)))
+                self.end_headers()
+                self.wfile.write(chunk)
+
+        solo_hits = {"n": 0}
+
+        class _Srv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _Srv(("127.0.0.1", 0), _B0FailSrv)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                flaky_u = f"http://127.0.0.1:{httpd.server_port}/flaky.mkv"
+                good_u = f"http://127.0.0.1:{httpd.server_port}/good.mkv"
+                # backup good_u sits behind flaky_u, simulating primary failing at 262KB right after head_buf
+                sess = app.get_stream_session(flaky_u, flaky_u, backup_urls=[good_u])
+                sess.head_buf = payload[:app.HEAD_CACHE_BYTES]
+                sess.total_size = total_sz
+                sess.initialized = True
+                sess.record_mirror_bw(flaky_u, 3_000_000.0)
+
+                q_f = urllib.parse.quote(flaky_u, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_f}&seek_url={q_f}"
+                req = urllib.request.Request(p_url, headers={"Range": "bytes=0-2097151"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    got = r.read()
+                self.assertEqual(len(got), 2 * 1024 * 1024)
+                self.assertEqual(got, payload[:2 * 1024 * 1024])
+
+                # Also verify solo R2 mirror hitting 429 twice right at 262KB recovers cleanly without failing
+                solo_u = f"http://127.0.0.1:{httpd.server_port}/solo429.mkv"
+                sess2 = app.get_stream_session(solo_u, solo_u)
+                sess2.head_buf = payload[:app.HEAD_CACHE_BYTES]
+                sess2.total_size = total_sz
+                sess2.initialized = True
+                sess2.record_mirror_bw(solo_u, 3_000_000.0)
+                q_s = urllib.parse.quote(solo_u, safe="")
+                p_url2 = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_s}&seek_url={q_s}"
+                req2 = urllib.request.Request(p_url2, headers={"Range": "bytes=0-2097151"})
+                with urllib.request.urlopen(req2, timeout=10) as r2:
+                    got2 = r2.read()
+                self.assertEqual(got2, payload[:2 * 1024 * 1024])
+        finally:
+            proxy.shutdown(); proxy.server_close()
+            httpd.shutdown(); httpd.server_close()
+
+    def test_open_seek_range_uses_hedges_on_workers_dev_and_prepare_play_verifies_worker_past_262kb(self):
+        worker_u = "https://rot-worker.example.workers.dev/movie.mkv"
+        r2_u = "https://pub-good.r2.dev/movie.mkv"
+        seen_hedges = []
+
+        def _fake_up(u, range_hdr=None, referer=None, hedges=(3, 6, 8), timeout=12, retries=2):
+            seen_hedges.append(tuple(hedges))
+            r = mock.MagicMock()
+            return r, 206
+
+        sess = app.StreamSession(worker_u, seek_url=worker_u)
+        with mock.patch.object(app, "open_upstream_range", side_effect=_fake_up):
+            sess.open_seek_range(worker_u, "bytes=262144-1048575", cur_pos=262144, hedges=(3, 4))
+        self.assertGreater(max(seen_hedges[0]), 1, f"workers.dev seek must use hedged rotation (>1), got {seen_hedges}")
+
+        # _prepare_play_target with workers.dev-only cand 0 that 403s past 262KB must fail over to working cand 1
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", return_value={
+                "success": True,
+                "title": "Old Movie",
+                "qualities": [
+                    {"title": "480p [400 MB]", "link": "https://hubcloud.mov/drive/w403"},
+                    {"title": "720p [1.2 GB]", "link": "https://hubcloud.mov/drive/r2ok"},
+                ],
+            }),
+            mock.patch.object(app, "_resolve_episode_cached", side_effect=lambda lnk: (
+                {
+                    "success": True, "title": "Old 480p", "size": "400 MB", "sid": "w1",
+                    "stream_url": worker_u, "seek_url": worker_u, "compress_method": 0,
+                    "mirrors": [{"type": "worker", "alive": True, "url": worker_u}],
+                } if "w403" in lnk else {
+                    "success": True, "title": "Old 720p", "size": "1.2 GB", "sid": "r1",
+                    "stream_url": r2_u, "seek_url": r2_u, "compress_method": 0,
+                    "mirrors": [{"type": "r2_dev", "alive": True, "url": r2_u}],
+                }
+            )),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+            mock.patch.object(app.StreamSession, "ensure_init", return_value=None),
+            mock.patch.object(app, "open_upstream_range", side_effect=lambda u, range_hdr=None, **kw: (
+                (_ for _ in ()).throw(app.urllib.error.HTTPError(u, 403, "Quota exceeded", {}, None))
+                if u == worker_u else (mock.MagicMock(status=206, headers={}), 206)
+            )),
+        ):
+            cfg, err = app._prepare_play_target({"movie_permalink": "https://hdhub4u.cl/old-movie/"}, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertEqual(cfg.get("active_stream_url"), r2_u, f"Expected failover away from 403 worker, got {cfg}")
+
+    def test_pick_mirror_for_resolved_does_not_promote_dead_worker_over_alive_google_cdn(self):
+        dead_worker = "https://dead-worker.example.workers.dev/movie.mkv"
+        gcdn_u = "https://video-downloads.googleusercontent.com/live_movie_stream"
+        sid = app.register_short_stream(gcdn_u, "", title="Dune", backup_urls=[dead_worker])
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", return_value={
+                "success": True, "title": "Dune",
+                "qualities": [{"title": "1080p [8.19 GB]", "link": "https://hubcloud.mov/drive/dune_mix"}],
+            }),
+            mock.patch.object(app, "_resolve_episode_cached", return_value={
+                "success": True, "title": "Dune 1080p", "size": "8.19 GB", "sid": sid,
+                "stream_url": gcdn_u, "seek_url": "", "compress_method": 0,
+                "mirrors": [
+                    {"type": "google_cdn", "alive": True, "url": gcdn_u},
+                    {"type": "worker", "alive": False, "url": dead_worker},
+                ],
+            }),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({"movie_permalink": "https://4khdhub.one/dune-movie-195/"}, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertEqual(cfg.get("active_stream_url"), gcdn_u, f"Dead worker from s_backups must not replace alive google_cdn: {cfg}")
 
 
 if __name__ == "__main__":

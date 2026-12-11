@@ -1,6 +1,6 @@
 {
-    "version": "3.1.2",
-    "apk_version": "3.1.2",
+    "version": "3.1.3",
+    "apk_version": "3.1.3",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.1.1/StreamHub.apk",
     "apk_sha256": "a3679705fd5c765058fec48f715fb205158af58da5c19ca24dad2ad5037d732a",
     "apk_size_bytes": 78259380,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.1.2/streamhub_app.py",
-    "py_sha256": "4d778e8fd40f339a984bcacbca49b4c747c09b252e060dfc27898fcebaa3bb89",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.1.3/streamhub_app.py",
+    "py_sha256": "87f5204db0e85aeb64f1c5c469bc95cb2369d188bb5466a0971fce50cdbb7790",
     "min_apk_version_code": 40,
-    "notes": "v3.1.2 (Playback Reliability & Fast Seek OTA): Fixed mid-playback stalls on 4K/large streams, dead keep-alive socket reuse, HLS segment truncation caching, cross-host redirect Referer leaks, background prefetch starvation during seeks, and aggressive seek-restart loops causing slow seeking."
+    "notes": "v3.1.3 (Deep Playback Resilience & Mirror Failover OTA): Fixed R2 HTTP 429 burst failures with automatic backoff, fixed mid-stream stops at 262KB on Block-0 remainder and upstream ConnectionResetError drops, prevented dead 403 workers from overriding live Google CDN mirrors, restored hedged quota-rotation retries & worker verification past 262KB, and improved HLS fallback & heavy 4K seek recovery."
 }
