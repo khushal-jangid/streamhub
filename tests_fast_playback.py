@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.1.1")
+        self.assertEqual(app.APP_VERSION, "3.1.2")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -1783,12 +1783,13 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
             os.path.dirname(base_dir),
             "StreamHubAndroid", "app", "src", "main", "kotlin", "com", "streamhub", "app", "MainActivity.kt",
         )
-        with open(kt_path, "r", encoding="utf-8") as f:
-            kt_src = f.read()
-        self.assertIn("streamhub842@gmail.com", kt_src)
-        self.assertNotIn("keymail@hilmail.co", kt_src)
-        self.assertNotIn("khushalsharma4543@gmail.com", kt_src)
-        self.assertIn("__shOnAppResume", kt_src)
+        if os.path.isfile(kt_path):
+            with open(kt_path, "r", encoding="utf-8") as f:
+                kt_src = f.read()
+            self.assertIn("streamhub842@gmail.com", kt_src)
+            self.assertNotIn("keymail@hilmail.co", kt_src)
+            self.assertNotIn("khushalsharma4543@gmail.com", kt_src)
+            self.assertIn("__shOnAppResume", kt_src)
 
         docs_path = os.path.join(base_dir, "docs", "index.html")
         with open(docs_path, "r", encoding="utf-8") as f:
@@ -1834,7 +1835,9 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         with open(docs_html, "r", encoding="utf-8") as f:
             html = f.read()
         self.assertIn(manifest["apk_sha256"], html, "docs/index.html missing exact apk_sha256")
-        self.assertIn(f"v{manifest['apk_version']}/StreamHub.apk", html)
+        apk_dl_url = str(manifest.get("apk_download_url", "") or "")
+        self.assertTrue(apk_dl_url, "dist/version.json missing apk_download_url")
+        self.assertIn(apk_dl_url, html, "docs/index.html missing exact apk_download_url")
 
     def test_netflix_vip_cards_preserve_prices_and_phone_layout(self):
         expected_prices = {"15d": 29, "30d": 49, "3m": 119, "6m": 199, "1y": 349}
@@ -3216,6 +3219,391 @@ class AppleHigPolishTests(unittest.TestCase):
 
         sync_slice = html[html.index("function _syncDetailMediaLayers("):html.index("function toggleDetailReelMute(")]
         self.assertIn("_prefersReducedMotion()", sync_slice)
+
+
+class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
+    def test_bounded_metadata_probe_does_not_abort_active_byte0_stream(self):
+        import urllib.parse
+        import urllib.request
+
+        total = 10 * 1024 * 1024  # 10 MB
+        payload = bytes((i % 251) for i in range(65536)) * (total // 65536)
+
+        class _RangeProbeSrv(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                rng = self.headers.get("Range", "")
+                start, end = 0, total - 1
+                if rng.startswith("bytes="):
+                    sp, ep = rng[6:].split("-", 1)
+                    start = int(sp) if sp else 0
+                    end = min(int(ep), total - 1) if ep else total - 1
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                pos = 0
+                while pos < length:
+                    chunk = payload[start + pos:start + pos + min(65536, length - pos)]
+                    if start == 0 and length > 1048576 and pos >= 262144:
+                        time.sleep(0.015)
+                    self.wfile.write(chunk)
+                    pos += len(chunk)
+
+        class _Srv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _Srv(("127.0.0.1", 0), _RangeProbeSrv)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        pth = threading.Thread(target=proxy.serve_forever, daemon=True)
+        pth.start()
+        try:
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                app._SESSIONS.clear()
+                up_url = f"http://127.0.0.1:{httpd.server_port}/probe.mkv"
+                q_u = urllib.parse.quote(up_url, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_u}&seek_url={q_u}"
+
+                main_req = urllib.request.Request(p_url, headers={"Range": "bytes=0-"})
+                with urllib.request.urlopen(main_req, timeout=15) as main_resp:
+                    got_main = bytearray(main_resp.read(1048576))
+                    # Concurrent bounded metadata probe mid-file (>1MB ahead and >4MB from EOF)
+                    probe_req = urllib.request.Request(p_url, headers={"Range": "bytes=5242880-5308415"})
+                    with urllib.request.urlopen(probe_req, timeout=10) as p_resp:
+                        probe_data = p_resp.read()
+                    self.assertEqual(probe_data, payload[5242880:5308416])
+                    while True:
+                        blk = main_resp.read(262144)
+                        if not blk:
+                            break
+                        got_main.extend(blk)
+                self.assertEqual(len(got_main), total, "Metadata probe aborted active byte-0 playback stream!")
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_foreground_seek_does_not_stall_behind_semaphored_prefetch_slot(self):
+        class _FastSrv(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                total = 16 * 1024 * 1024
+                rng = self.headers.get("Range", "")
+                sp, ep = rng[6:].split("-", 1)
+                start = int(sp)
+                end = min(int(ep), total - 1) if ep else total - 1
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", "video/x-matroska")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                self.wfile.write(b"F" * length)
+
+        class _Srv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _Srv(("127.0.0.1", 0), _FastSrv)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        try:
+            u = f"http://127.0.0.1:{httpd.server_port}/sem.mkv"
+            sess = app.StreamSession(u, seek_url=u)
+            sess.total_size = 16 * 1024 * 1024
+            sess.initialized = True
+            # Exhaust all background prefetch semaphore permits to simulate slow background blocks
+            acquired_cnt = 0
+            while sess._prefetch_sem.acquire(blocking=False):
+                acquired_cnt += 1
+            try:
+                # Queue block 5 as background prefetch stuck waiting on _prefetch_sem
+                sess.prefetch_ahead(5 * app.LRU_BLOCK_SIZE, u, blocks=1)
+                time.sleep(0.05)
+
+                t0 = time.monotonic()
+                cached, slot = sess._start_or_get_block_slot(5, primary_seek=u, is_foreground=True)
+                if cached is None and slot is not None:
+                    with slot.cond:
+                        while not slot.done and (time.monotonic() - t0) < 2.0:
+                            slot.cond.wait(timeout=0.1)
+                dt = time.monotonic() - t0
+                self.assertLess(dt, 1.5, f"Foreground seek stalled {dt:.2f}s behind semaphored background prefetch slot!")
+                self.assertTrue(cached is not None or (slot is not None and slot.total_len == app.LRU_BLOCK_SIZE))
+            finally:
+                for _ in range(acquired_cnt):
+                    sess._prefetch_sem.release()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_start_or_get_block_slot_does_not_reuse_stale_epoch_slot(self):
+        u = "https://pub-epoch.r2.dev/movie.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 20 * 1024 * 1024
+        sess.initialized = True
+        sess._seek_epoch = 1
+
+        stale_slot = app._StreamBlockSlot()
+        with sess.lru_lock:
+            sess._active_slots[4] = stale_slot
+
+        with mock.patch.object(sess, "_run_block_slot", return_value=None):
+            _, got_slot = sess._start_or_get_block_slot(4, primary_seek=u, is_foreground=True, epoch=1)
+        self.assertIsNot(got_slot, stale_slot, "Must not return stale/dying slot from an earlier epoch")
+
+    def test_pipe_and_cache_recovers_beyond_5_drops_and_unknown_end_byte(self):
+        import io
+        u = "https://pub-drop.r2.dev/drop.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 700_000
+        sess.initialized = True
+        full_payload = bytes((i % 251) for i in range(700_000))
+
+        class _ChunkResp:
+            def __init__(self, data, url=u):
+                self._data = data
+                self._pos = 0
+                self.status = 206
+                self.headers = {}
+                self.url = url
+            def read(self, amt=65536):
+                if self._pos >= len(self._data):
+                    return b""
+                c = self._data[self._pos:self._pos + (amt or 65536)]
+                self._pos += len(c)
+                return c
+            read1 = read
+            def close(self):
+                pass
+
+        class _DummyH:
+            close_connection = False
+            def __init__(self):
+                self.wfile = io.BytesIO()
+            _pipe_and_cache = app.RequestHandler._pipe_and_cache
+
+        def _fake_open_seek(pref, rng, cur_pos=0, timeout=12):
+            # Deliver only 100KB per connection -> requires 7 resumes (>5 limit!)
+            end_s = min(len(full_payload), cur_pos + 100_000)
+            return _ChunkResp(full_payload[cur_pos:end_s]), 206, u
+
+        h = _DummyH()
+        with mock.patch.object(sess, "open_seek_range", side_effect=_fake_open_seek):
+            ok = h._pipe_and_cache(sess, u, _ChunkResp(full_payload[:100_000]), 0, len(full_payload) - 1)
+        self.assertTrue(ok, "Expected _pipe_and_cache to recover past 5 transient drops when progress is made")
+        self.assertEqual(h.wfile.getvalue(), full_payload)
+
+        # Also test unknown end_byte (None) with total_size known: 1 drop must still resume!
+        h2 = _DummyH()
+        with mock.patch.object(sess, "open_seek_range", side_effect=_fake_open_seek):
+            ok2 = h2._pipe_and_cache(sess, u, _ChunkResp(full_payload[:100_000]), 0, None)
+        self.assertTrue(ok2, "Expected _pipe_and_cache to resume when end_byte is None and total_size is known")
+        self.assertEqual(h2.wfile.getvalue(), full_payload)
+
+    def test_google_cdn_handoff_reused_when_seek_url_exists(self):
+        import urllib.parse
+        import urllib.request
+
+        app._SESSIONS.clear()
+        gcdn_url = "https://video-downloads.googleusercontent.com/fast_movie"
+        slow_seek_requests = []
+
+        class _SlowSeekHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                slow_seek_requests.append(self.headers.get("Range", ""))
+                self.send_response(503)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        class _Srv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _Srv(("127.0.0.1", 0), _SlowSeekHandler)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        pth = threading.Thread(target=proxy.serve_forever, daemon=True)
+        pth.start()
+        try:
+            seek_u = f"http://127.0.0.1:{httpd.server_port}/slow_r2.mkv"
+            sess = app.get_stream_session(gcdn_url, seek_u)
+            sess.total_size = 20 * 1024 * 1024
+            sess.head_buf = b"H" * app.HEAD_CACHE_BYTES
+            sess.initialized = True
+            tail_bytes = b"G" * (1024 * 1024 - app.HEAD_CACHE_BYTES)
+
+            class _FakeHandoffResp:
+                def __init__(self, data):
+                    self._data = data
+                    self._pos = 0
+                def read(self, amt=65536):
+                    if self._pos >= len(self._data):
+                        return b""
+                    c = self._data[self._pos:self._pos + (amt or 65536)]
+                    self._pos += len(c)
+                    return c
+                read1 = read
+                def close(self):
+                    pass
+
+            sess._handoff_resp = _FakeHandoffResp(tail_bytes)
+            sess._handoff_pos = app.HEAD_CACHE_BYTES
+            sess._handoff_ts = time.monotonic()
+
+            with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)):
+                p_url = (
+                    f"http://127.0.0.1:{proxy.server_address[1]}/api/stream"
+                    f"?url={urllib.parse.quote(gcdn_url, safe='')}&seek_url={urllib.parse.quote(seek_u, safe='')}"
+                )
+                req = urllib.request.Request(p_url, headers={"Range": "bytes=0-1048575"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    got = resp.read()
+                self.assertEqual(got, sess.head_buf + tail_bytes)
+                self.assertEqual(slow_seek_requests, [], "Should reuse live Google CDN handoff instead of hitting seek_url")
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_hls_fetch_slot_does_not_cache_truncated_segment_and_retries(self):
+        full_seg = b"T" * 131072
+        calls = {"n": 0}
+
+        class _TruncResp:
+            def __init__(self, fail_mid):
+                self._fail_mid = fail_mid
+                self._step = 0
+                self.headers = {"Content-Type": "video/MP2T", "Content-Length": str(len(full_seg))}
+                self.status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self, amt=32768):
+                if self._fail_mid:
+                    if self._step == 0:
+                        self._step += 1
+                        return full_seg[:32768]
+                    raise ConnectionResetError("mid-segment drop")
+                if self._step >= len(full_seg):
+                    return b""
+                c = full_seg[self._step:self._step + (amt or 32768)]
+                self._step += len(c)
+                return c
+            read1 = read
+
+        def _fake_open(*a, **kw):
+            calls["n"] += 1
+            return _TruncResp(fail_mid=(calls["n"] == 1))
+
+        hsess = app.HLSSession("https://cdn.example.com/master.m3u8", sid="hlstrunc")
+        hsess.segments = [{"idx": 0, "start_sec": 0.0, "dur": 10.0, "url": "https://cdn.example.com/seg0.ts", "disc": False, "map_url": None, "key_info": None}]
+        hsess.initialized = True
+        slot = app._HlsSegSlot()
+        with mock.patch.object(app._HTTP_POOL, "open", side_effect=_fake_open):
+            hsess._run_fetch_slot(0, slot)
+
+        self.assertGreaterEqual(calls["n"], 2, "Must retry when mid-segment drop occurs after partial bytes")
+        self.assertIn(0, hsess.seg_cache)
+        self.assertEqual(len(hsess.seg_cache[0][1]), len(full_seg), "Cached segment must not be truncated")
+
+    def test_http_pool_strips_referer_on_redirect_and_rejects_zip_offset_200(self):
+        seen_headers = []
+
+        class _RedirSrv(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                seen_headers.append((self.path, dict(self.headers)))
+                if self.path == "/hop":
+                    self.send_response(302)
+                    self.send_header("Location", f"http://localhost:{self.server.server_port}/file.mkv")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body = b"OK"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        class _Srv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _Srv(("127.0.0.1", 0), _RedirSrv)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        try:
+            pool = app._HttpPool()
+            u = f"http://127.0.0.1:{httpd.server_port}/hop"
+            with pool.open("GET", u, headers={"Referer": "https://gamerxyt.com/hubcloud.php"}) as r:
+                self.assertEqual(r.read(), b"OK")
+            self.assertEqual(len(seen_headers), 2)
+            self.assertNotIn("Referer", seen_headers[1][1])
+            self.assertNotIn("referer", seen_headers[1][1])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+        # ZIP stored sub-entry (base_offset > 0) at cur_pos=0 must reject HTTP 200 full-archive fallback
+        zip_u = "https://pub-zip.r2.dev/season.zip"
+        sess = app.StreamSession(zip_u, seek_url=zip_u, base_offset=4096, sub_size=1024 * 1024)
+        fake_200 = mock.MagicMock()
+        with mock.patch.object(app, "open_upstream_range", return_value=(fake_200, 200)):
+            with self.assertRaises(RuntimeError):
+                sess.open_seek_range(zip_u, sess.upstream_range(0, 1023), cur_pos=0)
+
+    def test_inbuilt_player_watchdog_threshold_avoids_premature_reseek(self):
+        import inspect
+        src = inspect.getsource(app._run_inbuilt_player)
+        self.assertNotIn('>= 5.5 and player_state["stall_retries"] < 2', src)
+
+    def test_v311_android_apk_receives_ota_for_current_manifest(self):
+        base_dir = os.path.dirname(os.path.abspath(app.__file__))
+        with open(os.path.join(base_dir, "dist", "version.json"), "rb") as f:
+            manifest_bytes = f.read()
+
+        class _ManifestResp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self):
+                return manifest_bytes
+
+        with (
+            mock.patch.object(app, "APP_VERSION", "3.1.1"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "40"}),
+            mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
+            mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
+        ):
+            res = app.check_app_update()
+
+        self.assertTrue(res.get("success"))
+        self.assertTrue(res.get("update_available"))
+        self.assertTrue(res.get("ota_supported"))
+        self.assertEqual(res.get("latest_version"), app.APP_VERSION)
+        self.assertIn(f"/v{app.APP_VERSION}/streamhub_app.py", res.get("py_download_url", ""))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import http.client
 import http.server
 import socket
+import select
 import socketserver
 import ssl as _ssl_mod
 import urllib.request
@@ -405,7 +406,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.1.1"
+APP_VERSION = "3.1.2"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -598,7 +599,7 @@ class _PooledHTTPResponse:
 class _HttpPool:
     """Thread-safe HTTP/1.1 keep-alive pool with shared SSL context, redirects, and stale-socket recovery."""
 
-    def __init__(self, max_per_host=80, max_hosts=64, idle_ttl=60.0):
+    def __init__(self, max_per_host=80, max_hosts=64, idle_ttl=15.0):
         self._lock = threading.Lock()
         self._idle = OrderedDict()
         self._max_per_host = max_per_host
@@ -627,13 +628,29 @@ class _HttpPool:
             while bucket:
                 conn, ts = bucket.pop(0)
                 if (now - ts) <= self._idle_ttl and getattr(conn, 'sock', None) is not None:
+                    sock_obj = conn.sock
+                    stale_eof = False
+                    try:
+                        fd = sock_obj.fileno() if hasattr(sock_obj, 'fileno') else None
+                        if isinstance(fd, int) and fd >= 0:
+                            r_ready, _, _ = select.select([sock_obj], [], [], 0)
+                            if r_ready:
+                                stale_eof = True
+                    except Exception:
+                        pass
+                    if stale_eof:
+                        try:
+                            conn.close()
+                        except Exception:
+                            pass
+                        continue
                     if not bucket:
                         self._idle.pop(key, None)
                     else:
                         self._idle.move_to_end(key)
                     try:
                         conn.timeout = timeout
-                        conn.sock.settimeout(timeout)
+                        sock_obj.settimeout(timeout)
                     except Exception:
                         try:
                             conn.close()
@@ -737,7 +754,16 @@ class _HttpPool:
                 wrapped.close()
                 if not loc:
                     raise urllib.error.HTTPError(cur_url, st, wrapped.reason, wrapped.headers, None)
-                cur_url = urllib.parse.urljoin(cur_url, loc.strip())
+                next_url = urllib.parse.urljoin(cur_url, loc.strip())
+                next_url = make_safe_url(next_url) if next_url.startswith('http') else next_url
+                next_host = (urllib.parse.urlparse(next_url).hostname or '').lower()
+                if next_host and next_host != host.lower():
+                    req_headers.pop('Referer', None)
+                    req_headers.pop('referer', None)
+                elif '.workers.dev' in next_host or 'r2.dev' in next_host or 'r2.cloudflarestorage.com' in next_host:
+                    req_headers.pop('Referer', None)
+                    req_headers.pop('referer', None)
+                cur_url = next_url
                 if st == 303:
                     cur_method = 'GET'
                 continue
@@ -1300,7 +1326,7 @@ def parse_mkv_media_info(head_buf, tail_buf=b''):
 
 class _StreamBlockSlot:
     """Thread-safe progressive chunk slot so readers stream bytes immediately without waiting for a full 1MB block."""
-    __slots__ = ('chunks', 'total_len', 'done', 'err', 'cond')
+    __slots__ = ('chunks', 'total_len', 'done', 'err', 'cond', 'epoch', 'started', 'is_fg', 'superseded', 'abort_fns')
 
     def __init__(self):
         self.chunks = []
@@ -1308,6 +1334,11 @@ class _StreamBlockSlot:
         self.done = False
         self.err = None
         self.cond = threading.Condition()
+        self.epoch = None
+        self.started = False
+        self.is_fg = False
+        self.superseded = False
+        self.abort_fns = []
 
 
 class StreamSession:
@@ -1339,7 +1370,7 @@ class StreamSession:
         self._handoff_ts = 0.0
         self._prefetch_inflight = set()
         self._active_slots = {}
-        self._prefetch_sem = threading.Semaphore(4)
+        self._prefetch_sem = threading.Semaphore(3)
         self._pf_roll_lock = threading.Lock()
         self._pf_roll_target = None
         self._mirror_bw_lock = threading.Lock()
@@ -1366,9 +1397,11 @@ class StreamSession:
         with self._err_lock:
             return dict(self._last_err)
 
-    def note_foreground_seek(self, pos):
+    def note_foreground_seek(self, pos, is_probe=False):
         p = int(pos or 0)
         with self._epoch_lock:
+            if is_probe:
+                return self._seek_epoch
             if self._last_fg_pos >= 0 and (abs(p - self._last_fg_pos) > LRU_BLOCK_SIZE or p < self._last_fg_pos - 262_144):
                 self._seek_epoch += 1
             self._last_fg_pos = p
@@ -1501,8 +1534,8 @@ class StreamSession:
             try:
                 eff_hedges = (1,) if '.workers.dev/' in cand_url else hedges
                 resp, st = open_upstream_range(cand_url, range_hdr=range_hdr, hedges=eff_hedges, timeout=timeout, retries=per_cand_retries)
-                if cur_pos > 0 and st == 200:
-                    # Upstream ignored Range and returned byte 0; never corrupt a seek response
+                if (cur_pos > 0 or self.base_offset > 0) and st == 200:
+                    # Upstream ignored Range and returned byte 0; never corrupt a seek or ZIP sub-entry response
                     try:
                         resp.close()
                     except Exception:
@@ -1652,7 +1685,8 @@ class StreamSession:
                 if self.is_sub or not self.seek_url or self.seek_url == self.stream_url:
                     return
                 try:
-                    resp, st = open_upstream_range(self.seek_url, range_hdr='bytes=1048576-1049599', hedges=(3,), timeout=3.5)
+                    probe_hedges = (1,) if '.workers.dev/' in self.seek_url else (3,)
+                    resp, st = open_upstream_range(self.seek_url, range_hdr='bytes=1048576-1049599', hedges=probe_hedges, timeout=3.5)
                     with resp:
                         if st not in (200, 206):
                             return
@@ -1897,6 +1931,7 @@ class StreamSession:
         fastest_u = cands_all[0] if cands_all else primary_seek
         extra_threads = []
         extra_boxes = []
+        slices_aborted = threading.Event()
         if n_parts > 1:
             part_sz = total_exp // n_parts
             first_end = range_start + part_sz - 1
@@ -1910,7 +1945,7 @@ class StreamSession:
                 extra_boxes.append((p_start, p_end, p_exp, p_box))
 
                 def _fetch_sub(s_b=p_start, e_b=p_end, exp_b=p_exp, pref_u=p_pref, box=p_box):
-                    if check_abort and check_abort():
+                    if slices_aborted.is_set() or (check_abort and check_abort()):
                         return
                     t_s = time.monotonic()
                     try:
@@ -1926,7 +1961,7 @@ class StreamSession:
                                 read_s = getattr(r_s, 'read1', r_s.read)
                                 got_s = 0
                                 while got_s < exp_b:
-                                    if check_abort and check_abort():
+                                    if slices_aborted.is_set() or (check_abort and check_abort()):
                                         break
                                     d_c = read_s(min(65536, exp_b - got_s))
                                     if not d_c:
@@ -1937,7 +1972,7 @@ class StreamSession:
                                         box['got'] += len(take_c)
                                         box['last_rx'] = time.monotonic()
                                     got_s += len(take_c)
-                                if got_s > 0 and not (check_abort and check_abort()):
+                                if got_s > 0 and not slices_aborted.is_set() and not (check_abort and check_abort()):
                                     dt_s = max(0.004, time.monotonic() - t_s)
                                     box['used_u'] = u_s
                                     box['dt'] = dt_s
@@ -1999,15 +2034,20 @@ class StreamSession:
             except Exception:
                 pass
 
+        if first_got < first_exp or (check_abort and check_abort()):
+            slices_aborted.set()
+
         if extra_threads and first_got >= first_exp:
-            stall_limit = max(float(timeout) + 0.5, 5.5)
-            hard_slice_cap = max(float(timeout) * 2.5, 14.0)
+            stall_limit = max(float(timeout), 4.5)
+            hard_slice_cap = max(float(timeout) * 1.8, 10.0)
             for th_s, (p_start, p_end, p_exp, p_box) in zip(extra_threads, extra_boxes):
                 if check_abort and check_abort():
+                    slices_aborted.set()
                     break
                 wait_start = time.monotonic()
                 while th_s.is_alive():
                     if check_abort and check_abort():
+                        slices_aborted.set()
                         break
                     now_j = time.monotonic()
                     with p_box['lock']:
@@ -2017,6 +2057,7 @@ class StreamSession:
                     rem_j = min(stall_limit - idle_for, hard_slice_cap - (now_j - wait_start))
                     th_s.join(timeout=min(0.1, max(0.01, rem_j)))
                 if check_abort and check_abort():
+                    slices_aborted.set()
                     break
                 with p_box['lock']:
                     d_p = b''.join(p_box['chunks'])[:p_exp]
@@ -2029,9 +2070,12 @@ class StreamSession:
                         rec_p = self._recover_subsplit_tail(fastest_u, p_start + len(d_p), p_end, on_bytes, timeout=timeout, check_abort=check_abort)
                         emitted += rec_p
                         if len(d_p) + rec_p < p_exp:
+                            slices_aborted.set()
                             break
                     except Exception:
+                        slices_aborted.set()
                         break
+        slices_aborted.set()
         if emitted > 0:
             _record_stream_bw(emitted, max(0.004, time.monotonic() - t0))
         return emitted
@@ -2040,10 +2084,19 @@ class StreamSession:
         acquired = False
         try:
             def _should_abort():
+                if slot.superseded:
+                    return True
                 if epoch is not None and epoch != self.current_seek_epoch():
                     return True
-                if is_foreground and fg_abort_fn and fg_abort_fn():
-                    return True
+                with slot.cond:
+                    fns = list(slot.abort_fns)
+                    cur_fg = slot.is_fg or is_foreground
+                if cur_fg:
+                    if fns:
+                        if all(fn() for fn in fns):
+                            return True
+                    elif fg_abort_fn and fg_abort_fn():
+                        return True
                 return False
 
             if not is_foreground:
@@ -2052,6 +2105,10 @@ class StreamSession:
                 acquired = self._prefetch_sem.acquire(timeout=12.0)
                 if not acquired or _should_abort():
                     return
+            with slot.cond:
+                slot.started = True
+                if epoch is not None and slot.epoch is None:
+                    slot.epoch = epoch
             with self.lru_lock:
                 if blk_idx in self.lru:
                     cached_b = self.lru[blk_idx]
@@ -2096,14 +2153,14 @@ class StreamSession:
             with self.lru_lock:
                 if self._active_slots.get(blk_idx) is slot:
                     self._active_slots.pop(blk_idx, None)
-                self._prefetch_inflight.discard(blk_idx)
+                    self._prefetch_inflight.discard(blk_idx)
                 self._block_cond.notify_all()
             with slot.cond:
                 slot.done = True
                 slot.cond.notify_all()
             # Keep the conveyor-belt pipeline stocked up to lookahead_blocks ahead of active playback
             fg_pos = self.current_fg_pos()
-            if fg_pos >= 0 and not (is_foreground and fg_abort_fn and fg_abort_fn()) and (epoch is None or epoch == self.current_seek_epoch()) and not slot.err:
+            if fg_pos >= 0 and not slot.superseded and not _should_abort() and not slot.err:
                 with self._pf_roll_lock:
                     roll = self._pf_roll_target
                 if roll and (roll[0] == epoch or epoch is None):
@@ -2127,10 +2184,28 @@ class StreamSession:
                 return cached, None
             slot = self._active_slots.get(blk_idx)
             if slot is not None:
-                return None, slot
+                stale_epoch = (slot.epoch != cur_epoch)
+                dead_slot = bool(slot.superseded or slot.err is not None or (slot.done and slot.total_len == 0))
+                blocked_bg = bool(is_foreground and not slot.started and not slot.is_fg)
+                all_aborted = bool(slot.abort_fns and all(fn() for fn in slot.abort_fns))
+                if not (stale_epoch or dead_slot or blocked_bg or all_aborted):
+                    if is_foreground:
+                        with slot.cond:
+                            slot.is_fg = True
+                            if fg_abort_fn is not None:
+                                slot.abort_fns.append(fg_abort_fn)
+                    return None, slot
+                slot.superseded = True
+                with slot.cond:
+                    slot.cond.notify_all()
             if not self.seek_candidates(primary_seek):
                 return None, None
             slot = _StreamBlockSlot()
+            slot.epoch = cur_epoch
+            slot.is_fg = bool(is_foreground)
+            slot.started = bool(is_foreground)
+            if is_foreground and fg_abort_fn is not None:
+                slot.abort_fns.append(fg_abort_fn)
             self._active_slots[blk_idx] = slot
             self._prefetch_inflight.add(blk_idx)
             threading.Thread(
@@ -2166,6 +2241,7 @@ class StreamSession:
                 if b_idx in self.lru or b_idx in self._active_slots or b_idx in self._prefetch_inflight:
                     continue
                 slot = _StreamBlockSlot()
+                slot.epoch = cur_epoch
                 self._active_slots[b_idx] = slot
                 self._prefetch_inflight.add(b_idx)
                 to_fetch.append((b_idx, b_start, slot))
@@ -2173,7 +2249,6 @@ class StreamSession:
             bps_snap = dict(self._mirror_bps)
         top_bps = max((bps_snap.get(u, 0.0) for u in stripe_cands), default=0.0)
         lim_4x = 1_200_000.0 if heavy_4k else 250_000.0
-        lim_2x = 8_000_000.0 if heavy_4k else 2_500_000.0
         with self._pf_roll_lock:
             self._pf_roll_target = (cur_epoch, primary_seek, max_end)
         for idx_i, (b_idx, b_start, slot) in enumerate(to_fetch):
@@ -2181,9 +2256,7 @@ class StreamSession:
             if worker_only:
                 near_split = 1
             elif 0.0 < top_bps < lim_4x:
-                near_split = 3 if (heavy_4k and idx_i < 2) else 2
-            elif top_bps == 0.0 or top_bps < lim_2x:
-                near_split = 2
+                near_split = 3 if idx_i < 2 else 2
             else:
                 near_split = 1
             threading.Thread(
@@ -2328,6 +2401,7 @@ class _HlsSegSlot:
         self.done = False
         self.err = None
         self.ctype = 'video/MP2T'
+        self.readers_started = False
         self.cond = threading.Condition()
 
 class HLSSession:
@@ -2527,40 +2601,80 @@ class HLSSession:
         try:
             seg = self.segments[idx]
             url = make_safe_url(seg['url'])
-            headers = {'User-Agent': USER_AGENT, 'Referer': 'https://hdstream4u.com/'}
+            base_headers = {'User-Agent': USER_AGENT, 'Referer': 'https://hdstream4u.com/'}
             last_exc = None
+            complete_ok = False
+            expected_total = None
             for _attempt in range(3):
-                got_any = False
+                with slot.cond:
+                    readers_active = slot.readers_started
+                    cur_got = sum(len(c) for c in slot.chunks)
+                    if not readers_active:
+                        slot.chunks.clear()
+                        cur_got = 0
+                req_headers = dict(base_headers)
+                resume_from = cur_got if (readers_active and cur_got > 0) else 0
+                if resume_from > 0:
+                    req_headers['Range'] = f'bytes={resume_from}-'
+                stream_broken = False
                 try:
-                    with _HTTP_POOL.open('GET', url, headers=headers, timeout=12) as resp:
+                    with _HTTP_POOL.open('GET', url, headers=req_headers, timeout=12, allow_statuses={200, 206}) as resp:
                         ctype = resp.headers.get('Content-Type') or 'video/MP2T'
                         with slot.cond:
                             slot.ctype = ctype
+                        cr_hdr = resp.headers.get('Content-Range', '')
+                        m_cr = re.search(r'bytes\s+\d+-\d+/(\d+)', cr_hdr)
+                        if m_cr:
+                            expected_total = int(m_cr.group(1))
+                        else:
+                            cl_hdr = resp.headers.get('Content-Length', '')
+                            if cl_hdr and cl_hdr.isdigit():
+                                cl_val = int(cl_hdr)
+                                if resp.status == 206 and resume_from > 0:
+                                    expected_total = resume_from + cl_val
+                                elif resp.status == 200:
+                                    expected_total = cl_val
+                        skip_rem = resume_from if (resume_from > 0 and resp.status == 200) else 0
                         read_fn = getattr(resp, 'read1', resp.read)
+                        attempt_got = 0
                         while True:
                             chunk = read_fn(32768)
                             if not chunk:
                                 break
-                            got_any = True
+                            if skip_rem > 0:
+                                if len(chunk) <= skip_rem:
+                                    skip_rem -= len(chunk)
+                                    continue
+                                chunk = chunk[skip_rem:]
+                                skip_rem = 0
+                            attempt_got += len(chunk)
                             with slot.cond:
                                 slot.chunks.append(chunk)
                                 slot.cond.notify_all()
-                    if got_any or _attempt == 2:
-                        break
+                        cur_total = resume_from + attempt_got
+                        if expected_total is not None and cur_total < expected_total:
+                            stream_broken = True
+                            last_exc = RuntimeError(f"HLS segment {idx} truncated ({cur_total}/{expected_total})")
+                        elif cur_total > 0 or expected_total == 0:
+                            complete_ok = True
+                            break
                 except Exception as exc:
                     last_exc = exc
-                    if got_any:
-                        break
-                    time.sleep(0.25)
+                    stream_broken = True
+                if not complete_ok and _attempt < 2:
+                    time.sleep(0.25 if stream_broken else 0.15)
             full_bytes = b''.join(slot.chunks)
             if not full_bytes and last_exc:
                 raise last_exc
-            if full_bytes:
+            if complete_ok and full_bytes:
                 with self.seg_lock:
                     self.seg_cache[idx] = (slot.ctype, full_bytes)
                     self.seg_cache.move_to_end(idx)
                     while len(self.seg_cache) > MAX_HLS_SEG_CACHE:
                         self.seg_cache.popitem(last=False)
+            elif not complete_ok and last_exc:
+                with slot.cond:
+                    slot.err = last_exc
             with slot.cond:
                 slot.done = True
                 slot.cond.notify_all()
@@ -2621,6 +2735,8 @@ class HLSSession:
                         break
                 new_chunks = slot.chunks[chunk_idx:]
                 chunk_idx = len(slot.chunks)
+                if new_chunks:
+                    slot.readers_started = True
                 done = slot.done
                 err = slot.err
                 ctype = slot.ctype
@@ -17187,12 +17303,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         blk_off = cur_pos % LRU_BLOCK_SIZE
         blk_buf = bytearray() if blk_off == 0 else None
         resumes = 0
+        consecutive_empty = 0
         chunks_written = 0
 
         try:
             bw_bytes = 0
             bw_t0 = time.time()
             while True:
+                bytes_this_resp = 0
+                read_exc = None
                 try:
                     read_fn = getattr(resp, 'read1', resp.read)
                     while True:
@@ -17214,6 +17333,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             break
                         self.wfile.write(chunk)
                         chunks_written += 1
+                        bytes_this_resp += len(chunk)
+                        consecutive_empty = 0
                         if chunks_written == 1:
                             sess.record_error("none")
                         bw_bytes += len(chunk)
@@ -17255,15 +17376,29 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                 blk_buf = None
                                 if can_resume and (end_byte is None or (end_byte - cur_pos) > LRU_BLOCK_SIZE):
                                     sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, upstream_url, blocks=3, max_end=max_prefetch_end)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    if bytes_this_resp == 0:
+                        consecutive_empty += 1
+                    raise
+                except Exception as exc:
+                    read_exc = exc
                 finally:
                     try:
                         resp.close()
                     except Exception:
                         pass
 
-                # Check if stream finished naturally or dropped early
-                if end_byte is None or cur_pos > end_byte or not can_resume or resumes >= 5:
-                    if end_byte is not None and cur_pos <= end_byte:
+                if bytes_this_resp == 0:
+                    consecutive_empty += 1
+
+                # Check if stream finished naturally or needs upstream resume
+                known_end = end_byte if end_byte is not None else ((sess.total_size - 1) if sess.total_size else None)
+                more_expected = bool(
+                    (known_end is not None and cur_pos <= known_end)
+                    or (known_end is None and read_exc is not None)
+                )
+                if not more_expected or not can_resume or consecutive_empty >= 5 or resumes >= 50:
+                    if known_end is not None and cur_pos <= known_end:
                         sess.record_error("upstream", 502, "Upstream truncated before requested end_byte")
                         self.close_connection = True
                         return False
@@ -17276,6 +17411,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 rng = sess.upstream_range(cur_pos, end_byte)
                 try:
                     resp, st, upstream_url = sess.open_seek_range(upstream_url, rng, cur_pos=cur_pos, timeout=12)
+                    if st == 416 and end_byte is None and chunks_written > 0:
+                        resp.close()
+                        return True
                     if st not in (200, 206):
                         resp.close()
                         sess.record_error("upstream", st, f"Resume HTTP {st}")
@@ -17458,8 +17596,17 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         accept_rng = 'bytes' if can_seek else 'none'
         out_status = 206 if (range_hdr and can_seek) else 200
 
-        tail_probe_win = max(2 * 1024 * 1024, sess.adaptive_tail_bytes(total_sz) + 2 * 1024 * 1024)
+        raw_tail_win = max(6 * 1024 * 1024, sess.adaptive_tail_bytes(total_sz) + 4 * 1024 * 1024)
+        tail_probe_win = min(raw_tail_win, max(sess.adaptive_tail_bytes(total_sz), total_sz // 4)) if total_sz else raw_tail_win
         is_tail_probe = bool(total_sz and start_byte >= max(0, total_sz - tail_probe_win))
+        is_small_probe = bool(
+            not is_tail_probe
+            and start_byte > 0
+            and end_byte is not None
+            and (end_byte - start_byte + 1) <= 512 * 1024
+            and sess.current_fg_pos() >= 0
+            and abs(start_byte - sess.current_fg_pos()) > LRU_BLOCK_SIZE
+        )
 
         # Coalesce incoming EOF tail probes with in-flight ensure_init() _fetch_tail()
         if is_tail_probe and not sess.tail_buf:
@@ -17477,7 +17624,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self.close_connection = True
             return
 
-        fg_epoch = sess.note_foreground_seek(start_byte) if not is_tail_probe else sess.current_seek_epoch()
+        fg_epoch = sess.note_foreground_seek(start_byte, is_probe=(is_tail_probe or is_small_probe))
         seek_upstream = seek_cands[0] if seek_cands else ''
         client_abort_evt = threading.Event()
 
@@ -17502,6 +17649,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             cur_pos = start_byte + len(part)
             if eff_end is not None and cur_pos > eff_end:
                 return
+
+            if start_byte == 0 and not is_range_capable(active_url):
+                ho_resp = sess.take_handoff_stream(cur_pos)
+                if ho_resp is not None:
+                    self._pipe_and_cache(sess, active_url, ho_resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
+                    return
 
             range_primary = active_url if is_range_capable(active_url) else seek_upstream
             if range_primary and total_sz and total_sz >= 16 * 1024 * 1024 and (eff_end is None or (eff_end - cur_pos + 1) >= LRU_BLOCK_SIZE):
@@ -17768,8 +17921,16 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if cur_pos == start_byte and tail_data:
                 sess.tail_start = start_byte
                 sess.tail_buf = tail_data
+            if not tail_data:
+                if not headers_sent:
+                    self.send_response(503); self.end_headers()
+                else:
+                    self.close_connection = True
+                return
             if not headers_sent:
                 self._send_stream_headers(out_status, sess.content_type, start_byte, cur_pos + len(tail_data) - 1, total_sz, bool(range_hdr))
+            elif len(tail_data) < (end_byte - cur_pos + 1):
+                self.close_connection = True
             try:
                 self.wfile.write(tail_data)
             except Exception:
@@ -17780,7 +17941,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             eff_end = end_byte if end_byte is not None else (total_sz - 1 if total_sz else None)
             self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr))
 
-        if not is_tail_probe and (end_byte is None or (end_byte - cur_pos) > 262144):
+        if not is_tail_probe and not is_small_probe and (end_byte is None or (end_byte - cur_pos) > 262144):
             sess.prefetch_ahead(cur_pos + LRU_BLOCK_SIZE, seek_target or '', blocks=3, max_end=max_pf_end, epoch=fg_epoch)
         self._pipe_and_cache(sess, seek_upstream, resp, cur_pos, end_byte, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
 
@@ -18088,8 +18249,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 if not asset_u:
                     self.send_response(400); self.end_headers(); return
                 try:
-                    req_a = urllib.request.Request(make_safe_url(asset_u), headers={'User-Agent': USER_AGENT, 'Referer': 'https://hdstream4u.com/'})
-                    with urllib.request.urlopen(req_a, timeout=12) as resp_a:
+                    with _HTTP_POOL.open('GET', make_safe_url(asset_u), headers={'User-Agent': USER_AGENT, 'Referer': 'https://hdstream4u.com/'}, timeout=12) as resp_a:
                         raw_a = resp_a.read()
                         ctype_a = resp_a.headers.get('Content-Type') or 'application/octet-stream'
                     self.send_response(200)
@@ -22537,13 +22697,13 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
                 player_state["start_applied"] = True
                 _execute_seek_ms(st_start * 1000)
 
-            # Auto-recovery watchdog if a non-HLS HTTP seek stalls with unchanged timestamp
-            if not player_state["is_hls"] and lib_cur > 0:
-                if player_state["last_seek_ts"] > 0 and (time.time() - player_state["last_seek_ts"]) < 16.0:
+            # Auto-recovery watchdog if a non-HLS HTTP seek truly stalls for >14s after settling
+            if not player_state["is_hls"] and lib_cur > 0 and not player_state.get("seek_debounce_id"):
+                if player_state["last_seek_ts"] > 0 and (time.time() - player_state["last_seek_ts"]) < 32.0:
                     if lib_cur == player_state["prev_cur_ms"]:
                         if not player_state["stall_since"]:
                             player_state["stall_since"] = time.time()
-                        elif (time.time() - player_state["stall_since"]) >= 5.5 and player_state["stall_retries"] < 2:
+                        elif (time.time() - player_state["stall_since"]) >= 14.0 and player_state["stall_retries"] < 1:
                             player_state["stall_retries"] += 1
                             player_state["stall_since"] = time.time()
                             lib.libvlc_media_player_set_time(mp, int(player_state["last_seek_tgt_ms"] or lib_cur))
@@ -22613,6 +22773,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
 class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads      = True
+    request_queue_size  = 64
 
 def _probe_existing_instance():
     cfg = _load_app_config()
