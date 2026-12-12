@@ -66,3 +66,19 @@
 ## 📩 Support
 
 For help or VIP access keys, contact **[streamhub842@gmail.com](mailto:streamhub842@gmail.com)**.
+
+## ☕ Support the Project
+
+If you enjoy using **StreamHub**, buying me a coffee helps keep the app and servers running!
+
+<div align="center">
+
+<a href="https://www.buymeacoffee.com/khushaljangid"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=khushaljangid&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy me a coffee" /></a>
+
+<a href="https://www.buymeacoffee.com/khushaljangid"><img src="https://img.shields.io/badge/Support%20me%20on%20Buy%20me%20a%20coffee!-5F7FFF?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white" alt="Support me on Buy me a coffee!" /></a>
+
+<a href="https://www.buymeacoffee.com/khushaljangid"><img src="docs/screenshots/bmc-qr.png" width="200" alt="Buy Me A Coffee QR code" /></a>
+
+*Scan the QR code or click the button above.*
+
+</div>
