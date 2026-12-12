@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.1.3")
+        self.assertEqual(app.APP_VERSION, "3.1.4")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -3899,6 +3899,218 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
             cfg, err = app._prepare_play_target({"movie_permalink": "https://4khdhub.one/dune-movie-195/"}, srv_port=5050)
         self.assertIsNone(err)
         self.assertEqual(cfg.get("active_stream_url"), gcdn_u, f"Dead worker from s_backups must not replace alive google_cdn: {cfg}")
+
+    def test_rate_limited_r2_drops_parallel_parts_to_1_and_shares_host_cooldown(self):
+        r2_u = "https://546c8.r2.cloudflarestorage.com/hub/fall2.mkv"
+        r2_other = "https://546c8.r2.cloudflarestorage.com/hub/fall2_alt.mkv"
+        app._HOST_RATE_LIMIT_UNTIL.clear() if hasattr(app, "_HOST_RATE_LIMIT_UNTIL") else None
+
+        err_429 = app.urllib.error.HTTPError(r2_u, 429, "Too Many Requests", {"Retry-After": "4"}, None)
+        ok_resp = mock.MagicMock()
+        ok_resp.status = 206
+        calls = {"n": 0}
+
+        def _fake_open(*a, **kw):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise err_429
+            return ok_resp
+
+        with (
+            mock.patch.object(app._HTTP_POOL, "open", side_effect=_fake_open),
+            mock.patch("time.sleep"),
+        ):
+            _, st = app.open_upstream_range(r2_u, range_hdr="bytes=0-65535", timeout=5, retries=2)
+        self.assertEqual(st, 206)
+
+        sess = app.StreamSession(r2_other, seek_url=r2_other)
+        sess.total_size = 10 * 1024 * 1024 * 1024
+        sess.record_mirror_bw(r2_other, 350_000.0)
+        self.assertTrue(sess.is_rate_limited(r2_other), "Sibling session on same R2 host must observe global 429 cooldown")
+        parts = sess.compute_parallel_parts(1024 * 1024, max_parts=4, primary_seek=r2_other)
+        self.assertEqual(parts, 1, f"Rate-limited R2 must drop to 1 connection instead of bursting, got {parts}")
+
+    def test_worker_block0_403_falls_back_to_non_range_google_cdn_instead_of_truncating_at_262kb(self):
+        import io
+        import urllib.parse
+        import urllib.request
+
+        payload = bytes(((i // 1024) % 251) for i in range(2 * 1024 * 1024))
+        worker_u = "https://fileserver.example.workers.dev/pushpa2_480p.mkv"
+        gcdn_u = "https://video-downloads.googleusercontent.com/pushpa2_480p_gcdn"
+
+        class _FakeGcdnResp:
+            def __init__(self, data):
+                self._buf = io.BytesIO(data)
+                self.status = 200
+                self.headers = {"Content-Type": "video/x-matroska", "Content-Length": str(len(data))}
+            def read(self, n=-1):
+                return self._buf.read(n)
+            read1 = read
+            def close(self):
+                pass
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+
+        def _fake_up(u, range_hdr=None, **kw):
+            if u == worker_u:
+                raise app.urllib.error.HTTPError(u, 403, "Quota exceeded", {}, None)
+            if u == gcdn_u:
+                return _FakeGcdnResp(payload), 200
+            raise AssertionError(f"Unexpected URL {u}")
+
+        proxy = app.ThreadedTCPServer(("127.0.0.1", 0), app.RequestHandler)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            with (
+                mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+                mock.patch.object(app, "open_upstream_range", side_effect=_fake_up),
+            ):
+                app._SESSIONS.clear()
+                sess = app.get_stream_session(worker_u, worker_u, backup_urls=[gcdn_u])
+                sess.head_buf = payload[:app.HEAD_CACHE_BYTES]
+                sess.total_size = len(payload)
+                sess.initialized = True
+                self.assertIn(gcdn_u, sess.non_range_backups(), "StreamSession must retain non-range backup URLs")
+
+                q_w = urllib.parse.quote(worker_u, safe="")
+                p_url = f"http://127.0.0.1:{proxy.server_address[1]}/api/stream?url={q_w}&seek_url={q_w}"
+                req = urllib.request.Request(p_url, headers={"Range": f"bytes=0-{len(payload) - 1}"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    got = resp.read()
+                self.assertEqual(len(got), len(payload), f"Stream truncated at {len(got)} instead of failing over to google_cdn")
+                self.assertEqual(got, payload)
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+
+    def test_prepare_play_prefers_seekable_candidate_over_slow_unseekable_google_cdn(self):
+        slow_gcdn = "https://video-downloads.googleusercontent.com/slow_24gb_4k"
+        dead_worker = "https://nf-cdn.example.workers.dev/slow_24gb_4k.mkv"
+        hls_m3u8 = "https://cdn.example.com/hls/master.m3u8"
+        app._record_probe_bps(slow_gcdn, 110_000.0)
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", return_value={
+                "success": True,
+                "title": "Pushpa 2",
+                "qualities": [
+                    {"title": "480p [830MB]", "link": "https://hubcloud.mov/drive/gcdn_only"},
+                    {"title": "⚡ [HLS Fast Stream] HDStream4u", "link": "https://hdstream4u.com/file/hls_ok"},
+                ],
+            }),
+            mock.patch.object(app, "_resolve_episode_cached", side_effect=lambda lnk: (
+                {
+                    "success": True, "title": "Pushpa 2 480p", "size": "830 MB", "sid": "g1",
+                    "stream_url": slow_gcdn, "seek_url": "", "compress_method": 0,
+                    "mirrors": [
+                        {"type": "google_cdn", "alive": True, "url": slow_gcdn, "bps": 110_000.0},
+                        {"type": "worker", "alive": False, "url": dead_worker, "bps": 0.0},
+                    ],
+                } if "gcdn_only" in lnk else {
+                    "success": True, "title": "HDStream4u HLS Stream", "size": "Adaptive HLS", "sid": "h1",
+                    "is_hls": True, "compress_method": -1, "stream_url": hls_m3u8, "seek_url": "",
+                    "mirrors": [{"type": "hls", "alive": True, "url": hls_m3u8}],
+                }
+            )),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+            mock.patch.object(app.HLSSession, "slice_for_ms", return_value={"success": True, "playlist_url": "http://127.0.0.1:5050/api/hls/playlist.m3u8?sid=h1&t_ms=0", "seg_start_ms": 0, "intra_sec": 0.0, "total_ms": 600000}),
+        ):
+            cfg, err = app._prepare_play_target({"movie_permalink": "https://hdhub4u.cl/pushpa-2/"}, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertTrue(cfg.get("is_hls"), f"Expected seekable HLS candidate instead of slow unseekable Google CDN, got {cfg}")
+        self.assertTrue(cfg.get("seekable"))
+
+    def test_hls_fetch_slot_accelerates_large_range_segments_in_parallel_and_preserves_order(self):
+        full_seg = bytes(((i // 512) % 251) for i in range(1024 * 1024))
+        seen_ranges = []
+
+        class _HlsRangeSrv(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                rng = self.headers.get("Range", "")
+                seen_ranges.append(rng)
+                if rng.startswith("bytes="):
+                    sp, ep = rng[6:].split("-", 1)
+                    s = int(sp)
+                    e = min(int(ep), len(full_seg) - 1) if ep else len(full_seg) - 1
+                    body = full_seg[s:e + 1]
+                    self.send_response(206)
+                    self.send_header("Content-Type", "video/MP2T")
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Range", f"bytes {s}-{e}/{len(full_seg)}")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "video/MP2T")
+                    self.send_header("Content-Length", str(len(full_seg)))
+                    self.end_headers()
+                    self.wfile.write(full_seg)
+
+        class _Srv(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        httpd = _Srv(("127.0.0.1", 0), _HlsRangeSrv)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            hsess = app.HLSSession(f"http://127.0.0.1:{httpd.server_port}/master.m3u8", sid="hlsfast")
+            hsess.segments = [{"idx": 0, "start_sec": 0.0, "dur": 10.0, "url": f"http://127.0.0.1:{httpd.server_port}/seg0.ts", "disc": False, "map_url": None, "key_info": None}]
+            hsess.initialized = True
+            slot = app._HlsSegSlot()
+            hsess._run_fetch_slot(0, slot)
+
+            self.assertIsNone(slot.err)
+            self.assertIn(0, hsess.seg_cache)
+            self.assertEqual(hsess.seg_cache[0][1], full_seg)
+            self.assertGreaterEqual(len(seen_ranges), 3, f"Expected parallel Range slice fetches for 1MB HLS segment, got {seen_ranges}")
+            self.assertTrue(hsess._range_supported)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_hls_prefetch_schedules_5_segments_ahead(self):
+        hsess = app.HLSSession("https://cdn.example.com/master.m3u8", sid="hlspf5")
+        hsess.segments = [
+            {"idx": i, "start_sec": float(i * 10), "dur": 10.0, "url": f"https://cdn.example.com/seg{i}.ts", "disc": False, "map_url": None, "key_info": None}
+            for i in range(8)
+        ]
+        hsess.total_sec = 80.0
+        hsess.total_ms = 80000
+        hsess.initialized = True
+        scheduled = []
+        with mock.patch.object(hsess, "_schedule_prefetch", side_effect=lambda idx: scheduled.append(idx)):
+            hsess.slice_for_ms(0, sid_override="hlspf5", origin="http://127.0.0.1:5050")
+        for nxt in (1, 2, 3, 4, 5):
+            self.assertIn(nxt, scheduled, f"HLS must prefetch segment {nxt} (5 ahead), got {scheduled}")
+
+    def test_fetch_tail_on_workers_dev_uses_single_gentle_hedge_without_burst(self):
+        worker_u = "https://fileserver.example.workers.dev/movie.mkv"
+        sess = app.StreamSession(worker_u, seek_url=worker_u)
+        sess.total_size = 500 * 1024 * 1024
+        seen_calls = []
+
+        def _fake_seek_range(primary, rng, cur_pos=0, timeout=4.5, hedges=(3, 4)):
+            seen_calls.append((rng, tuple(hedges)))
+            r = mock.MagicMock()
+            r.headers = {"Content-Range": f"bytes {cur_pos}-{sess.total_size - 1}/{sess.total_size}"}
+            r.read.side_effect = [b"X" * 1024, b""]
+            r.__enter__ = lambda s: s
+            r.__exit__ = lambda s, *a: False
+            return r, 206, worker_u
+
+        with mock.patch.object(sess, "open_seek_range", side_effect=_fake_seek_range):
+            sess._fetch_tail(worker_u)
+        self.assertEqual(len(seen_calls), 1, f"workers.dev _fetch_tail should issue 1 single tail read, got {seen_calls}")
+        self.assertEqual(max(seen_calls[0][1]), 1, f"workers.dev _fetch_tail must use gentle hedges=(1,), got {seen_calls}")
 
 
 if __name__ == "__main__":
