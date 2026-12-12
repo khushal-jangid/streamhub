@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.1.4")
+        self.assertEqual(app.APP_VERSION, "3.2.0")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -3593,7 +3593,19 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
 
         with (
             mock.patch.object(app, "APP_VERSION", "3.1.1"),
-            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "40"}),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "41"}),
+            mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
+            mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
+        ):
+            res_old_apk = app.check_app_update()
+
+        self.assertTrue(res_old_apk.get("success"))
+        self.assertTrue(res_old_apk.get("update_available"))
+        self.assertFalse(res_old_apk.get("ota_supported"), "Pre-v3.2.0 APK (<42) must prompt full APK upgrade to receive Media3 ExoPlayer")
+
+        with (
+            mock.patch.object(app, "APP_VERSION", "3.1.9"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "42"}),
             mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
             mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
         ):
@@ -4111,6 +4123,85 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
             sess._fetch_tail(worker_u)
         self.assertEqual(len(seen_calls), 1, f"workers.dev _fetch_tail should issue 1 single tail read, got {seen_calls}")
         self.assertEqual(max(seen_calls[0][1]), 1, f"workers.dev _fetch_tail must use gentle hedges=(1,), got {seen_calls}")
+
+    def test_v320_4k_parallel_scaling_and_epoch_force_abort(self):
+        r2_u = "https://546c8ffd.r2.cloudflarestorage.com/hub/movie_4k.mkv"
+        sess = app.StreamSession(r2_u, seek_url=r2_u)
+        sess.total_size = 20 * 1024 * 1024 * 1024  # 20 GB 4K
+        sess.initialized = True
+        # Cold-start (0 B/s) and 1.8 MB/s must both keep 6 foreground splits instead of dropping to 2
+        self.assertEqual(sess.compute_parallel_parts(app.LRU_BLOCK_SIZE, max_parts=6, primary_seek=r2_u), 6)
+        sess.record_mirror_bw(r2_u, 1_800_000.0)
+        self.assertEqual(sess.compute_parallel_parts(app.LRU_BLOCK_SIZE, max_parts=6, primary_seek=r2_u), 6)
+        self.assertEqual(sess._prefetch_sem._value, 5)
+
+        # Verify stale epoch connections are force-aborted on seek
+        closed_flags = []
+        class _DummyConn:
+            def force_abort(self):
+                closed_flags.append("aborted")
+        ep0 = sess.note_foreground_seek(0)
+        sess._register_epoch_conn(ep0, _DummyConn())
+        ep1 = sess.note_foreground_seek(50 * 1024 * 1024)
+        self.assertGreater(ep1, ep0)
+        deadline = time.monotonic() + 1.0
+        while not closed_flags and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(closed_flags, ["aborted"], "Seek epoch increment must force-abort stale sockets immediately")
+
+    def test_v320_resolve_hubcloud_extracts_t3_ovh_s3_and_auto_hls_scores_fast(self):
+        ovh_u = "https://adorable.s3.us-west-or.io.cloud.ovh.us/hub/movie4k.mkv"
+        fake_html = """
+        <html><head><title>Fall 2 4K.mkv</title></head><body>
+        <span id="size">19.4 GB</span>
+        <a href="https://hubcloud.mov/drive/t3dl.php?id=abc123">Download [T3 Server]</a>
+        </body></html>
+        """
+        with (
+            mock.patch.object(app, "fetch_html", return_value=(fake_html, "https://gamerxyt.com/hubcloud.php?id=abc123")),
+            mock.patch.object(app, "_resolve_t3dl_url", return_value=ovh_u),
+            mock.patch.object(app, "check_link_alive", side_effect=lambda u, referer=None: u == ovh_u),
+            mock.patch.object(app, "_get_probe_bps", return_value=1_500_000.0),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/abc123")
+        self.assertTrue(res.get("success"))
+        self.assertEqual(res.get("stream_url"), ovh_u)
+        self.assertTrue(res.get("seekable"))
+
+        # Adaptive HLS scores competitively in default auto mode without overriding explicit 4K
+        hls_auto = app._score_quality_candidate("HDStream4u HLS", pref_quality="auto", link="https://hdstream4u.com/file/xyz", is_4k_cinema=False)
+        hd1080_auto = app._score_quality_candidate("Movie 1080p [3.2 GB]", pref_quality="auto", link="https://hubcloud.mov/drive/1080", is_4k_cinema=False)
+        self.assertGreater(hls_auto, hd1080_auto)
+
+    def test_v320_buzzheavier_and_gofile_resolvers_extract_direct_cdn_links(self):
+        fake_resp = mock.MagicMock()
+        fake_resp.getheader.side_effect = lambda name: "https://cdn99.buzzheavier.com/dl/video.mkv" if name.lower() == "hx-redirect" else ""
+        fake_conn = mock.MagicMock()
+        fake_conn.getresponse.return_value = fake_resp
+        with mock.patch.object(app.http.client, "HTTPSConnection", return_value=fake_conn):
+            got_bh = app._resolve_buzzheavier_url("https://buzzheavier.com/xyz999")
+        self.assertEqual(got_bh, "https://cdn99.buzzheavier.com/dl/video.mkv")
+
+        gf_json = json.dumps({
+            "status": "ok",
+            "data": {
+                "children": {
+                    "c1": {"type": "file", "name": "sample.txt", "mimetype": "text/plain", "size": 100, "link": "https://store1.gofile.io/s.txt"},
+                    "c2": {"type": "file", "name": "movie.4k.mkv", "mimetype": "video/x-matroska", "size": 2000000000, "link": "https://store1.gofile.io/movie.4k.mkv"},
+                }
+            }
+        }).encode("utf-8")
+        gf_resp = mock.MagicMock()
+        gf_resp.read.return_value = gf_json
+        gf_resp.__enter__ = lambda s: s
+        gf_resp.__exit__ = lambda s, *a: False
+        with (
+            mock.patch.object(app, "_get_gofile_account_token", return_value="tok_test"),
+            mock.patch.object(app._HTTP_POOL, "open", return_value=gf_resp),
+        ):
+            got_gf = app._resolve_gofile_url("https://gofile.io/d/demo12")
+        self.assertEqual(got_gf, "https://store1.gofile.io/movie.4k.mkv")
 
 
 if __name__ == "__main__":

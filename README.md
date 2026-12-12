@@ -40,7 +40,7 @@
 
 - **Parallel 4K & HD Streaming:** Multi-connection range streaming with rolling lookahead prefetch for fast startup and instant seeking.
 - **4K Cinema Vault:** Dedicated 2160p HDR & series catalog with quality, size, and language filters.
-- **Native Cinema Player (libVLC):** Pinch-to-Zoom (Best Fit / Fill Screen), Hold-for-2x Speed with Liquid Glass pill, multi-audio selection, online subtitle search + live subtitle sync, 100%–200% audio boost, floating Skip Intro pill, and Up Next episode countdown.
+- **Hybrid Cinema Player (ExoPlayer Media3 + libVLC Fallback):** Smooth 15–50s buffered 4K playback on Media3 with automatic libVLC fallback for DTS/TrueHD audio or live subtitle sync, Pinch-to-Zoom (Best Fit / Fill Screen), Hold-for-2x Speed with Liquid Glass pill, multi-audio selection, online subtitle search + live subtitle sync, 100%–200% audio boost, floating Skip Intro pill, and Up Next episode countdown.
 - **Private Offline Downloads:** Multi-connection background downloader with live notification progress, pause/resume, storage limits, and `.nomedia` isolation so your phone gallery stays clean.
 - **In-App GitHub Auto-Updater:** Automatically checks for new Android APK / OTA updates on launch and resume with SHA-256 verification before installation.
 
@@ -50,7 +50,7 @@
 
 | Platform | Version | Package | Link |
 | :--- | :--- | :--- | :--- |
-| **Android (8.0+)** | `v3.1.4` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v3.1.4/StreamHub.apk) |
+| **Android (8.0+)** | `v3.2.0` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.apk) |
 | **Windows PC (10/11 64-bit)** | `v2.6.4` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe) |
 
 ---

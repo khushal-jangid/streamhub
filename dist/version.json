@@ -1,15 +1,15 @@
 {
-    "version": "3.1.4",
-    "apk_version": "3.1.4",
+    "version": "3.2.0",
+    "apk_version": "3.2.0",
     "exe_version": "2.6.4",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
     "sha256": "d5c6ec9073583d1ee259ae6fd86356eba74dd6e36383c268abc25cd37012d82d",
     "size_bytes": 87989657,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.1.4/StreamHub.apk",
-    "apk_sha256": "f69c507bf9dfba7988ddeb80148261559228e2efd3a38d91c119a503f2c8a9de",
-    "apk_size_bytes": 78274556,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.1.4/streamhub_app.py",
-    "py_sha256": "4ffa12dc1bcdf47ffb2fc2bab669861a16ed8b2e4e238222ec6e6996e5261d23",
-    "min_apk_version_code": 40,
-    "notes": "v3.1.4 (Full Signed APK + HLS Parallel Range & Zero-Stall Failover): Added parallel byte-range segment acceleration and 5-segment lookahead in HLSSession (2x-8x faster HDStream4u playback), eliminated R2 HTTP 429 burst storms with global per-host cooldown and single-socket pacing, prevented workers.dev 262KB cutoffs by throttling tail/Block-0 bursts and failing over seamlessly to Google CDN backups, and auto-skipped slow unseekable Google CDN mirrors when faster seekable/HLS options exist."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.apk",
+    "apk_sha256": "96d9c7c1575ae16c4d84012d187e942b18b1e93d5c95808dd17e98d4b0ced15e",
+    "apk_size_bytes": 81057788,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/streamhub_app.py",
+    "py_sha256": "69bbc95b6394b4ce4638b54e31478fc618a10170c49b06895366c308ecac8f75",
+    "min_apk_version_code": 42,
+    "notes": "v3.2.0 (Full Signed APK + ExoPlayer Media3 Hybrid & 4K Seek Speed Overhaul): Upgraded primary Android playback to ExoPlayer Media3 with 15s-50s adaptive buffering and automatic LibVLC fallback for DTS/TrueHD/advanced subtitle sync; unlocked 6-part foreground & parallel R2/OVH 4K streaming with instant seek socket abort and accurate 262KB probe measurement; added HubCloud T3 Server (OVH S3), Gofile, and Buzzheavier fast resolvers plus competitive auto-mode HLS priority."
 }

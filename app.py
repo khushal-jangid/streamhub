@@ -55,6 +55,7 @@ _DOH_EVENTS = {}       # {host_lower: threading.Event}
 _DOH_PRIORITY_DOMAINS = (
     'hdhub4u', '4khdhub', 'hblinks', 'hubcloud', 'hubdrive', 'hubcdn',
     'linkshub', 'gdflix', 'busycdn', 'r2.dev', 'r2.cloudflarestorage.com',
+    'io.cloud.ovh', 'gofile', 'buzzheavier', 'bzzhr', 'pixeldrain',
     'pingora.fyi', 'gamerxyt', 'hdstream4u', 'gadgetsweb', 'cryptonewz', 'fsl',
     'greenmotors', 'github.com', 'githubusercontent.com', 'raw.githubusercontent.com',
     'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'api.github.com'
@@ -406,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.1.4"
+APP_VERSION = "3.2.0"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -551,6 +552,33 @@ class _PooledHTTPResponse:
         if d:
             self._rx_bytes += len(d)
         return d
+
+    def force_abort(self):
+        """Immediately aborts an active socket read on seek/epoch cancellation without pooling."""
+        self._closed = True
+        conn = self._conn
+        resp = self._resp
+        self._conn = None
+        self._resp = None
+        try:
+            sock_obj = getattr(conn, 'sock', None) if conn is not None else None
+            if sock_obj is not None:
+                try:
+                    sock_obj.shutdown(socket.SHUT_RDWR)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        try:
+            if resp is not None:
+                resp.close()
+        except Exception:
+            pass
+        try:
+            if conn is not None:
+                conn.close()
+        except Exception:
+            pass
 
     def close(self):
         if self._closed:
@@ -934,6 +962,40 @@ def _host_rate_limit_remaining(url):
     with _HOST_RL_LOCK:
         return max(0.0, _HOST_RATE_LIMIT_UNTIL.get(host, 0.0) - now_m)
 
+_GOFILE_CACHE_LOCK = threading.Lock()
+_GOFILE_TOKEN_STATE = {'token': '', 'ts': 0.0, 'salt': ''}
+
+def _get_gofile_account_token():
+    now = time.monotonic()
+    with _GOFILE_CACHE_LOCK:
+        if _GOFILE_TOKEN_STATE['token'] and (now - _GOFILE_TOKEN_STATE['ts']) < 3000.0:
+            return _GOFILE_TOKEN_STATE['token']
+    try:
+        req = urllib.request.Request(
+            'https://api.gofile.io/accounts',
+            data=b'{}',
+            headers={'User-Agent': USER_AGENT, 'Content-Type': 'application/json', 'Origin': 'https://gofile.io', 'Referer': 'https://gofile.io/'},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            payload = json.loads(resp.read().decode('utf-8', 'ignore'))
+            tok = str(((payload.get('data') or {}).get('token')) or '').strip()
+            if tok:
+                with _GOFILE_CACHE_LOCK:
+                    _GOFILE_TOKEN_STATE['token'] = tok
+                    _GOFILE_TOKEN_STATE['ts'] = time.monotonic()
+                return tok
+    except Exception:
+        pass
+    return ''
+
+def _inject_gofile_headers(safe_url, hdrs):
+    if 'gofile.io/' in (safe_url or '').lower():
+        with _GOFILE_CACHE_LOCK:
+            tok = _GOFILE_TOKEN_STATE.get('token', '')
+        if tok:
+            hdrs.setdefault('Cookie', f'accountToken={tok}')
+            hdrs.setdefault('Authorization', f'Bearer {tok}')
+
 def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), timeout=12, retries=2):
     """Opens an upstream stream, using staged hedged retries on workers.dev to bypass 403 quota rotation."""
     safe_url = make_safe_url(url)
@@ -944,6 +1006,7 @@ def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), tim
         # Never forward gamerxyt/hubcloud Referer to workers.dev or R2 (can trigger 403)
         if referer and not is_worker and 'r2.cloudflarestorage.com' not in safe_url:
             hdrs['Referer'] = referer
+        _inject_gofile_headers(safe_url, hdrs)
         if range_hdr:
             hdrs['Range'] = range_hdr
         r = _HTTP_POOL.open('GET', safe_url, headers=hdrs, timeout=timeout, allow_statuses={200, 206, 416})
@@ -1087,8 +1150,20 @@ def check_link_alive(url, referer=None):
             except Exception:
                 return False
         range_ok = is_range_capable(safe_url)
-        probe_target = 65536
+        is_fast_range = bool(
+            range_ok
+            and (
+                '.r2.cloudflarestorage.com' in safe_url
+                or '.r2.dev/' in safe_url
+                or '.cloud.ovh.' in safe_url
+                or 'pixeldrain.' in safe_url
+                or 'gofile.' in safe_url
+                or 'buzzheavier' in safe_url
+            )
+        )
+        probe_target = 262144 if is_fast_range else 65536
         headers = {'User-Agent': USER_AGENT}
+        _inject_gofile_headers(safe_url, headers)
         if range_ok:
             headers['Range'] = f'bytes=0-{probe_target - 1}'
         if referer and 'r2.cloudflarestorage.com' not in safe_url:
@@ -1097,23 +1172,35 @@ def check_link_alive(url, referer=None):
             if resp.status not in (200, 206):
                 return False
             t_read = time.monotonic()
+            t_rx_first = None
+            first_len = 0
             chunks = []
             got = 0
             read_fn = getattr(resp, 'read1', resp.read)
+            max_wait = 2.2 if is_fast_range else 1.4
             while got < probe_target:
                 d = read_fn(probe_target - got)
                 if not d:
                     break
+                if t_rx_first is None:
+                    t_rx_first = time.monotonic()
+                    first_len = len(d)
                 chunks.append(d)
                 got += len(d)
-                if (time.monotonic() - t0) > 1.4:
+                if (time.monotonic() - t0) > max_wait:
                     break
             data = b''.join(chunks)
             if b'NotEntitled' in data or b'<Error>' in data or b'downloadQuotaExceeded' in data:
                 return False
-            dt = max(0.005, time.monotonic() - t_read)
+            # Avoid under-reporting fast R2/OVH mirrors when TLS setup or first-packet latency dominates read
+            if t_rx_first is not None and got > first_len and (time.monotonic() - t_rx_first) >= 0.015:
+                dt = max(0.005, time.monotonic() - t_rx_first)
+                rx_bytes = got - first_len
+            else:
+                dt = max(0.005, time.monotonic() - t_read)
+                rx_bytes = got
             if got > 0:
-                bps = got / dt
+                bps = rx_bytes / dt
                 _record_probe_bps(safe_url, bps)
                 if resp.url and resp.url != safe_url:
                     _record_probe_bps(resp.url, bps)
@@ -1418,7 +1505,7 @@ class StreamSession:
         self._handoff_ts = 0.0
         self._prefetch_inflight = set()
         self._active_slots = {}
-        self._prefetch_sem = threading.Semaphore(4)
+        self._prefetch_sem = threading.Semaphore(5)
         self._pf_roll_lock = threading.Lock()
         self._pf_roll_target = None
         self._mirror_bw_lock = threading.Lock()
@@ -1429,9 +1516,55 @@ class StreamSession:
         self._tail_done = threading.Event()
         self._epoch_lock = threading.Lock()
         self._seek_epoch = 0
+        self._epoch_conns = {}
         self._last_fg_pos = -1
         self._err_lock = threading.Lock()
         self._last_err = {"kind": "none", "status": 0, "message": "", "ts": 0.0}
+
+    def _register_epoch_conn(self, epoch, resp):
+        if epoch is None or resp is None:
+            return
+        stale = False
+        with self._epoch_lock:
+            if int(epoch) != self._seek_epoch:
+                stale = True
+            else:
+                self._epoch_conns.setdefault(int(epoch), set()).add(resp)
+        if stale:
+            fn = getattr(resp, 'force_abort', None) or getattr(resp, 'close', None)
+            if fn:
+                try:
+                    fn()
+                except Exception:
+                    pass
+
+    def _unregister_epoch_conn(self, epoch, resp):
+        if epoch is None or resp is None:
+            return
+        with self._epoch_lock:
+            bucket = self._epoch_conns.get(int(epoch))
+            if bucket is not None:
+                bucket.discard(resp)
+                if not bucket:
+                    self._epoch_conns.pop(int(epoch), None)
+
+    def _abort_stale_epoch_conns(self, cur_epoch):
+        to_close = []
+        with self._epoch_lock:
+            stale_keys = [k for k in self._epoch_conns.keys() if k < int(cur_epoch)]
+            for k in stale_keys:
+                to_close.extend(self._epoch_conns.pop(k, ()))
+        if not to_close:
+            return
+        def _close_all():
+            for r in to_close:
+                fn = getattr(r, 'force_abort', None) or getattr(r, 'close', None)
+                if fn:
+                    try:
+                        fn()
+                    except Exception:
+                        pass
+        threading.Thread(target=_close_all, daemon=True).start()
 
     def record_error(self, kind, status=0, message=""):
         with self._err_lock:
@@ -1448,13 +1581,18 @@ class StreamSession:
 
     def note_foreground_seek(self, pos, is_probe=False):
         p = int(pos or 0)
+        new_ep = None
         with self._epoch_lock:
             if is_probe:
                 return self._seek_epoch
             if self._last_fg_pos >= 0 and (abs(p - self._last_fg_pos) > LRU_BLOCK_SIZE or p < self._last_fg_pos - 262_144):
                 self._seek_epoch += 1
+                new_ep = self._seek_epoch
             self._last_fg_pos = p
-            return self._seek_epoch
+            cur_ep = self._seek_epoch
+        if new_ep is not None:
+            self._abort_stale_epoch_conns(new_ep)
+        return cur_ep
 
     def note_foreground_progress(self, pos):
         p = int(pos or 0)
@@ -2002,8 +2140,21 @@ class StreamSession:
             known = [v for v in self._mirror_bps.values() if v > 0]
             top_bps = max(known) if known else 0.0
         heavy_4k = self.is_heavy_4k()
-        lim_4x = 1_200_000.0 if heavy_4k else 250_000.0
-        lim_2x = 8_000_000.0 if heavy_4k else 2_500_000.0
+        if heavy_4k:
+            # Unlock 6-part foreground & multi-block parallel R2/OVH scaling (~300 KB/s/sock -> 3.0-4.9 MB/s)
+            if top_bps == 0.0 or top_bps < 2_400_000.0:
+                for cnt in (6, 4, 3):
+                    if max_parts >= cnt and (byte_len // cnt) >= min_chunk:
+                        return cnt
+            elif top_bps < 5_500_000.0:
+                for cnt in (4, 3):
+                    if max_parts >= cnt and (byte_len // cnt) >= min_chunk:
+                        return cnt
+            elif top_bps < 12_000_000.0 and (byte_len // 2) >= min_chunk:
+                return 2
+            return 1
+        lim_4x = 250_000.0
+        lim_2x = 2_500_000.0
         if 0.0 < top_bps < lim_4x:
             for cnt in (6, 4, 3):
                 if max_parts >= cnt and (byte_len // cnt) >= min_chunk:
@@ -2044,7 +2195,7 @@ class StreamSession:
             self.record_mirror_bw(used_r, got_r / max(0.004, time.monotonic() - t_r))
         return got_r
 
-    def _stream_subsplit_range(self, range_start, range_end, primary_seek, n_parts, on_bytes, timeout=6.0, check_abort=None, seek_hedges=(2, 3)):
+    def _stream_subsplit_range(self, range_start, range_end, primary_seek, n_parts, on_bytes, timeout=6.0, check_abort=None, seek_hedges=(2, 3), epoch=None):
         """Fetches [range_start..range_end] across n_parts parallel pooled sockets, calling on_bytes(chunk) in order."""
         total_exp = range_end - range_start + 1
         if total_exp <= 0 or (check_abort and check_abort()):
@@ -2078,28 +2229,32 @@ class StreamSession:
                             timeout=max(5.0, timeout),
                             hedges=seek_hedges,
                         )
-                        with r_s:
-                            if st_s in (200, 206):
-                                read_s = getattr(r_s, 'read1', r_s.read)
-                                got_s = 0
-                                while got_s < exp_b:
-                                    if slices_aborted.is_set() or (check_abort and check_abort()):
-                                        break
-                                    d_c = read_s(min(65536, exp_b - got_s))
-                                    if not d_c:
-                                        break
-                                    take_c = d_c[:exp_b - got_s]
-                                    with box['lock']:
-                                        box['chunks'].append(take_c)
-                                        box['got'] += len(take_c)
-                                        box['last_rx'] = time.monotonic()
-                                    got_s += len(take_c)
-                                if got_s > 0 and not slices_aborted.is_set() and not (check_abort and check_abort()):
-                                    dt_s = max(0.004, time.monotonic() - t_s)
-                                    box['used_u'] = u_s
-                                    box['dt'] = dt_s
-                                    if u_s:
-                                        self.record_mirror_bw(u_s, got_s / dt_s)
+                        self._register_epoch_conn(epoch, r_s)
+                        try:
+                            with r_s:
+                                if st_s in (200, 206):
+                                    read_s = getattr(r_s, 'read1', r_s.read)
+                                    got_s = 0
+                                    while got_s < exp_b:
+                                        if slices_aborted.is_set() or (check_abort and check_abort()):
+                                            break
+                                        d_c = read_s(min(65536, exp_b - got_s))
+                                        if not d_c:
+                                            break
+                                        take_c = d_c[:exp_b - got_s]
+                                        with box['lock']:
+                                            box['chunks'].append(take_c)
+                                            box['got'] += len(take_c)
+                                            box['last_rx'] = time.monotonic()
+                                        got_s += len(take_c)
+                                    if got_s > 0 and not slices_aborted.is_set() and not (check_abort and check_abort()):
+                                        dt_s = max(0.004, time.monotonic() - t_s)
+                                        box['used_u'] = u_s
+                                        box['dt'] = dt_s
+                                        if u_s:
+                                            self.record_mirror_bw(u_s, got_s / dt_s)
+                        finally:
+                            self._unregister_epoch_conn(epoch, r_s)
                     except Exception:
                         pass
 
@@ -2125,21 +2280,25 @@ class StreamSession:
             code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
             self.record_error("upstream", code_v, str(exc))
             raise
-        with resp:
-            if st in (200, 206):
-                read_fn = getattr(resp, 'read1', resp.read)
-                first_chunk = True
-                while first_got < first_exp:
-                    if check_abort and check_abort():
-                        break
-                    want = min(32768 if first_chunk else 65536, first_exp - first_got)
-                    d = read_fn(want)
-                    if not d:
-                        break
-                    first_chunk = False
-                    first_got += len(d)
-                    emitted += len(d)
-                    on_bytes(d)
+        self._register_epoch_conn(epoch, resp)
+        try:
+            with resp:
+                if st in (200, 206):
+                    read_fn = getattr(resp, 'read1', resp.read)
+                    first_chunk = True
+                    while first_got < first_exp:
+                        if check_abort and check_abort():
+                            break
+                        want = min(32768 if first_chunk else 65536, first_exp - first_got)
+                        d = read_fn(want)
+                        if not d:
+                            break
+                        first_chunk = False
+                        first_got += len(d)
+                        emitted += len(d)
+                        on_bytes(d)
+        finally:
+            self._unregister_epoch_conn(epoch, resp)
         first_dt = max(0.004, time.monotonic() - t0)
         if first_got > 0:
             self.record_error("none")
@@ -2160,8 +2319,8 @@ class StreamSession:
             slices_aborted.set()
 
         if extra_threads and first_got >= first_exp:
-            stall_limit = min(float(timeout), 3.4) if float(timeout) >= 4.0 else max(float(timeout), 2.5)
-            hard_slice_cap = max(float(timeout) * 1.8, 10.0)
+            stall_limit = min(float(timeout), 2.2) if float(timeout) >= 3.0 else max(float(timeout), 1.8)
+            hard_slice_cap = max(float(timeout) * 1.4, 7.0)
             for th_s, (p_start, p_end, p_exp, p_box) in zip(extra_threads, extra_boxes):
                 if check_abort and check_abort():
                     slices_aborted.set()
@@ -2175,7 +2334,7 @@ class StreamSession:
                     with p_box['lock']:
                         idle_for = now_j - p_box['last_rx']
                         got_so_far = p_box['got']
-                    cur_stall = min(stall_limit, 2.5) if got_so_far == 0 and stall_limit > 2.5 else stall_limit
+                    cur_stall = min(stall_limit, 1.4) if got_so_far == 0 and stall_limit > 1.4 else stall_limit
                     if idle_for >= cur_stall or (now_j - wait_start) >= hard_slice_cap:
                         break
                     rem_j = min(cur_stall - idle_for, hard_slice_cap - (now_j - wait_start))
@@ -2273,6 +2432,7 @@ class StreamSession:
                 timeout=6.0 if is_foreground else 5.0,
                 check_abort=_should_abort,
                 seek_hedges=slot_hedges,
+                epoch=epoch,
             )
             if slot.total_len >= expected_len:
                 full_data = b''.join(slot.chunks)[:expected_len]
@@ -2382,17 +2542,21 @@ class StreamSession:
         with self._mirror_bw_lock:
             bps_snap = dict(self._mirror_bps)
         top_bps = max((bps_snap.get(u, 0.0) for u in stripe_cands), default=0.0)
-        lim_4x = 1_200_000.0 if heavy_4k else 250_000.0
-        lim_2x = 3_500_000.0 if heavy_4k else 1_200_000.0
+        lim_4x = 2_400_000.0 if heavy_4k else 250_000.0
+        lim_2x = 5_500_000.0 if heavy_4k else 1_200_000.0
         with self._pf_roll_lock:
             self._pf_roll_target = (cur_epoch, primary_seek, max_end)
         for idx_i, (b_idx, b_start, slot) in enumerate(to_fetch):
             pref_u = stripe_cands[idx_i % len(stripe_cands)]
             if worker_only or rate_limited:
                 near_split = 1
+            elif heavy_4k and (top_bps == 0.0 or top_bps < lim_4x):
+                near_split = 3 if idx_i < 2 else 2
             elif 0.0 < top_bps < lim_4x:
                 near_split = 3 if idx_i < 2 else 2
-            elif 0.0 < top_bps < lim_2x and idx_i < 3:
+            elif (top_bps == 0.0 or top_bps < lim_2x) and idx_i < (6 if heavy_4k else 3):
+                near_split = 2
+            elif heavy_4k and top_bps < lim_2x:
                 near_split = 2
             else:
                 near_split = 1
@@ -2557,7 +2721,7 @@ class HLSSession:
         self.seg_cache = OrderedDict()
         self.in_flight = {}
         self._range_supported = None
-        self._seg_sem = threading.Semaphore(4)
+        self._seg_sem = threading.Semaphore(6)
 
     def warm_async(self):
         if not self.initialized:
@@ -2656,7 +2820,7 @@ class HLSSession:
                 self.initialized = True
                 if parsed:
                     self._schedule_prefetch(0)
-                    self._schedule_ahead(0, count=5)
+                    self._schedule_ahead(0, count=6)
             except Exception as e:
                 print('[HLSSession] init error:', e)
 
@@ -2689,7 +2853,7 @@ class HLSSession:
         intra = max(0.0, tgt_sec - chosen['start_sec'])
         seg_start_ms = int(round(chosen['start_sec'] * 1000))
         self._schedule_prefetch(chosen['idx'])
-        self._schedule_ahead(chosen['idx'], count=5)
+        self._schedule_ahead(chosen['idx'], count=6)
         return {
             'success': True,
             'total_ms': self.total_ms,
@@ -3179,6 +3343,108 @@ def resolve_gpdl(gpdl_url, referer=None):
     except Exception as e:
         print("[GPDL] Resolve note:", e)
     return None
+
+def _resolve_t3dl_url(t3_url, referer=None):
+    """Resolves HubCloud T3 redirect (t3dl.php) into its direct OVH S3 CDN stream URL."""
+    try:
+        hdrs = {'User-Agent': USER_AGENT, 'Referer': referer or 'https://gamerxyt.com/', 'Range': 'bytes=0-1023'}
+        with _HTTP_POOL.open('GET', make_safe_url(t3_url), headers=hdrs, timeout=5, allow_statuses={200, 206}) as resp:
+            final_u = make_safe_url(getattr(resp, 'url', '') or '')
+            if final_u and 't3dl.php' not in final_u.lower() and resp.status in (200, 206):
+                return final_u
+    except Exception as e:
+        print("[T3] Resolve note:", e)
+    return None
+
+def _resolve_buzzheavier_url(bh_url, referer=None):
+    """Resolves Buzzheavier/Bzzhr pages via HTMX /download HX-Redirect header into direct CDN URLs."""
+    m = re.match(r'(https?://(?:buzzheavier\.com|bzzhr\.co)/[A-Za-z0-9_-]+)', str(bh_url or '').strip(), re.I)
+    if not m:
+        return None
+    base_u = m.group(1)
+    dl_u = f"{base_u}/download"
+    hdrs = {'User-Agent': USER_AGENT, 'HX-Request': 'true', 'HX-Current-URL': base_u, 'Referer': referer or base_u}
+    try:
+        pu = urllib.parse.urlparse(dl_u)
+        conn = http.client.HTTPSConnection(pu.hostname, pu.port or 443, timeout=5, context=_HTTP_POOL._ssl_context())
+        try:
+            conn.request('GET', pu.path, headers={**hdrs, 'Host': pu.hostname})
+            resp = conn.getresponse()
+            hx = resp.getheader('HX-Redirect') or resp.getheader('hx-redirect') or resp.getheader('Location') or ''
+            if hx and hx.startswith('http'):
+                return make_safe_url(hx)
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    except Exception as e:
+        print("[Buzzheavier] Resolve note:", e)
+    return None
+
+def _resolve_gofile_url(gf_url, referer=None):
+    """Resolves gofile.io/d/<id> folders into the largest direct video stream URL when accessible."""
+    m = re.search(r'gofile\.io/d/([A-Za-z0-9_-]+)', str(gf_url or ''), re.I)
+    if not m:
+        return None
+    cid = m.group(1)
+    tok = _get_gofile_account_token()
+    if not tok:
+        return None
+    tw = int(time.time() // 14400)
+    salts = []
+    with _GOFILE_CACHE_LOCK:
+        cached_salt = _GOFILE_TOKEN_STATE.get('salt', '')
+    env_salt = os.environ.get('STREAMHUB_GOFILE_WT_SALT', '').strip()
+    for s in (cached_salt, env_salt, 'gf2026x', '9844d94d963d30', '4fd6sg89d7s6'):
+        if s and s not in salts:
+            salts.append(s)
+    api_u = f"https://api.gofile.io/contents/{cid}?contentFilter=&page=1&pageSize=100&sortField=createTime&sortDirection=1"
+    for salt in salts:
+        wt = hashlib.sha256(f"{USER_AGENT}::en-US::{tok}::{tw}::{salt}".encode('utf-8')).hexdigest()
+        hdrs = {
+            'User-Agent': USER_AGENT, 'X-BL': 'en-US', 'X-Website-Token': wt,
+            'Authorization': f'Bearer {tok}', 'Cookie': f'accountToken={tok}',
+            'Origin': 'https://gofile.io', 'Referer': 'https://gofile.io/',
+        }
+        try:
+            with _HTTP_POOL.open('GET', api_u, headers=hdrs, timeout=5) as resp:
+                data = json.loads(resp.read().decode('utf-8', 'ignore'))
+                if data.get('status') == 'ok':
+                    with _GOFILE_CACHE_LOCK:
+                        _GOFILE_TOKEN_STATE['salt'] = salt
+                    children = (data.get('data') or {}).get('children') or {}
+                    best_link = None
+                    best_size = -1
+                    for node in children.values():
+                        if not isinstance(node, dict) or node.get('type') == 'folder':
+                            continue
+                        link = str(node.get('link') or '').strip()
+                        mime = str(node.get('mimetype') or '').lower()
+                        name = str(node.get('name') or '').lower()
+                        sz = int(node.get('size') or 0)
+                        if link and (mime.startswith('video/') or name.endswith(('.mkv', '.mp4', '.mov', '.webm'))):
+                            if sz > best_size:
+                                best_size = sz
+                                best_link = link
+                    if best_link:
+                        return make_safe_url(best_link)
+                    return None
+        except urllib.error.HTTPError as he:
+            if he.code in (401, 403):
+                continue
+            break
+        except Exception:
+            break
+    return None
+
+_MIRROR_RESOLVER_DISPATCH = {
+    True: 'resolve_gpdl',
+    'gpdl': 'resolve_gpdl',
+    't3': '_resolve_t3dl_url',
+    'buzzheavier': '_resolve_buzzheavier_url',
+    'gofile': '_resolve_gofile_url',
+}
 
 def unpack_packer(text):
     """De-obfuscates Dean Edwards packed JavaScript to extract hidden HLS video URLs."""
@@ -5169,8 +5435,8 @@ def _clean_tag_text(raw_html):
     txt = _html.unescape(re.sub(r'<[^>]+>', ' ', raw_html))
     return re.sub(r'\s+', ' ', txt).strip()
 
-_PLAYABLE_HOSTS = ('hubcloud', 'hubdrive', 'hubcdn', 'hdstream4u', 'hblinks', 'linkshub', 'gdflix')
-_DIRECT_STREAM_DOMAINS = ('r2.dev', 'r2.cloudflarestorage.com', 'workers.dev', 'pixeldrain', 'googleusercontent.com')
+_PLAYABLE_HOSTS = ('hubcloud', 'hubdrive', 'hubcdn', 'hdstream4u', 'hblinks', 'linkshub', 'gdflix', 'gofile', 'buzzheavier', 'bzzhr')
+_DIRECT_STREAM_DOMAINS = ('r2.dev', 'r2.cloudflarestorage.com', 'workers.dev', 'pixeldrain', 'googleusercontent.com', 'io.cloud.ovh', 'gofile.io', 'buzzheavier.com')
 _SKIP_LINK_WORDS = ('admin', 'login', 'register', 'telegram', 'whatsapp', 'facebook', 'twitter', 'instagram', '4khdhub', 'snvhost', 'imdb.com', 'how-to')
 
 def _is_playable_resolved_host(url):
@@ -5537,14 +5803,18 @@ def parse_movie_details(post_url, decode_gm=True):
         qualities = []
         seen = set()
 
-        m_stream = re.search(r'https?://hdstream4u\.com/file/([a-zA-Z0-9]+)', body)
-        if m_stream:
+        for hds_idx, m_stream in enumerate(re.finditer(r'https?://hdstream4u\.com/file/([a-zA-Z0-9]+)', body)):
             hdstream_link = m_stream.group(0)
+            if hdstream_link in seen:
+                continue
             seen.add(hdstream_link)
+            lbl_hls = "⚡ [HLS Fast Stream] HDStream4u (Adaptive Chunks & Instant Seek)" if hds_idx == 0 else f"⚡ [HLS Mirror {hds_idx + 1}] HDStream4u"
             qualities.append({
-                "title": "⚡ [HLS Fast Stream] HDStream4u (Instant Browser & VLC Seek)",
+                "title": lbl_hls,
                 "link": hdstream_link
             })
+            if hds_idx >= 2:
+                break
 
         gm_candidates = []
         for m in re.finditer(r'<a[^>]+href=["\'](https?://[^\s"\'<>]+)["\'][^>]*>(.*?)</a>', body, re.I | re.DOTALL):
@@ -5863,8 +6133,10 @@ def resolve_hubcloud(input_url):
                 return {"success": False, "error": "LinksHub mirrors unreachable"}
 
         # Step 1: Follow HubDrive -> HubCloud before extracting title/size (HubCloud has clean id="size" and filename)
-        m_hubcloud = re.search(r'href=["\'](https?://hubcloud\.[a-z]+/drive/[^"\'\s]+)["\']', html)
-        if m_hubcloud and '/drive/admin' not in m_hubcloud.group(1):
+        pre_hubcloud_html = ''
+        m_hubcloud = re.search(r'href=["\'](https?://hubcloud\.[a-z]+/drive/(?!admin\b|t3dl\.php\b)[^"\'\s]+)["\']', html, re.I)
+        if m_hubcloud:
+            pre_hubcloud_html = html
             target_hubcloud = m_hubcloud.group(1)
             print(f"[Resolver] Followed HubDrive to: {target_hubcloud}")
             html, current_url = _fetch_hop_html_cached(target_hubcloud, referer=input_url, timeout=8)
@@ -5974,14 +6246,31 @@ def resolve_hubcloud(input_url):
             pd_api = f"https://pixeldrain.dev/api/file/{m.group(2)}"
             _queue_spec('pixeldrain', pd_api, '⚡ [Full Seeking] PixelDrain High-Speed Server', None, False)
 
+        # I. Check for HubCloud T3 OVH S3 / Gofile / Buzzheavier direct mirrors (also rescue pre-HubCloud page)
+        def _collect_extra_mirrors(src_html, ref_u):
+            for m_t3 in re.finditer(r'href=["\'](https?://hubcloud\.[a-z]+/drive/t3dl\.php\?[^"\'\s<>]+)["\']', src_html, re.I):
+                _queue_spec('ovh_cdn', m_t3.group(1).replace('&amp;', '&'), '⚡ [Full Seeking] OVH Cloud S3 Server', ref_u, 't3')
+            for m_gf in re.finditer(r'href=["\'](https?://gofile\.io/d/[a-zA-Z0-9_-]+)["\']', src_html, re.I):
+                _queue_spec('gofile', m_gf.group(1), '⚡ [Full Seeking] Gofile Cloud Server', ref_u, 'gofile')
+            for m_bh in re.finditer(r'href=["\'](https?://(?:buzzheavier\.com|bzzhr\.co)/[a-zA-Z0-9_-]+)["\']', src_html, re.I):
+                _queue_spec('buzzheavier', m_bh.group(1), '⚡ [Full Seeking] Buzzheavier Fast CDN', ref_u, 'buzzheavier')
+
+        _collect_extra_mirrors(html, current_url)
+        if not raw_specs and pre_hubcloud_html:
+            for m_pd in re.finditer(r'href=["\'](https?://pixeldrain\.(?:dev|com)/u/([a-zA-Z0-9]+))["\']', pre_hubcloud_html):
+                _queue_spec('pixeldrain', f"https://pixeldrain.dev/api/file/{m_pd.group(2)}", '⚡ [Full Seeking] PixelDrain High-Speed Server', None, False)
+            _collect_extra_mirrors(pre_hubcloud_html, input_url)
+
         def _probe_spec(spec):
-            m_type, raw_u, nm_base, ref_u, needs_gpdl = spec
-            eff_u = resolve_gpdl(raw_u, referer=ref_u) if needs_gpdl else raw_u
+            m_type, raw_u, nm_base, ref_u, resolver_key = spec
+            res_name = _MIRROR_RESOLVER_DISPATCH.get(resolver_key)
+            res_fn = globals().get(res_name) if res_name else None
+            eff_u = res_fn(raw_u, referer=ref_u) if res_fn else raw_u
             if not eff_u:
                 return None
             eff_u = make_safe_url(eff_u)
             alive = check_link_alive(eff_u)
-            if m_type == 'pixeldrain' and not alive:
+            if m_type in ('pixeldrain', 'ovh_cdn', 'gofile', 'buzzheavier') and not alive:
                 return None
             bps = _get_probe_bps(eff_u) if alive else 0.0
             suffix = ' [OK]' if alive else (' (Limited Quota / Auto-Retry)' if m_type == 'worker' else (' (Disabled / 403)' if m_type == 'r2' else ' [FAIL]'))
@@ -5994,6 +6283,7 @@ def resolve_hubcloud(input_url):
             try:
                 fut_map = {ex.submit(_probe_spec, spec): idx for idx, spec in enumerate(raw_specs)}
                 r2_futs = {fut for fut, idx in fut_map.items() if raw_specs[idx][0] in ('r2', 'r2_dev')}
+                fast_alt_futs = {fut for fut, idx in fut_map.items() if raw_specs[idx][0] in ('ovh_cdn', 'gofile', 'buzzheavier')}
                 pending = set(fut_map.keys())
                 results_by_idx = {}
                 hard_deadline = time.monotonic() + 4.4
@@ -6021,6 +6311,7 @@ def resolve_hubcloud(input_url):
                         if probed and probed.get('alive'):
                             t_now = time.monotonic()
                             r2_still_pending = any(f in r2_futs for f in pending)
+                            fast_alt_pending = any(f in fast_alt_futs for f in pending)
                             has_fast_r2 = any(
                                 r and r.get('alive') and r.get('type') in ('r2', 'r2_dev')
                                 and (float(r.get('bps') or 0.0) == 0.0 or float(r.get('bps') or 0.0) >= 250_000.0)
@@ -6033,13 +6324,15 @@ def resolve_hubcloud(input_url):
                                 target_grace = t_now + (1.25 if has_fast_r2 else 2.6)
                             elif has_fast_r2:
                                 target_grace = t_now + 0.35
+                            elif fast_alt_pending:
+                                target_grace = t_now + 1.4
                             elif probed.get('type') in ('r2', 'r2_dev') and 0.0 < float(probed.get('bps') or 0.0) < 250_000.0:
                                 target_grace = t_now + 2.6
                             else:
                                 target_grace = t_now + 0.45
                             if grace_deadline is None:
                                 grace_deadline = target_grace
-                            elif not (r2_still_pending and target_grace < grace_deadline):
+                            elif not ((r2_still_pending or (fast_alt_pending and not has_fast_r2)) and target_grace < grace_deadline):
                                 grace_deadline = min(grace_deadline, target_grace)
                 for idx in sorted(results_by_idx.keys()):
                     probed = results_by_idx[idx]
@@ -6135,11 +6428,14 @@ def resolve_hubcloud(input_url):
                     "mirrors":          mirrors
                 }
 
-        # ── Smart Mirror Prioritization for Speed + Seeking in VLC ──
+        # ── Smart Mirror Prioritization for Speed + Seeking in VLC/ExoPlayer ──
         alive_r2s = [m for m in mirrors if m['type'] in ('r2', 'r2_dev') and m['alive']]
         alive_r2s.sort(key=lambda m: float(m.get('bps') or 0.0), reverse=True)
         r2_m         = alive_r2s[0] if alive_r2s else None
         r2_any_m     = next((m for m in mirrors if m['type'] in ('r2', 'r2_dev')), None)
+        alive_fast_cdns = [m for m in mirrors if m['type'] in ('ovh_cdn', 'gofile', 'buzzheavier', 'pixeldrain') and m['alive']]
+        alive_fast_cdns.sort(key=lambda m: float(m.get('bps') or 0.0), reverse=True)
+        fast_cdn_m   = alive_fast_cdns[0] if alive_fast_cdns else None
         google_cdn_m = next((m for m in mirrors if m['type'] == 'google_cdn' and m['alive']), None)
         pd_m         = next((m for m in mirrors if m['type'] == 'pixeldrain' and m['alive']), None)
         pd_any_m     = next((m for m in mirrors if m['type'] == 'pixeldrain'), None)
@@ -6164,16 +6460,20 @@ def resolve_hubcloud(input_url):
                 all_backup_urls.append(mu)
 
         r2_bps = float((r2_m or {}).get('bps') or 0.0)
+        fast_cdn_bps = float((fast_cdn_m or {}).get('bps') or 0.0)
         gcdn_bps = float((google_cdn_m or {}).get('bps') or 0.0)
         r2_is_throttled = bool(r2_m and 0.0 < r2_bps < 250_000.0)
 
-        # Prefer R2 (native 206 + parallel acceleration) unless R2 is throttled (<250 KB/s) AND Google CDN measured genuinely fast (>=1.2 MB/s)
-        if r2_m and not (r2_is_throttled and google_cdn_m and (gcdn_bps == 0.0 or gcdn_bps >= 1_200_000.0)):
+        # Prefer R2 (or fast OVH/Gofile/Buzzheavier CDN if R2 unavailable or severely throttled), then seekable over Google CDN
+        if r2_m and not (r2_is_throttled and fast_cdn_m and fast_cdn_bps >= 500_000.0) and not (r2_is_throttled and google_cdn_m and (gcdn_bps == 0.0 or gcdn_bps >= 1_200_000.0)):
             best_stream_url = r2_m['url']
             seek_stream_url = r2_m['url']
+        elif fast_cdn_m:
+            best_stream_url = fast_cdn_m['url']
+            seek_stream_url = fast_cdn_m['url']
         elif google_cdn_m:
             best_stream_url = google_cdn_m['url']
-            seek_cand = r2_m or worker_m or pd_m
+            seek_cand = r2_m or fast_cdn_m or worker_m or pd_m
             seek_stream_url = seek_cand['url'] if seek_cand else None
         elif pd_m:
             best_stream_url = pd_m['url']
@@ -6188,7 +6488,7 @@ def resolve_hubcloud(input_url):
                 working_mirrors[0]['url'] if working_mirrors
                 else (pending_fallbacks[0]['url'] if pending_fallbacks else None)
             )
-            seek_cand = worker_m or pd_m or r2_m
+            seek_cand = worker_m or fast_cdn_m or pd_m or r2_m
             seek_stream_url = seek_cand['url'] if seek_cand else (best_stream_url if (best_stream_url and is_range_capable(best_stream_url)) else None)
 
         if not best_stream_url:
@@ -6201,7 +6501,7 @@ def resolve_hubcloud(input_url):
         sess_warm = get_stream_session(best_stream_url, seek_stream_url or '', backup_urls=all_backup_urls)
         for m in mirrors:
             m_bps = float(m.get('bps') or _get_probe_bps(m.get('url', '')) or 0.0)
-            if m_bps > 0:
+            if m_bps >= 30_000.0:
                 sess_warm.record_mirror_bw(m['url'], m_bps)
         sess_warm.warm_async()
 
@@ -17355,7 +17655,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 cached_blk, slot = sess._start_or_get_block_slot(
                     blk_idx, primary_seek, is_foreground=True, epoch=fg_epoch, fg_abort_fn=_aborted
                 )
-                pf_blocks = 2 if (initial_probe and blk_idx <= 1) else sess.lookahead_blocks()
+                pf_blocks = 2 if (initial_probe and blk_idx <= 1) else (4 if chunks_written == 0 else sess.lookahead_blocks())
 
                 if cached_blk is not None:
                     if blk_off >= len(cached_blk):
@@ -17931,7 +18231,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             if b0_cache is not None:
                                 b0_cache.extend(data_c)
                         try:
-                            wrote_b0 = sess._stream_subsplit_range(cur_pos, first_blk_end, range_primary, n_b0_parts, _emit_b0, timeout=6.0, check_abort=_req_abort)
+                            wrote_b0 = sess._stream_subsplit_range(cur_pos, first_blk_end, range_primary, n_b0_parts, _emit_b0, timeout=6.0, check_abort=_req_abort, epoch=fg_epoch)
                             cur_pos += wrote_b0
                             if b0_cache is not None and cur_pos == LRU_BLOCK_SIZE and len(sess.head_buf) + len(b0_cache) == LRU_BLOCK_SIZE:
                                 sess.put_lru_bytes(0, sess.head_buf + bytes(b0_cache))
@@ -18065,7 +18365,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 return
             cur_pos += len(lru_hit)
             if not is_tail_probe and seek_upstream:
-                sess.prefetch_ahead(cur_pos, seek_upstream or seek_target or '', blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
+                sess.prefetch_ahead(cur_pos, seek_upstream or seek_target or '', blocks=min(4, sess.lookahead_blocks()), max_end=max_pf_end, epoch=fg_epoch)
             if cur_pos > eff_end:
                 return
 
@@ -18085,8 +18385,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if cur_blk_off > 256 * 1024 and not cur_blk_ready_or_active:
                 align_end = min(eff_end, (cur_blk_idx + 1) * LRU_BLOCK_SIZE - 1)
                 if align_end < eff_end:
-                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
-                n_prefix_parts = sess.compute_parallel_parts(align_end - cur_pos + 1, max_parts=4, min_chunk=128 * 1024, primary_seek=seek_upstream)
+                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=min(4, sess.lookahead_blocks()), max_end=max_pf_end, epoch=fg_epoch)
+                n_prefix_parts = sess.compute_parallel_parts(align_end - cur_pos + 1, max_parts=6, min_chunk=128 * 1024, primary_seek=seek_upstream)
                 if n_prefix_parts > 1:
                     prefix_chunks = 0
                     def _emit_prefix_chunk(data_c):
@@ -18102,7 +18402,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as c_exc:
                             raise _ClientDisconnectError() from c_exc
                     try:
-                        wrote = sess._stream_subsplit_range(cur_pos, align_end, seek_upstream, n_prefix_parts, _emit_prefix_chunk, timeout=5.0, check_abort=_req_abort)
+                        wrote = sess._stream_subsplit_range(cur_pos, align_end, seek_upstream, n_prefix_parts, _emit_prefix_chunk, timeout=5.0, check_abort=_req_abort, epoch=fg_epoch)
                         cur_pos += wrote
                         if _req_abort():
                             if headers_sent:
@@ -19361,7 +19661,7 @@ def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', l
             score += 18
 
     if is_hdstream:
-        score -= 40
+        score += 108 if (norm_pq == 'auto' and not is_4k_cinema) else -40
     if 'hubcloud' in lnk_l or 'hubcdn' in lnk_l:
         score += 12
     elif 'hubdrive' in lnk_l:
