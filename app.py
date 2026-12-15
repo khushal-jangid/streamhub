@@ -15804,6 +15804,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
     }
 
+    let _inbuiltPlayInFlight = false;
+
     async function playInVlcCustom(encodedUrl, track, encodedSeekUrl, baseOff, subSize, cm, sid, forceExternal, startTimeOverride) {
         if (!requireVipAccess()) return;
         const url = decodeURIComponent(encodedUrl);
@@ -15818,6 +15820,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 window.location.href = '/phone/' + newSid;
                 return;
             }
+        }
+        const useDesktopInbuilt = !isAndroidApp() && !forceExternal;
+        if (useDesktopInbuilt && _inbuiltPlayInFlight) {
+            showToast('Opening StreamHub Cinema Player...');
+            return;
         }
         const trk = track || document.getElementById('audioTrackSelect').value || 1;
         const subEl = document.getElementById('subTrackSelect');
@@ -15845,6 +15852,16 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             return launchAndroidPlayerWithPayload(reqPayload, !!forceExternal);
         }
         const endpoint = forceExternal ? '/api/play_vlc' : '/api/play_inbuilt';
+        const mainBtn = useDesktopInbuilt ? document.getElementById('btnMainVlc') : null;
+        const prevBtnHtml = mainBtn ? mainBtn.innerHTML : '';
+        if (useDesktopInbuilt) {
+            _inbuiltPlayInFlight = true;
+            if (mainBtn) {
+                mainBtn.disabled = true;
+                mainBtn.textContent = 'Opening Player...';
+            }
+            showToast('Launching StreamHub Cinema Player...');
+        }
         try {
             const resp = await fetch(endpoint, {
                 method: 'POST',
@@ -15852,6 +15869,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 body: JSON.stringify(reqPayload)
             });
             const data = await resp.json();
+            if (data.superseded) {
+                return;
+            }
             if (data.success) {
                 showToast(forceExternal ? 'External VLC launched — Seekbar ready' : (startTime >= 10 ? `Resuming at ${fmtResumeShort(startTime)} in In-Built Player!` : 'StreamHub In-Built Cinema Player opened!'));
             } else if (data && data.vip_required) {
@@ -15863,6 +15883,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             }
         } catch (e) {
             showToast('Error: ' + e.message, 'err');
+        } finally {
+            if (useDesktopInbuilt) {
+                _inbuiltPlayInFlight = false;
+                if (mainBtn) {
+                    mainBtn.disabled = false;
+                    mainBtn.innerHTML = prevBtnHtml;
+                }
+            }
         }
     }
 
@@ -23502,20 +23530,268 @@ def handle_offline_download_action(body):
 
     return {"success": False, "error": f"Unknown action: {action}"}
 
-def _stop_previous_players():
-    global _INBUILT_PLAYER_PROC, _EXTERNAL_VLC_USED
+_INBUILT_LAUNCH_LOCK = threading.Lock()
+_INBUILT_LAUNCH_SEQ = 0
+_INBUILT_SEQ_LOCK = threading.Lock()
+
+def _player_pid_file_path():
+    return os.path.join(_APP_DATA_DIR, "inbuilt_player.pid")
+
+def _kill_pid_tree_win32(pid):
+    if sys.platform != 'win32' or not pid:
+        return
+    try:
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(int(pid))],
+            capture_output=True,
+            timeout=3,
+            startupinfo=si,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+        )
+    except Exception:
+        pass
+
+def _is_expected_player_pid(pid):
+    if not pid or pid == os.getpid():
+        return False
+    if sys.platform != 'win32':
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except Exception:
+            return False
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, int(pid))
+        if not h:
+            return False
+        try:
+            buf = ctypes.create_unicode_buffer(1024)
+            sz = ctypes.c_uint(len(buf))
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
+                bn = os.path.basename(buf.value).lower()
+                return bn.startswith("streamhub") or bn.startswith("python")
+        finally:
+            k32.CloseHandle(h)
+    except Exception:
+        pass
+    return False
+
+def _wait_inbuilt_port_free(port_num, timeout_sec=0.6):
+    if not port_num:
+        return
+    deadline = time.monotonic() + max(0.0, float(timeout_sec))
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", int(port_num)), timeout=0.08):
+                pass
+            time.sleep(0.04)
+        except Exception:
+            return
+
+def _build_inbuilt_player_env():
+    env = os.environ.copy()
+    # PyInstaller --onefile children must unpack into their own _MEIPASS and cert/Tcl paths.
+    for k in list(env.keys()):
+        if k.startswith("_PYI_") or k in ("_MEIPASS", "_MEIPASS2", "TCL_LIBRARY", "TK_LIBRARY", "SSL_CERT_FILE", "STREAMHUB_PLAYER_CFG"):
+            env.pop(k, None)
+    if getattr(sys, 'frozen', False):
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+def _write_inbuilt_cfg_file(cfg):
+    cfg_dir = _APP_DATA_DIR or tempfile.gettempdir()
+    try:
+        os.makedirs(cfg_dir, exist_ok=True)
+    except Exception:
+        cfg_dir = tempfile.gettempdir()
+    now_ts = time.time()
+    try:
+        for fn in os.listdir(cfg_dir):
+            if fn.startswith("sh_player_cfg_") and fn.endswith(".json"):
+                fp = os.path.join(cfg_dir, fn)
+                if now_ts - os.path.getmtime(fp) > 3600:
+                    os.remove(fp)
+    except Exception:
+        pass
+    fd, path = tempfile.mkstemp(prefix=f"sh_player_cfg_{os.getpid()}_", suffix=".json", dir=cfg_dir)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(cfg, f)
+    return path
+
+_INBUILT_WORKER_LOCK = threading.Lock()
+_INBUILT_WORKER_PROC = None
+_CACHED_LIBVLC_LOCK = threading.Lock()
+_CACHED_LIBVLC = {}
+
+def _player_worker_info_path():
+    return os.path.join(_APP_DATA_DIR, "inbuilt_worker.json")
+
+def _read_worker_info():
+    try:
+        p = _player_worker_info_path()
+        if os.path.isfile(p):
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and data.get("port") and data.get("token"):
+                return data
+    except Exception:
+        pass
+    return None
+
+def _worker_request(path, payload=None, timeout=1.5):
+    info = _read_worker_info()
+    if not info:
+        return None
+    port = int(info.get("port") or 0)
+    token = str(info.get("token") or "")
+    if not port or not token:
+        return None
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=data,
+        headers={"X-SH-Token": token, "Content-Type": "application/json"},
+        method="POST" if data is not None else "GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            return json.loads(raw) if raw else {"ok": True}
+    except Exception:
+        return None
+
+def _ensure_inbuilt_worker_started():
+    global _INBUILT_WORKER_PROC
+    if not _find_libvlc_dir():
+        return None
+    with _INBUILT_WORKER_LOCK:
+        if _INBUILT_WORKER_PROC is not None and _INBUILT_WORKER_PROC.poll() is None:
+            return _INBUILT_WORKER_PROC
+        info = _read_worker_info()
+        if info and _worker_request("/ping", timeout=0.35):
+            return _INBUILT_WORKER_PROC
+        env = _build_inbuilt_player_env()
+        env["STREAMHUB_PARENT_PID"] = str(os.getpid())
+        if getattr(sys, 'frozen', False):
+            cmd = [sys.executable, "--player-worker"]
+        else:
+            cmd = [sys.executable, os.path.abspath(__file__), "--player-worker"]
+        kwargs = {"env": env}
+        if sys.platform == 'win32':
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0
+            kwargs["startupinfo"] = si
+            kwargs["creationflags"] = (
+                getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | subprocess.CREATE_NEW_PROCESS_GROUP
+            )
+        try:
+            _INBUILT_WORKER_PROC = subprocess.Popen(cmd, **kwargs)
+        except Exception:
+            _INBUILT_WORKER_PROC = None
+        return _INBUILT_WORKER_PROC
+
+def _try_open_via_worker(cfg, my_seq=None):
+    res = _worker_request("/open", payload=cfg, timeout=3.0)
+    if isinstance(res, dict) and res.get("success"):
+        return True, int(res.get("pid") or 0)
+    with _INBUILT_WORKER_LOCK:
+        w_proc = _INBUILT_WORKER_PROC
+    if w_proc is not None and w_proc.poll() is None:
+        deadline = time.monotonic() + 11.0
+        while time.monotonic() < deadline and w_proc.poll() is None:
+            if my_seq is not None:
+                with _INBUILT_SEQ_LOCK:
+                    if my_seq != _INBUILT_LAUNCH_SEQ:
+                        return None, 0
+            res = _worker_request("/open", payload=cfg, timeout=3.0)
+            if isinstance(res, dict) and res.get("success"):
+                return True, int(res.get("pid") or 0)
+            time.sleep(0.15)
+    return False, 0
+
+def _stop_previous_players(include_worker=False):
+    global _INBUILT_PLAYER_PROC, _INBUILT_WORKER_PROC, _EXTERNAL_VLC_USED
+    had_tracked = False
+    recorded_pid = 0
+    pid_path = _player_pid_file_path()
+    try:
+        if os.path.isfile(pid_path):
+            with open(pid_path, "r", encoding="utf-8") as f:
+                recorded_pid = int((json.load(f) or {}).get("pid") or 0)
+    except Exception:
+        recorded_pid = 0
+
     with _INBUILT_PROC_LOCK:
-        if _INBUILT_PLAYER_PROC is not None:
+        proc = _INBUILT_PLAYER_PROC
+        had_tracked = (proc is not None) or (recorded_pid > 0)
+        if had_tracked:
             try:
-                if _INBUILT_PLAYER_PROC.poll() is None:
-                    _INBUILT_PLAYER_PROC.terminate()
-                    _INBUILT_PLAYER_PROC.wait(timeout=1.5)
+                urllib.request.urlopen(
+                    f"http://127.0.0.1:{VLC_HTTP_PORT}/requests/status.json?command=pl_stop",
+                    timeout=0.35,
+                ).read()
+            except Exception:
+                pass
+        if proc is not None:
+            try:
+                if proc.poll() is None:
+                    # Kill the full Win32 process tree because PyInstaller --onefile
+                    # spawns a child process that outlives bootloader.terminate().
+                    _kill_pid_tree_win32(proc.pid)
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+                    proc.wait(timeout=0.45)
             except Exception:
                 try:
-                    _INBUILT_PLAYER_PROC.kill()
+                    proc.kill()
                 except Exception:
                     pass
             _INBUILT_PLAYER_PROC = None
+
+    if recorded_pid and _is_expected_player_pid(recorded_pid):
+        _kill_pid_tree_win32(recorded_pid)
+    try:
+        if os.path.isfile(pid_path):
+            os.remove(pid_path)
+    except Exception:
+        pass
+    if include_worker:
+        w_info = _read_worker_info()
+        _worker_request("/quit", payload={}, timeout=0.6)
+        with _INBUILT_WORKER_LOCK:
+            w_proc = _INBUILT_WORKER_PROC
+            if w_proc is not None and w_proc.poll() is None:
+                _kill_pid_tree_win32(w_proc.pid)
+                try:
+                    w_proc.wait(timeout=0.4)
+                except Exception:
+                    pass
+            _INBUILT_WORKER_PROC = None
+        if w_info and _is_expected_player_pid(int(w_info.get("pid") or 0)):
+            _kill_pid_tree_win32(int(w_info.get("pid") or 0))
+        try:
+            wp = _player_worker_info_path()
+            if os.path.isfile(wp):
+                os.remove(wp)
+        except Exception:
+            pass
+    elif not had_tracked:
+        # Ask warm worker to stop any currently open movie window without killing the worker.
+        w_res = _worker_request("/stop", payload={}, timeout=0.45)
+        if isinstance(w_res, dict) and w_res.get("stopped"):
+            had_tracked = True
+
+    if had_tracked:
+        _wait_inbuilt_port_free(VLC_HTTP_PORT, timeout_sec=0.55)
+
     if _EXTERNAL_VLC_USED:
         _EXTERNAL_VLC_USED = False
         try:
@@ -23567,57 +23843,73 @@ def launch_external_vlc(body, srv_port=None):
 
 def launch_inbuilt_player(body, srv_port=None):
     """Launches StreamHub's custom 0%-loss In-Built Cinema Player window powered by embedded libVLC."""
-    global _INBUILT_PLAYER_PROC
+    global _INBUILT_PLAYER_PROC, _INBUILT_LAUNCH_SEQ
+    with _INBUILT_SEQ_LOCK:
+        _INBUILT_LAUNCH_SEQ += 1
+        my_seq = _INBUILT_LAUNCH_SEQ
+
     cfg, err = _prepare_play_target(body, srv_port=srv_port)
     if err:
         return err
     if not _find_libvlc_dir():
         return {"success": False, "message": "Embedded libvlc.dll not found — please check your VLC installation."}
 
-    _stop_previous_players()
-    env = os.environ.copy()
-    env["STREAMHUB_PLAYER_CFG"] = json.dumps(cfg)
-    if getattr(sys, 'frozen', False):
-        cmd = [sys.executable, "--player-ui"]
-    else:
-        cmd = [sys.executable, os.path.abspath(__file__), "--player-ui"]
-    kwargs = {"env": env}
-    if sys.platform == 'win32':
-        si = subprocess.STARTUPINFO()
-        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        si.wShowWindow = 1
-        kwargs["startupinfo"] = si
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    proc = subprocess.Popen(cmd, **kwargs)
-    with _INBUILT_PROC_LOCK:
-        _INBUILT_PLAYER_PROC = proc
+    with _INBUILT_LAUNCH_LOCK:
+        with _INBUILT_SEQ_LOCK:
+            if my_seq != _INBUILT_LAUNCH_SEQ:
+                return {"success": True, "superseded": True, "message": "Replaced by newer player launch request"}
+
+        _stop_previous_players(include_worker=False)
+        used_worker, worker_pid = _try_open_via_worker(cfg, my_seq=my_seq)
+        if used_worker is None:
+            return {"success": True, "superseded": True, "message": "Replaced by newer player launch request"}
+        if used_worker:
+            return {"success": True, "pid": worker_pid, "fast_worker": True, "message": "StreamHub In-Built Cinema Player opened!"}
+
+        cfg_path = _write_inbuilt_cfg_file(cfg)
+        env = _build_inbuilt_player_env()
+        env["STREAMHUB_PARENT_PID"] = str(os.getpid())
+        if getattr(sys, 'frozen', False):
+            cmd = [sys.executable, "--player-ui", "--player-cfg", cfg_path]
+        else:
+            cmd = [sys.executable, os.path.abspath(__file__), "--player-ui", "--player-cfg", cfg_path]
+        kwargs = {"env": env}
+        if sys.platform == 'win32':
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 1
+            kwargs["startupinfo"] = si
+            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        proc = subprocess.Popen(cmd, **kwargs)
+        with _INBUILT_PROC_LOCK:
+            _INBUILT_PLAYER_PROC = proc
     return {"success": True, "pid": proc.pid, "message": "StreamHub In-Built Cinema Player opened!"}
 
-def _run_inbuilt_player(cfg_override=None, headless_test=False):
-    """StreamHub's self-contained 0% quality loss 4K/HDR/Dolby Cinema Player window."""
+def _load_inbuilt_player_cfg(cfg_override=None):
+    if cfg_override is not None:
+        return cfg_override
+    if "--player-cfg" in sys.argv:
+        try:
+            idx = sys.argv.index("--player-cfg")
+            if idx + 1 < len(sys.argv):
+                cfg_path = sys.argv[idx + 1]
+                if os.path.isfile(cfg_path):
+                    with open(cfg_path, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    try:
+                        os.remove(cfg_path)
+                    except Exception:
+                        pass
+                    return data
+        except Exception:
+            pass
+    try:
+        return json.loads(os.environ.get("STREAMHUB_PLAYER_CFG", "{}"))
+    except Exception:
+        return {}
+
+def _bind_libvlc_api(lib, track_desc_ptr):
     import ctypes
-    import tkinter as tk
-    from tkinter import ttk
-
-    cfg = cfg_override if cfg_override is not None else json.loads(os.environ.get("STREAMHUB_PLAYER_CFG", "{}"))
-    target_url = cfg.get("target", "")
-    if not target_url:
-        return
-
-    vlc_dir = _find_libvlc_dir()
-    if not vlc_dir:
-        raise RuntimeError("libvlc.dll not found")
-
-    os.environ.setdefault("VLC_PLUGIN_PATH", os.path.join(vlc_dir, "plugins"))
-    if hasattr(os, "add_dll_directory"):
-        os.add_dll_directory(vlc_dir)
-    lib = ctypes.CDLL(os.path.join(vlc_dir, "libvlc.dll"))
-
-    class _TrackDesc(ctypes.Structure):
-        pass
-    _TrackDesc._fields_ = [("i_id", ctypes.c_int), ("psz_name", ctypes.c_char_p), ("p_next", ctypes.POINTER(_TrackDesc))]
-
-    # Configure strict 64-bit ctypes signatures
     lib.libvlc_new.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)]
     lib.libvlc_new.restype = ctypes.c_void_p
     lib.libvlc_release.argtypes = [ctypes.c_void_p]
@@ -23652,12 +23944,12 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
     lib.libvlc_video_set_mouse_input.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     lib.libvlc_video_set_key_input.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     lib.libvlc_audio_get_track_description.argtypes = [ctypes.c_void_p]
-    lib.libvlc_audio_get_track_description.restype = ctypes.POINTER(_TrackDesc)
+    lib.libvlc_audio_get_track_description.restype = track_desc_ptr
     lib.libvlc_audio_get_track.argtypes = [ctypes.c_void_p]
     lib.libvlc_audio_get_track.restype = ctypes.c_int
     lib.libvlc_audio_set_track.argtypes = [ctypes.c_void_p, ctypes.c_int]
     lib.libvlc_video_get_spu_description.argtypes = [ctypes.c_void_p]
-    lib.libvlc_video_get_spu_description.restype = ctypes.POINTER(_TrackDesc)
+    lib.libvlc_video_get_spu_description.restype = track_desc_ptr
     lib.libvlc_video_get_spu.argtypes = [ctypes.c_void_p]
     lib.libvlc_video_get_spu.restype = ctypes.c_int
     lib.libvlc_video_set_spu.argtypes = [ctypes.c_void_p, ctypes.c_int]
@@ -23667,7 +23959,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
     lib.libvlc_video_set_aspect_ratio.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
     lib.libvlc_video_get_aspect_ratio.argtypes = [ctypes.c_void_p]
     lib.libvlc_video_get_aspect_ratio.restype = ctypes.c_char_p
-    lib.libvlc_track_description_list_release.argtypes = [ctypes.POINTER(_TrackDesc)]
+    lib.libvlc_track_description_list_release.argtypes = [track_desc_ptr]
     lib.libvlc_audio_get_delay.argtypes = [ctypes.c_void_p]
     lib.libvlc_audio_get_delay.restype = ctypes.c_int64
     lib.libvlc_audio_set_delay.argtypes = [ctypes.c_void_p, ctypes.c_int64]
@@ -23690,6 +23982,57 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
     lib.libvlc_media_player_set_equalizer.restype = ctypes.c_int
     lib.libvlc_audio_equalizer_release.argtypes = [ctypes.c_void_p]
 
+def _get_cached_libvlc(vlc_dir, track_desc_ptr):
+    import ctypes
+    cache_key = (vlc_dir, id(ctypes.CDLL))
+    with _CACHED_LIBVLC_LOCK:
+        if _CACHED_LIBVLC.get("key") == cache_key and _CACHED_LIBVLC.get("lib") is not None:
+            return _CACHED_LIBVLC["lib"]
+        os.environ.setdefault("VLC_PLUGIN_PATH", os.path.join(vlc_dir, "plugins"))
+        if hasattr(os, "add_dll_directory"):
+            os.add_dll_directory(vlc_dir)
+        lib = ctypes.CDLL(os.path.join(vlc_dir, "libvlc.dll"))
+        _bind_libvlc_api(lib, track_desc_ptr)
+        _CACHED_LIBVLC["key"] = cache_key
+        _CACHED_LIBVLC["lib"] = lib
+        return lib
+
+def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=None):
+    """StreamHub's self-contained 0% quality loss 4K/HDR/Dolby Cinema Player window."""
+    import ctypes
+    import math
+    import tkinter as tk
+    from tkinter import ttk
+
+    cfg = _load_inbuilt_player_cfg(cfg_override)
+    target_url = cfg.get("target", "")
+    if not target_url:
+        return
+
+    vlc_dir = _find_libvlc_dir()
+    if not vlc_dir:
+        raise RuntimeError("libvlc.dll not found")
+
+    pid_path = _player_pid_file_path()
+    track_pid_file = (not headless_test) and ('--player-worker' not in sys.argv) and (stop_cb_holder is None)
+    if track_pid_file:
+        try:
+            os.makedirs(os.path.dirname(pid_path), exist_ok=True)
+            with open(pid_path, "w", encoding="utf-8") as f:
+                json.dump({"pid": os.getpid(), "ppid": os.getppid(), "port": VLC_HTTP_PORT}, f)
+        except Exception:
+            pass
+
+    os.environ.setdefault("VLC_PLUGIN_PATH", os.path.join(vlc_dir, "plugins"))
+    if hasattr(os, "add_dll_directory"):
+        os.add_dll_directory(vlc_dir)
+
+    class _TrackDesc(ctypes.Structure):
+        pass
+    _TrackDesc._fields_ = [("i_id", ctypes.c_int), ("psz_name", ctypes.c_char_p), ("p_next", ctypes.POINTER(_TrackDesc))]
+
+    # Create and show the Tk window BEFORE loading libvlc.dll / libvlc_new so the Win32
+    # message loop pumps immediately and Windows never flags startup as Not Responding.
     root = tk.Tk()
     if headless_test:
         root.withdraw()
@@ -23737,7 +24080,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
     next_cancel_btn.pack(side="right", padx=(6, 0))
     next_now_btn.pack(side="right")
 
-    state_lbl = tk.Label(hud_bar, text="Connecting & Buffering...", bg="#0b0e17", fg="#fbbf24", font=("Segoe UI", 8, "bold"))
+    state_lbl = tk.Label(hud_bar, text="Starting Cinema Engine...", bg="#0b0e17", fg="#fbbf24", font=("Segoe UI", 8, "bold"))
     state_lbl.pack(fill="x", anchor="w", pady=(0, 3))
 
     # Timeline row
@@ -23815,32 +24158,20 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
     tk.Label(pro_row, text="Speed:", bg="#0b0e17", fg="#94a3b8", font=("Segoe UI", 8, "bold")).pack(side="right", padx=(0, 4))
 
     root.update_idletasks()
+    vid_hwnd = 0 if headless_test else int(video_frame.winfo_id() or 0)
 
-    vlc_args = [b"--no-video-title-show", b"--quiet", b"--http-reconnect", b"--avcodec-hw=any", b"--file-caching=1500", b"--network-caching=2000"]
-    if headless_test:
-        vlc_args.extend([b"--vout=dummy", b"--aout=dummy"])
-    c_args = (ctypes.c_char_p * len(vlc_args))(*vlc_args)
-    inst = lib.libvlc_new(len(vlc_args), c_args)
-    med = lib.libvlc_media_new_location(inst, target_url.encode('utf-8'))
-    if cfg.get("is_hls"):
-        lib.libvlc_media_add_option(med, b":http-referrer=https://hdstream4u.com/")
-        intra_s = float(cfg.get("hls_intra_sec", 0) or 0)
-        if intra_s >= 0.5:
-            lib.libvlc_media_add_option(med, f":start-time={intra_s:.2f}".encode('ascii'))
-    mp = lib.libvlc_media_player_new_from_media(med)
-    lib.libvlc_media_release(med)
-    lib.libvlc_media_player_set_hwnd(mp, ctypes.c_void_p(video_frame.winfo_id()))
-    lib.libvlc_video_set_mouse_input(mp, 0)
-    lib.libvlc_video_set_key_input(mp, 0)
+    vlc = {
+        "lib": None,
+        "inst": None,
+        "mp": None,
+        "night_eq": None,
+        "ready": False,
+        "swapping": False,
+        "stopping": False,
+        "init_err": "",
+    }
+    hls_swap_lock = threading.Lock()
 
-    # Night Dialogue Boost 10-band Equalizer (reduces bass rumble, lifts speech 500Hz-4kHz)
-    night_eq = lib.libvlc_audio_equalizer_new()
-    if night_eq:
-        lib.libvlc_audio_equalizer_set_preamp(night_eq, 3.5)
-        for _bi, _bv in enumerate((-5.0, -4.0, -2.0, 1.5, 4.0, 6.5, 7.0, 5.0, 1.5, -1.0)):
-            lib.libvlc_audio_equalizer_set_amp_at_index(night_eq, _bv, _bi)
-
-    import math
     _scr_w = max(640, root.winfo_screenwidth())
     _scr_h = max(360, root.winfo_screenheight())
     _g = math.gcd(_scr_w, _scr_h)
@@ -23901,32 +24232,52 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
         "hls_seek_gen": 0,
         "pending_seek_ms": None,
         "seek_debounce_id": None,
+        "tick_after_id": None,
+        "remote_after_id": None,
+        "init_after_id": None,
         "last_seek_ts": 0.0,
         "last_seek_tgt_ms": None,
         "prev_cur_ms": -1,
+        "last_cur_ms": 0,
+        "last_tot_ms": int(cfg.get("hls_total_ms", 0) or 0),
         "stall_since": 0.0,
         "stall_retries": 0,
     }
 
+    def _active_vlc():
+        if player_state["closed"] or vlc["stopping"] or vlc["swapping"] or not vlc["ready"]:
+            return None, None
+        return vlc.get("lib"), vlc.get("mp")
+
     def _abs_tot_ms():
         if player_state["is_hls"] and player_state["hls_total_ms"] > 0:
             return player_state["hls_total_ms"]
-        return max(0, lib.libvlc_media_player_get_length(mp))
+        lib_r, mp_r = _active_vlc()
+        if not lib_r or not mp_r:
+            return max(0, int(player_state.get("last_tot_ms", 0) or 0))
+        return max(0, lib_r.libvlc_media_player_get_length(mp_r))
 
     def _abs_cur_ms():
+        if player_state["is_hls"] and player_state["hls_seeking"] and player_state["pending_seek_ms"] is not None:
+            return max(0, int(player_state["pending_seek_ms"]))
+        lib_r, mp_r = _active_vlc()
+        if not lib_r or not mp_r:
+            return max(0, int(player_state.get("last_cur_ms", 0) or 0))
+        raw_t = lib_r.libvlc_media_player_get_time(mp_r)
         if player_state["is_hls"]:
-            if player_state["hls_seeking"] and player_state["pending_seek_ms"] is not None:
-                return max(0, int(player_state["pending_seek_ms"]))
-            raw_t = lib.libvlc_media_player_get_time(mp)
             return max(0, player_state["hls_base_ms"] + max(0, raw_t))
-        return max(0, lib.libvlc_media_player_get_time(mp))
+        return max(0, raw_t)
 
     def _fmt_ms(ms):
         sec = max(0, int((ms or 0) // 1000))
         return f"{sec // 3600:02d}:{(sec % 3600) // 60:02d}:{sec % 60:02d}"
 
     def _read_desc(fn):
-        ptr = fn(mp)
+        _, mp_r = _active_vlc()
+        lib_r = vlc.get("lib")
+        if not mp_r or not lib_r:
+            return []
+        ptr = fn(mp_r)
         out = []
         cur = ptr
         while cur:
@@ -23934,8 +24285,38 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             out.append((int(cur.contents.i_id), name))
             cur = cur.contents.p_next
         if ptr:
-            lib.libvlc_track_description_list_release(ptr)
+            lib_r.libvlc_track_description_list_release(ptr)
         return out
+
+    def _post_progress_payload(cur_s, tot_s, sync=False):
+        srv_origin = cfg.get("server_origin") or ""
+        m_key = cfg.get("media_key") or ""
+        if not srv_origin or not m_key:
+            return
+        body = json.dumps({
+            "key": m_key,
+            "parent_key": cfg.get("parent_key") or "",
+            "ep_label": cfg.get("ep_label") or "",
+            "title": title_str,
+            "position_sec": int(cur_s),
+            "duration_sec": int(tot_s),
+        }).encode('utf-8')
+        def _send():
+            try:
+                req = urllib.request.Request(
+                    f"{srv_origin}/api/progress",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=0.9):
+                    pass
+            except Exception:
+                pass
+        if sync:
+            _send()
+        else:
+            threading.Thread(target=_send, daemon=True).start()
 
     def _report_progress(sync=False, force=False):
         srv_origin = cfg.get("server_origin") or ""
@@ -23950,40 +24331,22 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             return
         player_state["last_prog_pos"] = cur_s
         player_state["last_prog_ts"] = time.time()
-        body = json.dumps({
-            "key": m_key,
-            "parent_key": cfg.get("parent_key") or "",
-            "ep_label": cfg.get("ep_label") or "",
-            "title": title_str,
-            "position_sec": cur_s,
-            "duration_sec": tot_s,
-        }).encode('utf-8')
-        def _send():
-            try:
-                req = urllib.request.Request(
-                    f"{srv_origin}/api/progress",
-                    data=body,
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=1.0):
-                    pass
-            except Exception:
-                pass
-        if sync:
-            _send()
-        else:
-            threading.Thread(target=_send, daemon=True).start()
+        _post_progress_payload(cur_s, tot_s, sync=sync)
 
     def toggle_pause(_=None):
-        st = lib.libvlc_media_player_get_state(mp)
-        lib.libvlc_media_player_set_pause(mp, 0 if st == 4 else 1)
+        lib_r, mp_r = _active_vlc()
+        if not lib_r or not mp_r:
+            return
+        st = lib_r.libvlc_media_player_get_state(mp_r)
+        lib_r.libvlc_media_player_set_pause(mp_r, 0 if st == 4 else 1)
 
     def _apply_hls_slice(gen, sl):
         if player_state["closed"] or gen != player_state["hls_seek_gen"]:
             return
         pl_url = (sl or {}).get("playlist_url") or ""
-        if not pl_url:
+        lib_r, mp_r = _active_vlc()
+        inst_r = vlc.get("inst")
+        if not pl_url or not lib_r or not mp_r or not inst_r:
             player_state["hls_seeking"] = False
             player_state["pending_seek_ms"] = None
             return
@@ -23991,19 +24354,36 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             player_state["hls_total_ms"] = int(sl["total_ms"])
         player_state["hls_base_ms"] = int(sl.get("seg_start_ms", 0) or 0)
         intra_s = float(sl.get("intra_sec", 0.0) or 0.0)
-        lib.libvlc_media_player_stop(mp)
-        med2 = lib.libvlc_media_new_location(inst, pl_url.encode('utf-8'))
-        lib.libvlc_media_add_option(med2, b":http-referrer=https://hdstream4u.com/")
-        if intra_s >= 0.5:
-            lib.libvlc_media_add_option(med2, f":start-time={intra_s:.2f}".encode('ascii'))
-        lib.libvlc_media_player_set_media(mp, med2)
-        lib.libvlc_media_release(med2)
         player_state["audio_map"] = {}
         player_state["sub_map"] = {}
         player_state["tracks_applied"] = False
         player_state["initial_sub_loaded"] = False
         player_state["hls_needs_reapply"] = True
-        lib.libvlc_media_player_play(mp)
+
+        def _swap_hls():
+            with hls_swap_lock:
+                if player_state["closed"] or vlc["stopping"] or gen != player_state["hls_seek_gen"]:
+                    return
+                vlc["swapping"] = True
+                try:
+                    # Stop previous HLS media off the Tk main thread so stalled HTTP connections
+                    # never block the Win32 message pump.
+                    lib_r.libvlc_media_player_stop(mp_r)
+                    if player_state["closed"] or vlc["stopping"] or gen != player_state["hls_seek_gen"]:
+                        return
+                    med2 = lib_r.libvlc_media_new_location(inst_r, pl_url.encode('utf-8'))
+                    lib_r.libvlc_media_add_option(med2, b":http-referrer=https://hdstream4u.com/")
+                    if intra_s >= 0.5:
+                        lib_r.libvlc_media_add_option(med2, f":start-time={intra_s:.2f}".encode('ascii'))
+                    lib_r.libvlc_media_player_set_media(mp_r, med2)
+                    lib_r.libvlc_media_release(med2)
+                    lib_r.libvlc_media_player_play(mp_r)
+                except Exception:
+                    pass
+                finally:
+                    vlc["swapping"] = False
+
+        threading.Thread(target=_swap_hls, daemon=True).start()
 
     def _is_nonseekable_active():
         return (not player_state["is_hls"]) and (not player_state["cfg_seekable"])
@@ -24043,7 +24423,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
                     with urllib.request.urlopen(req, timeout=8) as r:
                         sl = json.loads(r.read().decode('utf-8'))
                     if not player_state["closed"] and gen == player_state["hls_seek_gen"]:
-                        root.after(0, lambda s=sl, g=gen: _apply_hls_slice(g, s))
+                        _enqueue_ui(lambda s=sl, g=gen: _apply_hls_slice(g, s))
                 except Exception:
                     if not player_state["closed"] and gen == player_state["hls_seek_gen"]:
                         player_state["hls_seeking"] = False
@@ -24052,7 +24432,9 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             return
 
         player_state["pending_seek_ms"] = None
-        lib.libvlc_media_player_set_time(mp, int(tgt_ms))
+        lib_r, mp_r = _active_vlc()
+        if lib_r and mp_r:
+            lib_r.libvlc_media_player_set_time(mp_r, int(tgt_ms))
 
     def _flush_pending_seek():
         player_state["seek_debounce_id"] = None
@@ -24111,19 +24493,24 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             toggle_fullscreen()
 
     def _on_audio_pick(_=None):
+        lib_r, mp_r = _active_vlc()
         tid = player_state["audio_map"].get(audio_var.get())
-        if tid is not None:
-            lib.libvlc_audio_set_track(mp, tid)
+        if tid is not None and lib_r and mp_r:
+            lib_r.libvlc_audio_set_track(mp_r, tid)
 
     def _on_sub_pick(_=None):
+        lib_r, mp_r = _active_vlc()
         sid_num = player_state["sub_map"].get(sub_var.get())
-        if sid_num is not None:
-            lib.libvlc_video_set_spu(mp, sid_num)
+        if sid_num is not None and lib_r and mp_r:
+            lib_r.libvlc_video_set_spu(mp_r, sid_num)
 
     def _on_rate_pick(_=None):
+        lib_r, mp_r = _active_vlc()
+        if not lib_r or not mp_r:
+            return
         try:
             r = float(rate_var.get().replace("x", ""))
-            lib.libvlc_media_player_set_rate(mp, r)
+            lib_r.libvlc_media_player_set_rate(mp_r, r)
         except Exception:
             pass
 
@@ -24131,7 +24518,9 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
         v = int(vol_var.get())
         player_state["muted"] = (v == 0)
         vol_lbl.config(text=f"{'🔇' if v == 0 else '🔊'} {v}%")
-        lib.libvlc_audio_set_volume(mp, v)
+        lib_r, mp_r = _active_vlc()
+        if lib_r and mp_r:
+            lib_r.libvlc_audio_set_volume(mp_r, v)
 
     def _toggle_mute(_=None):
         if player_state["muted"]:
@@ -24151,6 +24540,8 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             player_state["drag_pct"] = None
 
     def _show_hud(_=None):
+        if player_state["closed"]:
+            return
         player_state["last_move"] = time.time()
         if not player_state["hud_visible"]:
             top_bar.pack(fill="x", side="top", before=video_frame)
@@ -24158,6 +24549,8 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             player_state["hud_visible"] = True
 
     def _flash_osd(msg):
+        if player_state["closed"]:
+            return
         osd_lbl.config(text=f"  {msg}  ", bg="#1e293b", fg="#fde68a")
         player_state["osd_until"] = time.time() + 2.6
         _show_hud()
@@ -24166,7 +24559,9 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
         player_state["crop_idx"] = (player_state["crop_idx"] + 1) % len(crop_presets)
         lbl, geo = crop_presets[player_state["crop_idx"]]
         player_state["crop_label"] = lbl
-        lib.libvlc_video_set_crop_geometry(mp, geo)
+        lib_r, mp_r = _active_vlc()
+        if lib_r and mp_r:
+            lib_r.libvlc_video_set_crop_geometry(mp_r, geo)
         crop_btn.config(text=f"⊞ Crop: {lbl} (C)")
         _flash_osd(f"Crop / Fit: {lbl}")
 
@@ -24174,32 +24569,42 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
         player_state["ar_idx"] = (player_state["ar_idx"] + 1) % len(ar_presets)
         lbl, ar = ar_presets[player_state["ar_idx"]]
         player_state["ar_label"] = lbl
-        lib.libvlc_video_set_aspect_ratio(mp, ar)
+        lib_r, mp_r = _active_vlc()
+        if lib_r and mp_r:
+            lib_r.libvlc_video_set_aspect_ratio(mp_r, ar)
         ar_btn.config(text=f"↔ Ratio: {lbl} (A)")
         _flash_osd(f"Aspect Ratio: {lbl}")
 
     def nudge_audio_delay(delta_ms=0, abs_ms=None):
-        cur_ms = int(lib.libvlc_audio_get_delay(mp) // 1000)
+        lib_r, mp_r = _active_vlc()
+        if not lib_r or not mp_r:
+            return
+        cur_ms = int(lib_r.libvlc_audio_get_delay(mp_r) // 1000)
         target_ms = int(abs_ms) if abs_ms is not None else (cur_ms + int(delta_ms))
         target_ms = max(-10000, min(10000, target_ms))
-        lib.libvlc_audio_set_delay(mp, target_ms * 1000)
+        lib_r.libvlc_audio_set_delay(mp_r, target_ms * 1000)
         player_state["audiodelay_ms"] = target_ms
         _flash_osd(f"Audio Sync: {target_ms:+d} ms")
 
     def nudge_sub_delay(delta_ms=0, abs_ms=None):
-        cur_ms = int(lib.libvlc_video_get_spu_delay(mp) // 1000)
+        lib_r, mp_r = _active_vlc()
+        if not lib_r or not mp_r:
+            return
+        cur_ms = int(lib_r.libvlc_video_get_spu_delay(mp_r) // 1000)
         target_ms = int(abs_ms) if abs_ms is not None else (cur_ms + int(delta_ms))
         target_ms = max(-10000, min(10000, target_ms))
-        lib.libvlc_video_set_spu_delay(mp, target_ms * 1000)
+        lib_r.libvlc_video_set_spu_delay(mp_r, target_ms * 1000)
         player_state["subdelay_ms"] = target_ms
         _flash_osd(f"Sub Sync: {target_ms:+d} ms")
 
     def toggle_night_boost(_=None):
-        if not night_eq:
+        night_eq = vlc.get("night_eq")
+        lib_r, mp_r = _active_vlc()
+        if not night_eq or not lib_r or not mp_r:
             return
         player_state["night_boost"] = not player_state["night_boost"]
         on = player_state["night_boost"]
-        lib.libvlc_media_player_set_equalizer(mp, night_eq if on else None)
+        lib_r.libvlc_media_player_set_equalizer(mp_r, night_eq if on else None)
         night_btn.config(
             text="🌙 Night EQ ON (N)" if on else "🌙 Night Boost (N)",
             bg="#6d28d9" if on else "#181d2e",
@@ -24234,6 +24639,10 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             _flash_osd("Normal Window Restored")
 
     def take_snapshot(_=None):
+        lib_r, mp_r = _active_vlc()
+        if not lib_r or not mp_r:
+            _flash_osd("Snapshot capture is not ready yet — wait for playback to start")
+            return ""
         snap_dir = _SNAPSHOT_DIR
         try:
             os.makedirs(snap_dir, exist_ok=True)
@@ -24242,7 +24651,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
         safe_name = re.sub(r'[^a-zA-Z0-9_-]+', '_', title_str).strip('_')[:36] or "StreamHub"
         stamp = time.strftime("%Y%m%d_%H%M%S")
         out_path = os.path.join(snap_dir, f"{safe_name}_{stamp}.png")
-        rc = lib.libvlc_video_take_snapshot(mp, 0, out_path.encode('utf-8'), 0, 0)
+        rc = lib_r.libvlc_video_take_snapshot(mp_r, 0, out_path.encode('utf-8'), 0, 0)
         if rc == 0 or os.path.exists(out_path):
             player_state["snapshot_path"] = out_path
             _flash_osd(f"Snapshot saved: {os.path.basename(out_path)}")
@@ -24251,22 +24660,26 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
         return ""
 
     def _load_sub_file(path):
+        lib_r, mp_r = _active_vlc()
+        if not lib_r or not mp_r:
+            return False
         try:
             p = str(path or '').strip()
             if not p or not os.path.exists(p):
                 return False
             uri = pathlib.Path(p).resolve().as_uri().encode('utf-8')
-            rc = lib.libvlc_media_player_add_slave(mp, 0, uri, 1)
+            rc = lib_r.libvlc_media_player_add_slave(mp_r, 0, uri, 1)
             if rc == 0:
                 _flash_osd("External .srt subtitle loaded!")
                 def _refresh_sub():
-                    if player_state["closed"]:
+                    lib_in, mp_in = _active_vlc()
+                    if not lib_in or not mp_in:
                         return
-                    s_list = _read_desc(lib.libvlc_video_get_spu_description)
+                    s_list = _read_desc(lib_in.libvlc_video_get_spu_description)
                     if s_list:
                         player_state["sub_map"] = {nm: sid_n for sid_n, nm in s_list}
                         sub_box["values"] = [nm for _, nm in s_list]
-                        cur_s = lib.libvlc_video_get_spu(mp)
+                        cur_s = lib_in.libvlc_video_get_spu(mp_in)
                         sub_var.set(next((nm for sid_n, nm in s_list if sid_n == cur_s), s_list[-1][1]))
                 root.after(450, _refresh_sub)
                 return True
@@ -24285,7 +24698,9 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             return
         player_state["next_triggered"] = True
         next_lbl.config(text="Loading Next Episode...")
-        _report_progress(sync=True, force=True)
+        cur_s = max(0, int(player_state.get("last_cur_ms", 0) or 0) // 1000)
+        tot_s = max(0, int(player_state.get("last_tot_ms", 0) or 0) // 1000)
+        _post_progress_payload(cur_s, tot_s, sync=True)
         payload = json.dumps(nxt_ep).encode('utf-8')
         def _go():
             try:
@@ -24300,7 +24715,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             except Exception:
                 pass
             if not player_state["closed"]:
-                root.after(150, _shutdown)
+                _enqueue_ui(_shutdown)
         threading.Thread(target=_go, daemon=True).start()
 
     play_btn.config(command=toggle_pause)
@@ -24371,7 +24786,15 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
 
     # Embedded HTTP status/command bridge so Phone Remote works with In-Built Player too!
     remote_queue = []
+    ui_queue = []
     remote_lock = threading.Lock()
+
+    def _enqueue_ui(fn):
+        with remote_lock:
+            if player_state["closed"] or vlc["stopping"]:
+                return False
+            ui_queue.append(fn)
+            return True
 
     class _PlayerRemoteHandler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -24394,20 +24817,47 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
                     self.send_header('Content-Type', 'application/json')
                     self.send_header('Content-Length', str(len(payload)))
                     self.end_headers()
-                    self.wfile.write(payload)
+                    try:
+                        self.wfile.write(payload)
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        pass
                     return
                 done_ev.wait(timeout=1.8 if cmd in ('snapshot', 'load_sub') else 0.55)
                 time.sleep(0.05)
-            if player_state["closed"]:
+            if player_state["closed"] or vlc["stopping"]:
                 return
-            st_code = lib.libvlc_media_player_get_state(mp)
+            lib_r, mp_r = _active_vlc()
+            if not lib_r or not mp_r:
+                payload = json.dumps({
+                    "state": "opening", "time": 0, "length": max(0, int(player_state.get("last_tot_ms", 0) or 0) // 1000),
+                    "seekable": bool(player_state["is_hls"] or player_state["cfg_seekable"]),
+                    "volume": 256, "fullscreen": player_state["fullscreen"],
+                    "rate": 1.0, "crop": player_state["crop_label"],
+                    "aspect_ratio": player_state["ar_label"],
+                    "audiodelay_ms": player_state["audiodelay_ms"],
+                    "subdelay_ms": player_state["subdelay_ms"],
+                    "night_boost": player_state["night_boost"],
+                    "topmost": player_state["topmost"],
+                    "snapshot_path": player_state["snapshot_path"],
+                    "information": {"category": {"meta": {"filename": title_str}}}
+                }).encode('utf-8')
+                try:
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Content-Length', str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    pass
+                return
+            st_code = lib_r.libvlc_media_player_get_state(mp_r)
             st_str = {3: 'playing', 4: 'paused', 5: 'stopped', 6: 'ended'}.get(st_code, 'opening')
             t_sec = max(0, _abs_cur_ms() // 1000)
             l_sec = max(0, _abs_tot_ms() // 1000)
-            vol_vlc = int(round(max(0, lib.libvlc_audio_get_volume(mp)) * 256 / 100))
+            vol_vlc = int(round(max(0, lib_r.libvlc_audio_get_volume(mp_r)) * 256 / 100))
             cats = {"meta": {"filename": title_str}}
-            cur_a = lib.libvlc_audio_get_track(mp)
-            cur_s = lib.libvlc_video_get_spu(mp)
+            cur_a = lib_r.libvlc_audio_get_track(mp_r)
+            cur_s = lib_r.libvlc_video_get_spu(mp_r)
             for nm, tid in player_state["audio_map"].items():
                 if tid != -1:
                     cats[f"Stream {tid}"] = {"Type": "Audio", "Language": nm + (" *" if tid == cur_a else "")}
@@ -24419,7 +24869,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
                 "state": st_str, "time": t_sec, "length": l_sec,
                 "seekable": bool(player_state["is_hls"] or player_state["cfg_seekable"]),
                 "volume": vol_vlc, "fullscreen": player_state["fullscreen"],
-                "rate": round(lib.libvlc_media_player_get_rate(mp), 2),
+                "rate": round(lib_r.libvlc_media_player_get_rate(mp_r), 2),
                 "crop": player_state["crop_label"],
                 "aspect_ratio": player_state["ar_label"],
                 "audiodelay_ms": player_state["audiodelay_ms"],
@@ -24439,61 +24889,197 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
                 pass
 
     remote_srv = None
-    try:
-        remote_srv = ThreadedTCPServer(('127.0.0.1', VLC_HTTP_PORT), _PlayerRemoteHandler)
-        threading.Thread(target=remote_srv.serve_forever, daemon=True).start()
-    except Exception:
-        remote_srv = None
+    for _bind_try in range(4):
+        try:
+            remote_srv = ThreadedTCPServer(('127.0.0.1', VLC_HTTP_PORT), _PlayerRemoteHandler)
+            threading.Thread(target=lambda s=remote_srv: s.serve_forever(poll_interval=0.1), daemon=True).start()
+            break
+        except Exception:
+            remote_srv = None
+            time.sleep(0.08)
+
+    teardown_started = [False]
+    teardown_prog_done = threading.Event()
+    teardown_vlc_done = threading.Event()
+
+    def _release_vlc_objs(lib_r, mp_r, inst_r, eq_r):
+        if not lib_r:
+            return
+        try:
+            if eq_r and mp_r:
+                lib_r.libvlc_media_player_set_equalizer(mp_r, None)
+            if eq_r:
+                lib_r.libvlc_audio_equalizer_release(eq_r)
+        except Exception:
+            pass
+        try:
+            if mp_r:
+                lib_r.libvlc_media_player_stop(mp_r)
+                lib_r.libvlc_media_player_release(mp_r)
+            if inst_r:
+                lib_r.libvlc_release(inst_r)
+        except Exception:
+            pass
 
     def _shutdown():
         if player_state["closed"]:
             return
-        try:
-            cur_on_exit = max(0, _abs_cur_ms() // 1000)
-            if cur_on_exit >= 5:
-                _report_progress(sync=True, force=True)
-        except Exception:
-            pass
         player_state["closed"] = True
-        try:
-            if remote_srv:
-                remote_srv.shutdown()
-                remote_srv.server_close()
-        except Exception:
-            pass
-        try:
-            if night_eq:
-                lib.libvlc_media_player_set_equalizer(mp, None)
-                lib.libvlc_audio_equalizer_release(night_eq)
-        except Exception:
-            pass
-        try:
-            lib.libvlc_media_player_stop(mp)
-            lib.libvlc_media_player_release(mp)
-            lib.libvlc_release(inst)
-        except Exception:
-            pass
-        root.destroy()
+        vlc["stopping"] = True
+        teardown_started[0] = True
+
+        exit_cur_s = max(0, int(player_state.get("last_cur_ms", 0) or 0) // 1000)
+        exit_tot_s = max(0, int(player_state.get("last_tot_ms", 0) or 0) // 1000)
+
+        for aid_key in ("tick_after_id", "remote_after_id", "seek_debounce_id", "init_after_id"):
+            aid = player_state.get(aid_key)
+            if aid:
+                player_state[aid_key] = None
+                try:
+                    root.after_cancel(aid)
+                except Exception:
+                    pass
+
+        lib_r = vlc.get("lib")
+        mp_r = vlc.get("mp")
+        inst_r = vlc.get("inst")
+        eq_r = vlc.get("night_eq")
+        vlc["mp"] = None
+        vlc["inst"] = None
+        vlc["night_eq"] = None
+        vlc["ready"] = False
+        srv_ref = remote_srv
+
+        def _teardown_worker():
+            try:
+                if srv_ref:
+                    try:
+                        srv_ref.shutdown()
+                    except Exception:
+                        pass
+                    try:
+                        srv_ref.server_close()
+                    except Exception:
+                        pass
+            finally:
+                if track_pid_file:
+                    try:
+                        if os.path.isfile(pid_path):
+                            with open(pid_path, "r", encoding="utf-8") as f:
+                                if int((json.load(f) or {}).get("pid") or 0) == os.getpid():
+                                    os.remove(pid_path)
+                    except Exception:
+                        pass
+            try:
+                if exit_cur_s >= 5:
+                    _post_progress_payload(exit_cur_s, exit_tot_s, sync=True)
+            finally:
+                teardown_prog_done.set()
+            try:
+                _release_vlc_objs(lib_r, mp_r, inst_r, eq_r)
+            finally:
+                teardown_vlc_done.set()
+
+        # Run remote unbind, progress save, and blocking libvlc_media_player_stop off the
+        # Tk UI thread so closing against a stalled stream never freezes or deadlocks HWND.
+        threading.Thread(target=_teardown_worker, daemon=True).start()
+
+        for fn in (root.withdraw, root.quit, root.destroy):
+            try:
+                fn()
+            except Exception:
+                pass
 
     root.protocol("WM_DELETE_WINDOW", _shutdown)
-    lib.libvlc_media_player_play(mp)
+
+    def _begin_vlc_init():
+        player_state["init_after_id"] = None
+        if player_state["closed"]:
+            return
+
+        def _init_worker():
+            lib_loc = None
+            inst_loc = None
+            mp_loc = None
+            eq_loc = None
+            try:
+                lib_loc = _get_cached_libvlc(vlc_dir, ctypes.POINTER(_TrackDesc))
+                vlc_args = [b"--no-video-title-show", b"--quiet", b"--http-reconnect", b"--avcodec-hw=any", b"--file-caching=1500", b"--network-caching=2000"]
+                if headless_test:
+                    vlc_args.extend([b"--vout=dummy", b"--aout=dummy"])
+                c_args = (ctypes.c_char_p * len(vlc_args))(*vlc_args)
+                inst_loc = lib_loc.libvlc_new(len(vlc_args), c_args)
+                if not inst_loc:
+                    raise RuntimeError("libvlc_new returned null")
+                med_loc = lib_loc.libvlc_media_new_location(inst_loc, target_url.encode('utf-8'))
+                if cfg.get("is_hls"):
+                    lib_loc.libvlc_media_add_option(med_loc, b":http-referrer=https://hdstream4u.com/")
+                    intra_s = float(cfg.get("hls_intra_sec", 0) or 0)
+                    if intra_s >= 0.5:
+                        lib_loc.libvlc_media_add_option(med_loc, f":start-time={intra_s:.2f}".encode('ascii'))
+                mp_loc = lib_loc.libvlc_media_player_new_from_media(med_loc)
+                lib_loc.libvlc_media_release(med_loc)
+                eq_loc = lib_loc.libvlc_audio_equalizer_new()
+                if eq_loc:
+                    lib_loc.libvlc_audio_equalizer_set_preamp(eq_loc, 3.5)
+                    for _bi, _bv in enumerate((-5.0, -4.0, -2.0, 1.5, 4.0, 6.5, 7.0, 5.0, 1.5, -1.0)):
+                        lib_loc.libvlc_audio_equalizer_set_amp_at_index(eq_loc, _bv, _bi)
+                if player_state["closed"] or vlc["stopping"]:
+                    _release_vlc_objs(lib_loc, mp_loc, inst_loc, eq_loc)
+                    return
+
+                def _on_vlc_ready():
+                    if player_state["closed"] or vlc["stopping"]:
+                        threading.Thread(target=_release_vlc_objs, args=(lib_loc, mp_loc, inst_loc, eq_loc), daemon=True).start()
+                        return
+                    vlc["lib"] = lib_loc
+                    vlc["inst"] = inst_loc
+                    vlc["mp"] = mp_loc
+                    vlc["night_eq"] = eq_loc
+                    vlc["ready"] = True
+                    if not headless_test and vid_hwnd:
+                        lib_loc.libvlc_media_player_set_hwnd(mp_loc, ctypes.c_void_p(vid_hwnd))
+                    lib_loc.libvlc_video_set_mouse_input(mp_loc, 0)
+                    lib_loc.libvlc_video_set_key_input(mp_loc, 0)
+                    lib_loc.libvlc_media_player_play(mp_loc)
+                    _on_vol_change()
+
+                if not _enqueue_ui(_on_vlc_ready):
+                    _release_vlc_objs(lib_loc, mp_loc, inst_loc, eq_loc)
+            except Exception as exc:
+                vlc["init_err"] = str(exc)
+                _release_vlc_objs(lib_loc, mp_loc, inst_loc, eq_loc)
+
+        threading.Thread(target=_init_worker, daemon=True).start()
 
     def _process_remote_cmds():
+        player_state["remote_after_id"] = None
         if player_state["closed"]:
             return
         with remote_lock:
+            ui_fns = list(ui_queue)
+            ui_queue.clear()
             cmds = list(remote_queue)
             remote_queue.clear()
+        for fn in ui_fns:
+            if player_state["closed"]:
+                return
+            try:
+                fn()
+            except Exception:
+                pass
         for cmd, val, done_ev in cmds:
             try:
-                if cmd == 'pl_pause':
-                    toggle_pause()
-                elif cmd == 'pl_play':
-                    lib.libvlc_media_player_play(mp)
-                elif cmd == 'pl_stop':
+                if cmd == 'pl_stop':
                     done_ev.set()
                     _shutdown()
                     return
+                lib_r, mp_r = _active_vlc()
+                if cmd == 'pl_pause':
+                    toggle_pause()
+                elif cmd == 'pl_play':
+                    if lib_r and mp_r:
+                        lib_r.libvlc_media_player_play(mp_r)
                 elif cmd == 'fullscreen':
                     toggle_fullscreen()
                 elif cmd == 'crop_cycle':
@@ -24533,14 +25119,16 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
                 elif cmd == 'rate':
                     try:
                         rf = float(val)
-                        lib.libvlc_media_player_set_rate(mp, rf)
+                        if lib_r and mp_r:
+                            lib_r.libvlc_media_player_set_rate(mp_r, rf)
                         rate_var.set(f"{rf:.2g}x")
                     except Exception:
                         pass
                 elif cmd == 'audio_track':
                     try:
                         tid = int(val)
-                        lib.libvlc_audio_set_track(mp, tid)
+                        if lib_r and mp_r:
+                            lib_r.libvlc_audio_set_track(mp_r, tid)
                         for nm, k_id in player_state["audio_map"].items():
                             if k_id == tid:
                                 audio_var.set(nm)
@@ -24550,7 +25138,8 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
                 elif cmd == 'subtitle_track':
                     try:
                         sid_n = int(val)
-                        lib.libvlc_video_set_spu(mp, sid_n)
+                        if lib_r and mp_r:
+                            lib_r.libvlc_video_set_spu(mp_r, sid_n)
                         for nm, k_id in player_state["sub_map"].items():
                             if k_id == sid_n:
                                 sub_var.set(nm)
@@ -24571,157 +25160,387 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False):
             finally:
                 done_ev.set()
         if not player_state["closed"]:
-            root.after(45, _process_remote_cmds)
+            try:
+                player_state["remote_after_id"] = root.after(45, _process_remote_cmds)
+            except Exception:
+                pass
 
     def _tick():
+        player_state["tick_after_id"] = None
         if player_state["closed"]:
             return
+        try:
+            if vlc["init_err"]:
+                state_lbl.config(text=f"Player engine error: {vlc['init_err'][:80]}", fg="#fca5a5")
+                player_state["tick_after_id"] = root.after(300, _tick)
+                return
 
-        st = lib.libvlc_media_player_get_state(mp)
-        lib_cur = lib.libvlc_media_player_get_time(mp)
-        tot = _abs_tot_ms()
-        cur = _abs_cur_ms()
-        play_btn.config(text="▶ Play" if st == 4 else "⏸ Pause")
+            lib_r, mp_r = _active_vlc()
+            if not lib_r or not mp_r:
+                state_lbl.config(text="Connecting & Buffering stream..." if vlc["ready"] else "Initializing Cinema Engine...", fg="#fbbf24")
+                if not player_state["closed"]:
+                    player_state["tick_after_id"] = root.after(120, _tick)
+                return
 
-        if st == 3:
-            if player_state["hls_seeking"] and lib_cur >= 200:
-                player_state["hls_seeking"] = False
-                player_state["pending_seek_ms"] = None
-                if player_state.get("hls_needs_reapply"):
-                    player_state["hls_needs_reapply"] = False
-                    _on_rate_pick()
-                    _on_vol_change()
-                    if player_state["crop_idx"] > 0:
-                        lib.libvlc_video_set_crop_geometry(mp, crop_presets[player_state["crop_idx"]][1])
-                    if player_state["ar_idx"] > 0:
-                        lib.libvlc_video_set_aspect_ratio(mp, ar_presets[player_state["ar_idx"]][1])
-                    if player_state["audiodelay_ms"]:
-                        lib.libvlc_audio_set_delay(mp, int(player_state["audiodelay_ms"]) * 1000)
-                    if player_state["subdelay_ms"]:
-                        lib.libvlc_video_set_spu_delay(mp, int(player_state["subdelay_ms"]) * 1000)
-                    if night_eq and player_state["night_boost"]:
-                        lib.libvlc_media_player_set_equalizer(mp, night_eq)
+            st = lib_r.libvlc_media_player_get_state(mp_r)
+            lib_cur = lib_r.libvlc_media_player_get_time(mp_r)
+            tot = _abs_tot_ms()
+            cur = _abs_cur_ms()
+            player_state["last_cur_ms"] = cur
+            player_state["last_tot_ms"] = tot
+            play_btn.config(text="▶ Play" if st == 4 else "⏸ Pause")
 
-            if cur > 0 and not player_state["hls_seeking"]:
-                if not player_state["is_hls"] and not player_state["cfg_seekable"]:
-                    state_lbl.config(text="Playing Sequential (Google CDN — Select ⚡ HLS/R2 for Seek)", fg="#fbbf24")
+            if st == 3:
+                if player_state["hls_seeking"] and lib_cur >= 200:
+                    player_state["hls_seeking"] = False
+                    player_state["pending_seek_ms"] = None
+                    if player_state.get("hls_needs_reapply"):
+                        player_state["hls_needs_reapply"] = False
+                        _on_rate_pick()
+                        _on_vol_change()
+                        if player_state["crop_idx"] > 0:
+                            lib_r.libvlc_video_set_crop_geometry(mp_r, crop_presets[player_state["crop_idx"]][1])
+                        if player_state["ar_idx"] > 0:
+                            lib_r.libvlc_video_set_aspect_ratio(mp_r, ar_presets[player_state["ar_idx"]][1])
+                        if player_state["audiodelay_ms"]:
+                            lib_r.libvlc_audio_set_delay(mp_r, int(player_state["audiodelay_ms"]) * 1000)
+                        if player_state["subdelay_ms"]:
+                            lib_r.libvlc_video_set_spu_delay(mp_r, int(player_state["subdelay_ms"]) * 1000)
+                        night_eq = vlc.get("night_eq")
+                        if night_eq and player_state["night_boost"]:
+                            lib_r.libvlc_media_player_set_equalizer(mp_r, night_eq)
+
+                if cur > 0 and not player_state["hls_seeking"]:
+                    if not player_state["is_hls"] and not player_state["cfg_seekable"]:
+                        state_lbl.config(text="Playing Sequential (Google CDN — Select ⚡ HLS/R2 for Seek)", fg="#fbbf24")
+                    else:
+                        state_lbl.config(text="Playing (0% Quality Loss • Seekbar Active)", fg="#6ee7b7")
                 else:
-                    state_lbl.config(text="Playing (0% Quality Loss • Seekbar Active)", fg="#6ee7b7")
-            else:
-                state_lbl.config(text="Buffering stream...", fg="#fbbf24")
-            if not player_state["audio_map"]:
-                a_list = _read_desc(lib.libvlc_audio_get_track_description)
-                s_list = _read_desc(lib.libvlc_video_get_spu_description)
-                if a_list:
-                    player_state["audio_map"] = {nm: tid for tid, nm in a_list}
-                    audio_box["values"] = [nm for _, nm in a_list]
-                    want = int(cfg.get("audio_track", 1) or 1)
-                    non_dis = [(tid, nm) for tid, nm in a_list if tid != -1]
-                    if want > 1 and len(non_dis) >= want and not player_state["tracks_applied"]:
-                        tid, nm = non_dis[want - 1]
-                        lib.libvlc_audio_set_track(mp, tid)
-                        audio_var.set(nm)
-                    else:
-                        cur_a = lib.libvlc_audio_get_track(mp)
-                        audio_var.set(next((nm for tid, nm in a_list if tid == cur_a), a_list[0][1]))
-                if s_list:
-                    player_state["sub_map"] = {nm: sid_n for sid_n, nm in s_list}
-                    sub_box["values"] = [nm for _, nm in s_list]
-                    want_s = str(cfg.get("sub_track", "auto") or "auto")
-                    if want_s == 'off':
-                        lib.libvlc_video_set_spu(mp, -1)
-                        sub_var.set(next((nm for sid_n, nm in s_list if sid_n == -1), s_list[0][1]))
-                    elif want_s.isdigit():
-                        non_dis_s = [(sid_n, nm) for sid_n, nm in s_list if sid_n != -1]
-                        idx_s = int(want_s)
-                        if idx_s < len(non_dis_s) and not player_state["tracks_applied"]:
-                            lib.libvlc_video_set_spu(mp, non_dis_s[idx_s][0])
-                            sub_var.set(non_dis_s[idx_s][1])
-                    else:
-                        cur_s = lib.libvlc_video_get_spu(mp)
-                        sub_var.set(next((nm for sid_n, nm in s_list if sid_n == cur_s), s_list[0][1]))
-                if cfg.get("subtitle_file") and not player_state["initial_sub_loaded"]:
-                    player_state["initial_sub_loaded"] = True
-                    _load_sub_file(cfg.get("subtitle_file"))
-                player_state["tracks_applied"] = True
+                    state_lbl.config(text="Buffering stream...", fg="#fbbf24")
+                if not player_state["audio_map"]:
+                    a_list = _read_desc(lib_r.libvlc_audio_get_track_description)
+                    s_list = _read_desc(lib_r.libvlc_video_get_spu_description)
+                    if a_list:
+                        player_state["audio_map"] = {nm: tid for tid, nm in a_list}
+                        audio_box["values"] = [nm for _, nm in a_list]
+                        want = int(cfg.get("audio_track", 1) or 1)
+                        non_dis = [(tid, nm) for tid, nm in a_list if tid != -1]
+                        if want > 1 and len(non_dis) >= want and not player_state["tracks_applied"]:
+                            tid, nm = non_dis[want - 1]
+                            lib_r.libvlc_audio_set_track(mp_r, tid)
+                            audio_var.set(nm)
+                        else:
+                            cur_a = lib_r.libvlc_audio_get_track(mp_r)
+                            audio_var.set(next((nm for tid, nm in a_list if tid == cur_a), a_list[0][1]))
+                    if s_list:
+                        player_state["sub_map"] = {nm: sid_n for sid_n, nm in s_list}
+                        sub_box["values"] = [nm for _, nm in s_list]
+                        want_s = str(cfg.get("sub_track", "auto") or "auto")
+                        if want_s == 'off':
+                            lib_r.libvlc_video_set_spu(mp_r, -1)
+                            sub_var.set(next((nm for sid_n, nm in s_list if sid_n == -1), s_list[0][1]))
+                        elif want_s.isdigit():
+                            non_dis_s = [(sid_n, nm) for sid_n, nm in s_list if sid_n != -1]
+                            idx_s = int(want_s)
+                            if idx_s < len(non_dis_s) and not player_state["tracks_applied"]:
+                                lib_r.libvlc_video_set_spu(mp_r, non_dis_s[idx_s][0])
+                                sub_var.set(non_dis_s[idx_s][1])
+                        else:
+                            cur_s = lib_r.libvlc_video_get_spu(mp_r)
+                            sub_var.set(next((nm for sid_n, nm in s_list if sid_n == cur_s), s_list[0][1]))
+                    if cfg.get("subtitle_file") and not player_state["initial_sub_loaded"]:
+                        player_state["initial_sub_loaded"] = True
+                        _load_sub_file(cfg.get("subtitle_file"))
+                    player_state["tracks_applied"] = True
 
-            st_start = int(cfg.get("start_time", 0) or 0)
-            if st_start > 0 and not player_state["start_applied"] and tot > 0 and lib_cur >= 300:
-                player_state["start_applied"] = True
-                _execute_seek_ms(st_start * 1000)
+                st_start = int(cfg.get("start_time", 0) or 0)
+                if st_start > 0 and not player_state["start_applied"] and tot > 0 and lib_cur >= 300:
+                    player_state["start_applied"] = True
+                    _execute_seek_ms(st_start * 1000)
 
-            # Auto-recovery watchdog if a non-HLS HTTP seek truly stalls for >14s after settling
-            if not player_state["is_hls"] and lib_cur > 0 and not player_state.get("seek_debounce_id"):
-                if player_state["last_seek_ts"] > 0 and (time.time() - player_state["last_seek_ts"]) < 32.0:
-                    if lib_cur == player_state["prev_cur_ms"]:
-                        if not player_state["stall_since"]:
-                            player_state["stall_since"] = time.time()
-                        elif (time.time() - player_state["stall_since"]) >= 14.0 and player_state["stall_retries"] < 1:
-                            player_state["stall_retries"] += 1
-                            player_state["stall_since"] = time.time()
-                            lib.libvlc_media_player_set_time(mp, int(player_state["last_seek_tgt_ms"] or lib_cur))
-                            lib.libvlc_media_player_set_pause(mp, 0)
-                            _flash_osd("Re-syncing stream after seek...")
+                # Auto-recovery watchdog if a non-HLS HTTP seek truly stalls for >14s after settling
+                if not player_state["is_hls"] and lib_cur > 0 and not player_state.get("seek_debounce_id"):
+                    if player_state["last_seek_ts"] > 0 and (time.time() - player_state["last_seek_ts"]) < 32.0:
+                        if lib_cur == player_state["prev_cur_ms"]:
+                            if not player_state["stall_since"]:
+                                player_state["stall_since"] = time.time()
+                            elif (time.time() - player_state["stall_since"]) >= 14.0 and player_state["stall_retries"] < 1:
+                                player_state["stall_retries"] += 1
+                                player_state["stall_since"] = time.time()
+                                lib_r.libvlc_media_player_set_time(mp_r, int(player_state["last_seek_tgt_ms"] or lib_cur))
+                                lib_r.libvlc_media_player_set_pause(mp_r, 0)
+                                _flash_osd("Re-syncing stream after seek...")
+                        else:
+                            player_state["stall_since"] = 0.0
                     else:
                         player_state["stall_since"] = 0.0
-                else:
-                    player_state["stall_since"] = 0.0
-                player_state["prev_cur_ms"] = lib_cur
+                    player_state["prev_cur_ms"] = lib_cur
 
-            if time.time() - player_state["last_prog_ts"] >= 5.0:
-                _report_progress()
-        elif st == 4:
-            state_lbl.config(text="Paused", fg="#fde68a")
-        elif st == 7:
-            state_lbl.config(text="Stream error — try switching mirror or External VLC", fg="#fca5a5")
-        else:
-            state_lbl.config(text="Connecting & Buffering stream...", fg="#fbbf24")
+                if time.time() - player_state["last_prog_ts"] >= 5.0:
+                    _report_progress()
+            elif st == 4:
+                state_lbl.config(text="Paused", fg="#fde68a")
+            elif st == 7:
+                state_lbl.config(text="Stream error — try switching mirror or External VLC", fg="#fca5a5")
+            else:
+                state_lbl.config(text="Connecting & Buffering stream...", fg="#fbbf24")
 
-        # Binge Auto-Next Episode Countdown near end of episode
-        nxt_ep = cfg.get("next_episode")
-        near_end = bool(
-            nxt_ep and not player_state["next_cancelled"] and not player_state["hls_seeking"]
-            and ((st == 6) or (tot > 90000 and tot - cur <= 15000))
-        )
-        if near_end:
-            if player_state["next_countdown_started"] is None:
-                player_state["next_countdown_started"] = time.time()
-                next_bar.pack(fill="x", before=state_lbl, pady=(0, 6))
-            rem = max(0, 5 - int(time.time() - player_state["next_countdown_started"]))
-            nxt_name = str(nxt_ep.get("title") or nxt_ep.get("ep_label") or "Next Episode")[:42]
-            next_lbl.config(text=f"Up Next: {nxt_name} in {rem}s...")
-            if rem <= 0 and not player_state["next_triggered"]:
-                _trigger_next_episode()
+            # Binge Auto-Next Episode Countdown near end of episode
+            nxt_ep = cfg.get("next_episode")
+            near_end = bool(
+                nxt_ep and not player_state["next_cancelled"] and not player_state["hls_seeking"]
+                and ((st == 6) or (tot > 90000 and tot - cur <= 15000))
+            )
+            if near_end:
+                if player_state["next_countdown_started"] is None:
+                    player_state["next_countdown_started"] = time.time()
+                    next_bar.pack(fill="x", before=state_lbl, pady=(0, 6))
+                rem = max(0, 5 - int(time.time() - player_state["next_countdown_started"]))
+                nxt_name = str(nxt_ep.get("title") or nxt_ep.get("ep_label") or "Next Episode")[:42]
+                next_lbl.config(text=f"Up Next: {nxt_name} in {rem}s...")
+                if rem <= 0 and not player_state["next_triggered"]:
+                    _trigger_next_episode()
+                    return
+            elif player_state["next_countdown_started"] is not None and not player_state["next_cancelled"]:
+                player_state["next_countdown_started"] = None
+                next_bar.pack_forget()
+
+            cur_lbl.config(text=_fmt_ms(cur))
+            dur_lbl.config(text=_fmt_ms(tot))
+            seek_canvas.delete("all")
+            cw = max(10, seek_canvas.winfo_width())
+            pct = player_state["drag_pct"] if player_state["drag_pct"] is not None else ((cur / tot) if tot > 0 else 0.0)
+            pct = max(0.0, min(1.0, pct))
+            seek_canvas.create_rectangle(0, 6, cw, 10, fill="#23293f", outline="")
+            fill_w = int(cw * pct)
+            seek_canvas.create_rectangle(0, 6, fill_w, 10, fill="#e50914", outline="")
+            seek_canvas.create_oval(max(0, fill_w - 6), 2, min(cw, fill_w + 6), 14, fill="#ffffff", outline="#e50914", width=2)
+
+            if player_state["osd_until"] > 0 and time.time() > player_state["osd_until"]:
+                osd_lbl.config(text="", bg="#0b0e17")
+                player_state["osd_until"] = 0.0
+
+            if player_state["fullscreen"] and st == 3 and player_state["hud_visible"] and (time.time() - player_state["last_move"] > 3.2):
+                top_bar.pack_forget()
+                hud_bar.pack_forget()
+                player_state["hud_visible"] = False
+
+            if not player_state["closed"]:
+                player_state["tick_after_id"] = root.after(200, _tick)
+        except Exception:
+            if not player_state["closed"]:
+                try:
+                    player_state["tick_after_id"] = root.after(200, _tick)
+                except Exception:
+                    pass
+
+    if stop_cb_holder is not None:
+        def _request_stop():
+            if player_state["closed"]:
                 return
-        elif player_state["next_countdown_started"] is not None and not player_state["next_cancelled"]:
-            player_state["next_countdown_started"] = None
-            next_bar.pack_forget()
+            with remote_lock:
+                remote_queue.append(("pl_stop", "", threading.Event()))
+        stop_cb_holder[0] = _request_stop
 
-        cur_lbl.config(text=_fmt_ms(cur))
-        dur_lbl.config(text=_fmt_ms(tot))
-        seek_canvas.delete("all")
-        cw = max(10, seek_canvas.winfo_width())
-        pct = player_state["drag_pct"] if player_state["drag_pct"] is not None else ((cur / tot) if tot > 0 else 0.0)
-        pct = max(0.0, min(1.0, pct))
-        seek_canvas.create_rectangle(0, 6, cw, 10, fill="#23293f", outline="")
-        fill_w = int(cw * pct)
-        seek_canvas.create_rectangle(0, 6, fill_w, 10, fill="#e50914", outline="")
-        seek_canvas.create_oval(max(0, fill_w - 6), 2, min(cw, fill_w + 6), 14, fill="#ffffff", outline="#e50914", width=2)
+    _begin_vlc_init()
+    player_state["remote_after_id"] = root.after(20, _process_remote_cmds)
+    player_state["tick_after_id"] = root.after(120, _tick)
+    try:
+        root.mainloop()
+    finally:
+        if stop_cb_holder is not None:
+            stop_cb_holder[0] = None
+    if not teardown_started[0]:
+        player_state["closed"] = True
+        vlc["stopping"] = True
+        lib_r = vlc.get("lib"); mp_r = vlc.get("mp"); inst_r = vlc.get("inst"); eq_r = vlc.get("night_eq")
+        vlc["mp"] = None; vlc["inst"] = None; vlc["night_eq"] = None
+        if remote_srv:
+            try: remote_srv.shutdown(); remote_srv.server_close()
+            except Exception: pass
+        threading.Thread(target=_release_vlc_objs, args=(lib_r, mp_r, inst_r, eq_r), daemon=True).start()
+    else:
+        teardown_prog_done.wait(timeout=1.1)
+        finished_vlc = teardown_vlc_done.wait(timeout=0.45)
+        if not finished_vlc and not headless_test and cfg_override is None and '--player-ui' in sys.argv:
+            os._exit(0)
 
-        if player_state["osd_until"] > 0 and time.time() > player_state["osd_until"]:
-            osd_lbl.config(text="", bg="#0b0e17")
-            player_state["osd_until"] = 0.0
+def _run_inbuilt_player_worker(headless_test=False):
+    """Persistent pre-warmed player worker so movie opens don't pay 9s --onefile unpack every time."""
+    import ctypes
+    import queue
 
-        if player_state["fullscreen"] and st == 3 and player_state["hud_visible"] and (time.time() - player_state["last_move"] > 3.2):
-            top_bar.pack_forget()
-            hud_bar.pack_forget()
-            player_state["hud_visible"] = False
+    vlc_dir = _find_libvlc_dir()
+    if not vlc_dir:
+        return
+    headless_mode = headless_test or (os.environ.get("STREAMHUB_PLAYER_HEADLESS_TEST", "").strip() == "1")
+    token = uuid.uuid4().hex
+    play_queue = queue.Queue()
+    state_lock = threading.Lock()
+    active_stop = [None]
+    active_done = [threading.Event()]
+    active_done[0].set()
+    quit_ev = threading.Event()
+    try:
+        parent_pid = int(os.environ.get("STREAMHUB_PARENT_PID") or os.getppid() or 0)
+    except Exception:
+        parent_pid = os.getppid()
 
-        root.after(200, _tick)
+    def _preload():
+        try:
+            class _TD(ctypes.Structure):
+                pass
+            _TD._fields_ = [("i_id", ctypes.c_int), ("psz_name", ctypes.c_char_p), ("p_next", ctypes.POINTER(_TD))]
+            _get_cached_libvlc(vlc_dir, ctypes.POINTER(_TD))
+            import tkinter  # noqa: F401
+        except Exception:
+            pass
+    threading.Thread(target=_preload, daemon=True).start()
 
-    root.after(45, _process_remote_cmds)
-    root.after(200, _tick)
-    root.mainloop()
+    def _stop_current_movie():
+        with state_lock:
+            fn = active_stop[0]
+            done_ev = active_done[0]
+        stopped_any = fn is not None
+        if fn is not None:
+            try:
+                fn()
+            except Exception:
+                pass
+            done_ev.wait(timeout=1.4)
+            _wait_inbuilt_port_free(VLC_HTTP_PORT, timeout_sec=0.45)
+        return stopped_any
+
+    class _WorkerHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _auth_ok(self):
+            return self.headers.get("X-SH-Token") == token
+
+        def _reply_json(self, code, obj):
+            body = json.dumps(obj).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except Exception:
+                pass
+
+        def do_GET(self):
+            if not self._auth_ok():
+                self.send_response(403); self.end_headers(); return
+            if self.path == "/ping":
+                self._reply_json(200, {"ok": True, "pid": os.getpid()})
+                return
+            self.send_response(404); self.end_headers()
+
+        def do_POST(self):
+            if not self._auth_ok():
+                self.send_response(403); self.end_headers(); return
+            ln = int(self.headers.get("Content-Length", "0") or 0)
+            raw = self.rfile.read(ln) if ln > 0 else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8", "replace"))
+            except Exception:
+                body = {}
+            if self.path == "/open":
+                _stop_current_movie()
+                job_done = threading.Event()
+                with state_lock:
+                    active_done[0] = job_done
+                play_queue.put((body, job_done))
+                self._reply_json(200, {"success": True, "pid": os.getpid()})
+                return
+            if self.path == "/stop":
+                stopped_any = _stop_current_movie()
+                self._reply_json(200, {"ok": True, "stopped": stopped_any})
+                return
+            if self.path == "/quit":
+                quit_ev.set()
+                _stop_current_movie()
+                play_queue.put(None)
+                self._reply_json(200, {"ok": True})
+                threading.Thread(target=lambda: (time.sleep(0.05), srv.shutdown()), daemon=True).start()
+                return
+            self.send_response(404); self.end_headers()
+
+    srv = ThreadedTCPServer(("127.0.0.1", 0), _WorkerHandler)
+    w_port = srv.server_address[1]
+    threading.Thread(target=lambda: srv.serve_forever(poll_interval=0.1), daemon=True).start()
+
+    info_path = _player_worker_info_path()
+    try:
+        os.makedirs(os.path.dirname(info_path), exist_ok=True)
+        with open(info_path, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "ppid": parent_pid, "port": w_port, "token": token}, f)
+    except Exception:
+        pass
+
+    def _watch_parent():
+        if sys.platform != "win32" or not parent_pid:
+            return
+        k32 = ctypes.windll.kernel32
+        while not quit_ev.is_set():
+            time.sleep(2.0)
+            alive = True
+            try:
+                h = k32.OpenProcess(0x1000, False, int(parent_pid))
+                if not h:
+                    alive = False
+                else:
+                    try:
+                        code = ctypes.c_uint(0)
+                        if not k32.GetExitCodeProcess(h, ctypes.byref(code)) or code.value != 259:
+                            alive = False
+                    finally:
+                        k32.CloseHandle(h)
+            except Exception:
+                alive = True
+            if not alive:
+                quit_ev.set()
+                try:
+                    _stop_current_movie()
+                except Exception:
+                    pass
+                try:
+                    if os.path.isfile(info_path):
+                        os.remove(info_path)
+                except Exception:
+                    pass
+                os._exit(0)
+
+    threading.Thread(target=_watch_parent, daemon=True).start()
+
+    try:
+        while not quit_ev.is_set():
+            item = play_queue.get()
+            if item is None:
+                break
+            cfg, job_done = item
+            try:
+                _run_inbuilt_player(cfg_override=cfg, headless_test=headless_mode, stop_cb_holder=active_stop)
+            except Exception:
+                pass
+            finally:
+                with state_lock:
+                    active_stop[0] = None
+                job_done.set()
+    finally:
+        try:
+            srv.shutdown()
+            srv.server_close()
+        except Exception:
+            pass
+        try:
+            if os.path.isfile(info_path):
+                with open(info_path, "r", encoding="utf-8") as f:
+                    if int((json.load(f) or {}).get("pid") or 0) == os.getpid():
+                        os.remove(info_path)
+        except Exception:
+            pass
 
 class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
@@ -24980,6 +25799,18 @@ def _style_desktop_hwnd(hwnd, ico_path=""):
         pass
 
 def _focus_desktop_window():
+    if sys.platform == 'win32' and _WINDOW_HWND:
+        try:
+            import ctypes
+            u32 = ctypes.windll.user32
+            # ShowWindowAsync avoids cross-thread SendMessage/WinForms UI deadlocks
+            # when /api/focus_app is called from the HTTP server worker thread.
+            cmd = 9 if u32.IsIconic(ctypes.c_void_p(_WINDOW_HWND)) else 5
+            u32.ShowWindowAsync(ctypes.c_void_p(_WINDOW_HWND), cmd)
+            u32.SetForegroundWindow(ctypes.c_void_p(_WINDOW_HWND))
+            return
+        except Exception:
+            pass
     win = _WINDOW_REF
     if win is not None:
         try:
@@ -24988,17 +25819,6 @@ def _focus_desktop_window():
             pass
         try:
             win.show()
-        except Exception:
-            pass
-    if sys.platform == 'win32' and _WINDOW_HWND:
-        try:
-            import ctypes
-            u32 = ctypes.windll.user32
-            if u32.IsIconic(ctypes.c_void_p(_WINDOW_HWND)):
-                u32.ShowWindow(ctypes.c_void_p(_WINDOW_HWND), 9)  # SW_RESTORE
-            else:
-                u32.ShowWindow(ctypes.c_void_p(_WINDOW_HWND), 5)  # SW_SHOW
-            u32.SetForegroundWindow(ctypes.c_void_p(_WINDOW_HWND))
         except Exception:
             pass
 
@@ -25151,7 +25971,7 @@ def run():
         if _APP_QUITTING:
             return
         _APP_QUITTING = True
-        _stop_previous_players()
+        _stop_previous_players(include_worker=True)
         if not skip_destroy:
             try:
                 if _WINDOW_REF is not None:
@@ -25205,6 +26025,7 @@ def run():
 
     print(f"\n  StreamHub Desktop App running at http://localhost:{bound_port} (Mobile QR: http://{lan_ip}:{bound_port})\n")
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=lambda: (time.sleep(0.8), None if _APP_QUITTING else _ensure_inbuilt_worker_started()), daemon=True).start()
 
     try:
         import webview
@@ -25276,7 +26097,10 @@ def run():
         _quit_app()
 
 if __name__ == '__main__':
-    if '--player-ui' in sys.argv:
+    if '--player-worker' in sys.argv:
+        _ensure_embedded_vlc_extracted(show_splash=False)
+        _run_inbuilt_player_worker()
+    elif '--player-ui' in sys.argv:
         _ensure_embedded_vlc_extracted(show_splash=False)
         _run_inbuilt_player()
     else:

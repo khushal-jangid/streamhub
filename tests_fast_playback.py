@@ -4307,6 +4307,361 @@ class ExeUpdaterAndManifestTests(unittest.TestCase):
         self.assertIn("Update replace failed:", src)
         self.assertIn("def _hard_exit():", src)
 
+    @staticmethod
+    def _make_fake_libvlc(new_delay=0.0, stop_delay=0.0):
+        events = []
+
+        class _Fn:
+            def __init__(self, name, ret=0, hook=None):
+                self.name = name
+                self.ret = ret
+                self.hook = hook
+                self.argtypes = None
+                self.restype = None
+
+            def __call__(self, *args):
+                events.append((self.name, threading.get_ident(), time.monotonic()))
+                if self.hook:
+                    return self.hook(*args)
+                return self.ret
+
+        def _on_new(_argc, _argv):
+            if new_delay > 0:
+                time.sleep(new_delay)
+            events.append(("libvlc_new_done", threading.get_ident(), time.monotonic()))
+            return 101
+
+        def _on_stop(_mp):
+            if stop_delay > 0:
+                time.sleep(stop_delay)
+            return 0
+
+        class _FakeLib:
+            libvlc_new = _Fn("libvlc_new", hook=_on_new)
+            libvlc_release = _Fn("libvlc_release", 0)
+            libvlc_media_new_location = _Fn("libvlc_media_new_location", 202)
+            libvlc_media_add_option = _Fn("libvlc_media_add_option", 0)
+            libvlc_media_release = _Fn("libvlc_media_release", 0)
+            libvlc_media_player_new_from_media = _Fn("libvlc_media_player_new_from_media", 303)
+            libvlc_media_player_set_media = _Fn("libvlc_media_player_set_media", 0)
+            libvlc_media_player_set_hwnd = _Fn("libvlc_media_player_set_hwnd", 0)
+            libvlc_media_player_play = _Fn("libvlc_media_player_play", 0)
+            libvlc_media_player_set_pause = _Fn("libvlc_media_player_set_pause", 0)
+            libvlc_media_player_stop = _Fn("libvlc_media_player_stop", hook=_on_stop)
+            libvlc_media_player_release = _Fn("libvlc_media_player_release", 0)
+            libvlc_media_player_get_state = _Fn("libvlc_media_player_get_state", 3)
+            libvlc_media_player_get_length = _Fn("libvlc_media_player_get_length", 120000)
+            libvlc_media_player_get_time = _Fn("libvlc_media_player_get_time", 5000)
+            libvlc_media_player_set_time = _Fn("libvlc_media_player_set_time", 0)
+            libvlc_media_player_is_seekable = _Fn("libvlc_media_player_is_seekable", 1)
+            libvlc_media_player_set_rate = _Fn("libvlc_media_player_set_rate", 0)
+            libvlc_media_player_get_rate = _Fn("libvlc_media_player_get_rate", 1.0)
+            libvlc_audio_get_volume = _Fn("libvlc_audio_get_volume", 100)
+            libvlc_audio_set_volume = _Fn("libvlc_audio_set_volume", 0)
+            libvlc_video_set_mouse_input = _Fn("libvlc_video_set_mouse_input", 0)
+            libvlc_video_set_key_input = _Fn("libvlc_video_set_key_input", 0)
+            libvlc_audio_get_track_description = _Fn("libvlc_audio_get_track_description", None)
+            libvlc_audio_get_track = _Fn("libvlc_audio_get_track", 1)
+            libvlc_audio_set_track = _Fn("libvlc_audio_set_track", 0)
+            libvlc_video_get_spu_description = _Fn("libvlc_video_get_spu_description", None)
+            libvlc_video_get_spu = _Fn("libvlc_video_get_spu", -1)
+            libvlc_video_set_spu = _Fn("libvlc_video_set_spu", 0)
+            libvlc_video_set_crop_geometry = _Fn("libvlc_video_set_crop_geometry", 0)
+            libvlc_video_get_crop_geometry = _Fn("libvlc_video_get_crop_geometry", None)
+            libvlc_video_set_aspect_ratio = _Fn("libvlc_video_set_aspect_ratio", 0)
+            libvlc_video_get_aspect_ratio = _Fn("libvlc_video_get_aspect_ratio", None)
+            libvlc_track_description_list_release = _Fn("libvlc_track_description_list_release", 0)
+            libvlc_audio_get_delay = _Fn("libvlc_audio_get_delay", 0)
+            libvlc_audio_set_delay = _Fn("libvlc_audio_set_delay", 0)
+            libvlc_video_get_spu_delay = _Fn("libvlc_video_get_spu_delay", 0)
+            libvlc_video_set_spu_delay = _Fn("libvlc_video_set_spu_delay", 0)
+            libvlc_media_player_add_slave = _Fn("libvlc_media_player_add_slave", 0)
+            libvlc_video_take_snapshot = _Fn("libvlc_video_take_snapshot", 0)
+            libvlc_audio_equalizer_new = _Fn("libvlc_audio_equalizer_new", 404)
+            libvlc_audio_equalizer_set_preamp = _Fn("libvlc_audio_equalizer_set_preamp", 0)
+            libvlc_audio_equalizer_set_amp_at_index = _Fn("libvlc_audio_equalizer_set_amp_at_index", 0)
+            libvlc_media_player_set_equalizer = _Fn("libvlc_media_player_set_equalizer", 0)
+            libvlc_audio_equalizer_release = _Fn("libvlc_audio_equalizer_release", 0)
+
+        return _FakeLib(), events
+
+    @staticmethod
+    def _reserve_ephemeral_port():
+        import socket
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        return port
+
+    def test_inbuilt_player_starts_event_loop_before_slow_libvlc_init(self):
+        fake_lib, events = self._make_fake_libvlc(new_delay=1.2)
+        test_port = self._reserve_ephemeral_port()
+        main_tid = threading.get_ident()
+        remote_ready_at = []
+        stop_err = []
+
+        def _probe_early_remote():
+            deadline = time.monotonic() + 2.5
+            while time.monotonic() < deadline:
+                try:
+                    with app.urllib.request.urlopen(f"http://127.0.0.1:{test_port}/requests/status.json", timeout=0.4) as r:
+                        data = json.loads(r.read().decode("utf-8"))
+                    remote_ready_at.append((time.monotonic(), data.get("state")))
+                    break
+                except Exception:
+                    time.sleep(0.03)
+            try:
+                app.urllib.request.urlopen(f"http://127.0.0.1:{test_port}/requests/status.json?command=pl_stop", timeout=1.0).read()
+            except Exception as exc:
+                stop_err.append(str(exc))
+
+        with (
+            mock.patch.object(app, "VLC_HTTP_PORT", test_port),
+            mock.patch.object(app, "_find_libvlc_dir", return_value=tempfile.gettempdir()),
+            mock.patch("ctypes.CDLL", return_value=fake_lib),
+        ):
+            threading.Thread(target=_probe_early_remote, daemon=True).start()
+            app._run_inbuilt_player(
+                cfg_override={"target": "http://127.0.0.1:9/test.mkv", "title": "Startup Test", "seekable": True},
+                headless_test=True,
+            )
+
+        libvlc_new_ev = next((ev for ev in events if ev[0] == "libvlc_new"), None)
+        libvlc_done_ev = next((ev for ev in events if ev[0] == "libvlc_new_done"), None)
+        self.assertIsNotNone(libvlc_new_ev, "libvlc_new should run during initialization")
+        self.assertNotEqual(libvlc_new_ev[1], main_tid, "libvlc_new must NOT block the Tk UI thread before mainloop()")
+        self.assertTrue(remote_ready_at, "Player HTTP bridge / event loop did not respond")
+        if libvlc_done_ev is not None:
+            self.assertLess(
+                remote_ready_at[0][0],
+                libvlc_done_ev[2],
+                "Player UI / HTTP bridge must become responsive BEFORE slow libvlc_new finishes",
+            )
+        self.assertEqual(stop_err, [])
+
+    def test_inbuilt_player_shutdown_does_not_block_ui_on_stalled_libvlc_stop(self):
+        fake_lib, events = self._make_fake_libvlc(stop_delay=2.0)
+        test_port = self._reserve_ephemeral_port()
+        stop_req_at = []
+
+        def _trigger_stop_once_playing():
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline:
+                try:
+                    with app.urllib.request.urlopen(f"http://127.0.0.1:{test_port}/requests/status.json", timeout=0.4) as r:
+                        st = json.loads(r.read().decode("utf-8")).get("state")
+                    if st == "playing":
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.05)
+            time.sleep(0.05)
+            stop_req_at.append(time.monotonic())
+            app.urllib.request.urlopen(f"http://127.0.0.1:{test_port}/requests/status.json?command=pl_stop", timeout=1.5).read()
+
+        with (
+            mock.patch.object(app, "VLC_HTTP_PORT", test_port),
+            mock.patch.object(app, "_find_libvlc_dir", return_value=tempfile.gettempdir()),
+            mock.patch("ctypes.CDLL", return_value=fake_lib),
+        ):
+            threading.Thread(target=_trigger_stop_once_playing, daemon=True).start()
+            app._run_inbuilt_player(
+                cfg_override={"target": "http://127.0.0.1:9/stalled.mkv", "title": "Close Test", "seekable": True},
+                headless_test=True,
+            )
+            closed_at = time.monotonic()
+
+        self.assertTrue(stop_req_at)
+        close_elapsed = closed_at - stop_req_at[0]
+        self.assertLess(close_elapsed, 1.3, f"pl_stop teardown took {close_elapsed:.2f}s — libvlc_media_player_stop froze UI")
+
+    def test_inbuilt_player_hls_slice_switch_stops_libvlc_off_ui_thread(self):
+        import inspect
+        src = inspect.getsource(app._run_inbuilt_player)
+        idx = src.find("def _apply_hls_slice")
+        end_idx = src.find("\n    def _is_nonseekable_active", idx)
+        self.assertGreater(idx, 0)
+        self.assertGreater(end_idx, idx)
+        block = src[idx:end_idx]
+        self.assertIn("Thread(", block, "_apply_hls_slice must stop/swap stalled HLS streams off the Tk UI thread")
+
+    def test_launch_inbuilt_player_uses_cfg_file_sanitizes_env_and_kills_process_tree(self):
+        with tempfile.TemporaryDirectory() as td:
+            big_opts = [{"title": f"1080p_{i}", "link": "https://example.com/" + ("x" * 1200)} for i in range(40)]
+            body = {
+                "stream_url": "https://cdn.example.com/movie.mkv",
+                "title": "Tree Kill Test",
+                "next_episode": {"title": "Next Ep", "quality_options": big_opts},
+            }
+            spawned = []
+            taskkill_cmds = []
+
+            class _FakeProc:
+                def __init__(self, pid):
+                    self.pid = pid
+                    self._alive = True
+
+                def poll(self):
+                    return None if self._alive else 0
+
+                def terminate(self):
+                    self._alive = False
+
+                def wait(self, timeout=None):
+                    return 0
+
+                def kill(self):
+                    self._alive = False
+
+            def _fake_popen(cmd, **kwargs):
+                p = _FakeProc(9000 + len(spawned) + 1)
+                spawned.append((list(cmd), dict(kwargs.get("env") or {}), p))
+                return p
+
+            def _fake_run(cmd, **kwargs):
+                if isinstance(cmd, (list, tuple)) and cmd and str(cmd[0]).lower() == "taskkill":
+                    taskkill_cmds.append(list(cmd))
+                return mock.MagicMock(returncode=0)
+
+            old_proc = app._INBUILT_PLAYER_PROC
+            try:
+                app._INBUILT_PLAYER_PROC = None
+                with (
+                    mock.patch.object(app, "_APP_DATA_DIR", td),
+                    mock.patch.object(app, "_find_libvlc_dir", return_value=td),
+                    mock.patch.object(app, "_prepare_play_target", return_value=({"target": "http://127.0.0.1:5050/s/a.mkv", "title": "Tree Kill Test", "next_episode": body["next_episode"]}, None)),
+                    mock.patch.object(app.sys, "frozen", True, create=True),
+                    mock.patch.object(app.sys, "_MEIPASS", r"C:\Temp\_MEI99999", create=True),
+                    mock.patch.dict(app.os.environ, {
+                        "_PYI_APPLICATION_HOME_DIR": r"C:\Temp\_MEI99999",
+                        "_MEIPASS2": r"C:\Temp\_MEI99999",
+                        "TCL_LIBRARY": r"C:\Temp\_MEI99999\_tcl_data",
+                        "TK_LIBRARY": r"C:\Temp\_MEI99999\_tk_data",
+                        "SSL_CERT_FILE": r"C:\Temp\_MEI99999\cacert.pem",
+                    }),
+                    mock.patch("subprocess.Popen", side_effect=_fake_popen),
+                    mock.patch("subprocess.run", side_effect=_fake_run),
+                    mock.patch.object(app.urllib.request, "urlopen", side_effect=OSError("no previous listener")),
+                ):
+                    res1 = app.launch_inbuilt_player(body, srv_port=5050)
+                    res2 = app.launch_inbuilt_player(body, srv_port=5050)
+            finally:
+                app._INBUILT_PLAYER_PROC = old_proc
+
+            self.assertTrue(res1.get("success"))
+            self.assertTrue(res2.get("success"))
+            self.assertEqual(len(spawned), 2)
+
+            cmd1, env1, _ = spawned[0]
+            self.assertIn("--player-cfg", cmd1, "Config must be passed via --player-cfg file to avoid Win32 32KB env limit")
+            cfg_idx = cmd1.index("--player-cfg")
+            self.assertTrue(os.path.isfile(cmd1[cfg_idx + 1]))
+            self.assertNotIn("STREAMHUB_PLAYER_CFG", env1)
+            for leaky in ("_PYI_APPLICATION_HOME_DIR", "_MEIPASS2", "TCL_LIBRARY", "TK_LIBRARY", "SSL_CERT_FILE"):
+                self.assertNotIn(leaky, env1)
+            self.assertEqual(env1.get("PYINSTALLER_RESET_ENVIRONMENT"), "1")
+
+            self.assertTrue(
+                any("/T" in c and str(spawned[0][2].pid) in c for c in taskkill_cmds),
+                f"Previous PyInstaller --onefile process tree must be terminated via taskkill /T, got {taskkill_cmds}",
+            )
+
+    def test_play_inbuilt_frontend_debounce_and_threadsafe_focus(self):
+        with open(app.__file__, "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("_inbuiltPlayInFlight", src)
+        focus_idx = src.find("def _focus_desktop_window()")
+        self.assertGreater(focus_idx, 0)
+        focus_block = src[focus_idx:focus_idx + 700]
+        self.assertIn("ShowWindowAsync", focus_block)
+
+    def test_inbuilt_player_caches_libvlc_cdll_and_supports_stop_callback(self):
+        fake_lib, _ = self._make_fake_libvlc()
+        app._CACHED_LIBVLC.clear()
+        cdll_calls = []
+
+        def _fake_cdll(path):
+            cdll_calls.append(path)
+            return fake_lib
+
+        with (
+            mock.patch.object(app, "_find_libvlc_dir", return_value=tempfile.gettempdir()),
+            mock.patch("ctypes.CDLL", side_effect=_fake_cdll),
+        ):
+            for idx in range(2):
+                p_port = self._reserve_ephemeral_port()
+                holder = [None]
+
+                def _trigger_cb(h=holder):
+                    deadline = time.monotonic() + 2.0
+                    while time.monotonic() < deadline and h[0] is None:
+                        time.sleep(0.02)
+                    if h[0] is not None:
+                        h[0]()
+
+                with mock.patch.object(app, "VLC_HTTP_PORT", p_port):
+                    threading.Thread(target=_trigger_cb, daemon=True).start()
+                    app._run_inbuilt_player(
+                        cfg_override={"target": f"http://127.0.0.1:9/m{idx}.mkv", "title": f"Cached {idx}", "seekable": True},
+                        headless_test=True,
+                        stop_cb_holder=holder,
+                    )
+
+        self.assertEqual(len(cdll_calls), 1, f"libvlc.dll should be loaded once per process, got {len(cdll_calls)}")
+
+    def test_launch_inbuilt_player_reuses_prewarmed_worker_without_onefile_spawn(self):
+        received = []
+        tok = "test-worker-token"
+
+        class _WorkerH(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+            def do_GET(self):
+                if self.path == "/ping" and self.headers.get("X-SH-Token") == tok:
+                    body = json.dumps({"ok": True, "pid": 42424}).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(403); self.end_headers()
+            def do_POST(self):
+                if self.path == "/open" and self.headers.get("X-SH-Token") == tok:
+                    ln = int(self.headers.get("Content-Length", "0") or 0)
+                    received.append(json.loads(self.rfile.read(ln).decode("utf-8")))
+                    body = json.dumps({"success": True, "pid": 42424}).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(403); self.end_headers()
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _WorkerH)
+        w_port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                with open(os.path.join(td, "inbuilt_worker.json"), "w", encoding="utf-8") as f:
+                    json.dump({"pid": 42424, "ppid": os.getpid(), "port": w_port, "token": tok}, f)
+                with (
+                    mock.patch.object(app, "_APP_DATA_DIR", td),
+                    mock.patch.object(app, "_find_libvlc_dir", return_value=td),
+                    mock.patch.object(app, "_prepare_play_target", return_value=({"target": "http://127.0.0.1:5050/s/fast.mkv", "title": "Instant Movie"}, None)),
+                    mock.patch("subprocess.Popen", side_effect=AssertionError("Should NOT spawn fresh --onefile process when worker is warm")),
+                ):
+                    res = app.launch_inbuilt_player({"stream_url": "https://cdn.example.com/a.mkv", "title": "Instant Movie"}, srv_port=5050)
+        finally:
+            srv.shutdown()
+
+        self.assertTrue(res.get("success"))
+        self.assertTrue(res.get("fast_worker"))
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0].get("title"), "Instant Movie")
+
 
 if __name__ == "__main__":
     unittest.main()
