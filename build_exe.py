@@ -108,18 +108,33 @@ def write_release_manifest():
     with open(exe_dist, "rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
-    digest = h.hexdigest()
+    digest = h.hexdigest().lower()
     sz = os.path.getsize(exe_dist)
-    manifest = {
-        "version": app.APP_VERSION,
-        "download_url": "https://github.com/YOUR_USERNAME/YOUR_REPO/releases/latest/download/StreamHub.exe",
-        "sha256": digest,
-        "size_bytes": sz,
-        "notes": f"StreamHub v{app.APP_VERSION}: Standalone 4K Cinema App with built-in libVLC & 1-click Auto-Updater.",
-    }
+    repo = getattr(app, "DEFAULT_UPDATE_URL", "") or "khushal-jangid/streamhub"
+    ver = app.APP_VERSION
     mf_path = os.path.join(DIST_DIR, "version.json")
+    manifest = {}
+    if os.path.exists(mf_path):
+        try:
+            with open(mf_path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                manifest = loaded
+        except Exception:
+            manifest = {}
+
+    if not manifest.get("version"):
+        manifest["version"] = ver
+    manifest["exe_version"] = ver
+    manifest["download_url"] = f"https://github.com/{repo}/releases/download/v{ver}/StreamHub.exe"
+    manifest["sha256"] = digest
+    manifest["size_bytes"] = sz
+    if not manifest.get("notes"):
+        manifest["notes"] = f"StreamHub v{ver}: Standalone 4K Cinema App with built-in libVLC & 1-click Auto-Updater."
+
     with open(mf_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+        json.dump(manifest, f, indent=4)
+        f.write("\n")
     print(f"SUCCESS: {exe_top} ({sz/(1024*1024):.1f} MB, sha256={digest[:16]}...)")
     print(f"Release manifest written: {mf_path}")
 

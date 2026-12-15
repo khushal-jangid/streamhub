@@ -4726,6 +4726,847 @@ def get_cached_sub_vtt(sub_key):
         item = _SUB_CACHE.get(sub_key)
         return item["vtt_text"] if item else None
 
+# ── Turbo Debrid Cloud Engine (Real-Debrid / TorBox / AllDebrid + Torrentio) ──
+_DEBRID_LOCK = threading.Lock()
+_DEBRID_SEARCH_CACHE = OrderedDict()   # {(prov, kind, strem_id, key_sig): (ts, items, err)}
+_DEBRID_URL_CACHE = OrderedDict()      # {(prov, info_hash, file_idx, key_sig): (ts, cdn_url)}
+_DEBRID_RURL_MAP = OrderedDict()       # {(prov, info_hash, file_idx): (ts, resolve_url, filename)}
+
+_VALID_DEBRID_PROVIDERS = ("realdebrid", "torbox", "alldebrid")
+_DEBRID_PROVIDER_LABELS = {
+    "realdebrid": "Real-Debrid",
+    "torbox": "TorBox",
+    "alldebrid": "AllDebrid",
+}
+_DEFAULT_DEBRID_PREFS = {
+    "enabled": True,
+    "provider": "realdebrid",
+    "api_key": "",
+    "cached_only": True,
+    "max_size_gb": 35,
+}
+_VIDEO_EXTS_DEBRID = ('.mkv', '.mp4', '.m4v', '.mov', '.avi', '.webm', '.ts', '.m2ts')
+
+def _mask_debrid_key(raw_key):
+    s = str(raw_key or '').strip()
+    if not s:
+        return ""
+    if len(s) <= 8:
+        return "****" + s[-2:] if len(s) >= 4 else "****"
+    return s[:3] + "****" + s[-4:]
+
+def _clear_debrid_caches():
+    with _DEBRID_LOCK:
+        _DEBRID_SEARCH_CACHE.clear()
+        _DEBRID_URL_CACHE.clear()
+        _DEBRID_RURL_MAP.clear()
+
+def _scrub_debrid_log(msg, secret=''):
+    s = str(msg or '')
+    sec = str(secret or '').strip()
+    if sec and len(sec) >= 4:
+        s = s.replace(sec, _mask_debrid_key(sec))
+    return re.sub(r'((?:realdebrid|torbox|alldebrid|apikey|token)=)([^&|/\s]+)', r'\1***', s, flags=re.I)
+
+def get_debrid_config(include_secret=False):
+    cfg = _load_app_config()
+    raw_d = cfg.get("debrid") if isinstance(cfg.get("debrid"), dict) else {}
+    prov = str(raw_d.get("provider", _DEFAULT_DEBRID_PREFS["provider"]) or "realdebrid").strip().lower()
+    if prov not in _VALID_DEBRID_PROVIDERS:
+        prov = "realdebrid"
+    api_key = str(raw_d.get("api_key", "") or "").strip()
+    enabled = bool(raw_d.get("enabled", True))
+    cached_only = bool(raw_d.get("cached_only", True))
+    try:
+        max_sz = int(raw_d.get("max_size_gb", _DEFAULT_DEBRID_PREFS["max_size_gb"]))
+        if max_sz not in (0, 15, 25, 35, 60):
+            max_sz = 35
+    except Exception:
+        max_sz = 35
+    acct = cfg.get("debrid_account") if isinstance(cfg.get("debrid_account"), dict) else {}
+    out = {
+        "enabled": enabled,
+        "provider": prov,
+        "provider_label": _DEBRID_PROVIDER_LABELS.get(prov, "Real-Debrid"),
+        "cached_only": cached_only,
+        "max_size_gb": max_sz,
+        "has_api_key": bool(api_key),
+        "api_key_masked": _mask_debrid_key(api_key),
+        "active": bool(enabled and api_key),
+        "account": {
+            "provider": str(acct.get("provider", prov) or prov),
+            "username": str(acct.get("username", "") or ""),
+            "premium": bool(acct.get("premium", False)),
+            "expires_days": acct.get("expires_days"),
+            "status_text": str(acct.get("status_text", "") or ""),
+        } if acct else {},
+    }
+    if include_secret:
+        out["api_key"] = api_key
+    return out
+
+def _debrid_http_request(url, method='GET', headers=None, form_data=None, multipart_fields=None, timeout=6.0):
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    if headers:
+        hdrs.update(headers)
+    data_bytes = None
+    if multipart_fields is not None:
+        boundary = f"----StreamHubBoundary{uuid.uuid4().hex}"
+        chunks = []
+        for k, v in multipart_fields.items():
+            chunks.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode('utf-8'))
+        chunks.append(f"--{boundary}--\r\n".encode('utf-8'))
+        data_bytes = b"".join(chunks)
+        hdrs["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+    elif form_data is not None:
+        data_bytes = urllib.parse.urlencode(form_data).encode('utf-8')
+        hdrs.setdefault("Content-Type", "application/x-www-form-urlencoded")
+    req = urllib.request.Request(url, data=data_bytes, headers=hdrs, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode('utf-8', errors='replace')
+            parsed = json.loads(raw) if raw.strip().startswith(('{', '[')) else raw
+            return resp.status, parsed
+    except urllib.error.HTTPError as he:
+        try:
+            raw_e = he.read().decode('utf-8', errors='replace')
+            parsed_e = json.loads(raw_e) if raw_e.strip().startswith(('{', '[')) else raw_e
+        except Exception:
+            parsed_e = str(he)
+        return he.code, parsed_e
+
+def _parse_iso_days_left(iso_str):
+    txt = str(iso_str or '').strip()
+    if not txt:
+        return None
+    try:
+        clean = re.sub(r'Z$', '+00:00', txt)
+        if clean.isdigit():
+            diff = int(clean) - time.time()
+            return max(0, int(diff // 86400))
+        from datetime import datetime, timezone
+        dt = datetime.fromisoformat(clean)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0, int((dt - datetime.now(timezone.utc)).total_seconds() // 86400))
+    except Exception:
+        return None
+
+def verify_debrid_account(provider='', api_key='', save_on_success=True):
+    cur = get_debrid_config(include_secret=True)
+    prov = str(provider or cur.get("provider") or "realdebrid").strip().lower()
+    if prov not in _VALID_DEBRID_PROVIDERS:
+        return {"success": False, "valid": False, "error": f"Unsupported Debrid provider: {prov}"}
+    raw_in = str(api_key or "").strip()
+    use_key = cur.get("api_key", "") if (not raw_in or "****" in raw_in) else raw_in
+    if not use_key:
+        return {"success": False, "valid": False, "provider": prov, "error": "Please enter an API key"}
+
+    valid = False
+    premium = False
+    username = ""
+    expires_days = None
+    err_msg = ""
+
+    try:
+        if prov == "realdebrid":
+            st, data = _debrid_http_request("https://api.real-debrid.com/rest/1.0/user", headers={"Authorization": f"Bearer {use_key}"}, timeout=7.0)
+            if st == 200 and isinstance(data, dict) and data.get("id") is not None:
+                valid = True
+                username = str(data.get("username") or data.get("email") or "RD User")
+                premium = str(data.get("type", "")).lower() == "premium" or int(data.get("premium", 0) or 0) > 0
+                expires_days = _parse_iso_days_left(data.get("expiration"))
+                if not premium:
+                    err_msg = "Real-Debrid account is Free (Premium subscription required for 4K streaming)"
+            else:
+                err_msg = (data.get("error") if isinstance(data, dict) else str(data)) or f"Real-Debrid rejected token (HTTP {st})"
+        elif prov == "torbox":
+            st, data = _debrid_http_request("https://api.torbox.app/v1/api/user/me", headers={"Authorization": f"Bearer {use_key}"}, timeout=7.0)
+            if st == 200 and isinstance(data, dict) and data.get("success") and isinstance(data.get("data"), dict):
+                ud = data["data"]
+                valid = True
+                username = str(ud.get("email") or ud.get("customer") or "TorBox User")
+                plan_n = int(ud.get("plan", 0) or 0)
+                premium = bool(ud.get("is_subscribed")) or plan_n > 0
+                expires_days = _parse_iso_days_left(ud.get("premium_expires_at"))
+                if not premium:
+                    err_msg = "TorBox account has Free plan (Paid plan needed for instant cloud streaming)"
+            else:
+                err_msg = (data.get("detail") or data.get("error") if isinstance(data, dict) else str(data)) or f"TorBox rejected token (HTTP {st})"
+        elif prov == "alldebrid":
+            enc_k = urllib.parse.quote(use_key, safe='')
+            st, data = _debrid_http_request(f"https://api.alldebrid.com/v4.1/user?agent=StreamHub&apikey={enc_k}", timeout=7.0)
+            if st == 200 and isinstance(data, dict) and data.get("status") == "success":
+                ud = ((data.get("data") or {}).get("user") or {})
+                valid = True
+                username = str(ud.get("username") or ud.get("email") or "AllDebrid User")
+                premium = bool(ud.get("isPremium"))
+                expires_days = _parse_iso_days_left(str(ud.get("premiumUntil") or ""))
+                if not premium:
+                    err_msg = "AllDebrid account is not Premium"
+            else:
+                err_info = (data.get("error") or {}) if isinstance(data, dict) else {}
+                err_msg = err_info.get("message") or err_info.get("code") or f"AllDebrid rejected key (HTTP {st})"
+    except Exception as e:
+        err_msg = f"Connection check failed: {_scrub_debrid_log(e, use_key)}"
+
+    if not valid:
+        return {"success": False, "valid": False, "provider": prov, "error": err_msg or "Invalid Debrid API key"}
+
+    prov_lbl = _DEBRID_PROVIDER_LABELS.get(prov, prov)
+    days_txt = f" ({expires_days}d left)" if expires_days is not None else ""
+    status_txt = f"Connected: {username} • {'Premium' if premium else 'Free Plan'}{days_txt}"
+    acct_rec = {
+        "provider": prov,
+        "username": username,
+        "premium": premium,
+        "expires_days": expires_days,
+        "status_text": status_txt,
+        "checked_at": int(time.time()),
+    }
+    if save_on_success:
+        raw_cfg = _load_app_config()
+        d_cur = dict(raw_cfg.get("debrid") or {}) if isinstance(raw_cfg.get("debrid"), dict) else {}
+        d_cur.update({"enabled": True, "provider": prov, "api_key": use_key})
+        _save_app_config({"debrid": d_cur, "debrid_account": acct_rec})
+        _clear_debrid_caches()
+
+    return {
+        "success": True,
+        "valid": True,
+        "premium": premium,
+        "provider": prov,
+        "provider_label": prov_lbl,
+        "username": username,
+        "expires_days": expires_days,
+        "status_text": status_txt,
+        "warning": err_msg if not premium else "",
+        "debrid": get_debrid_config(include_secret=False),
+    }
+
+def _extract_season_episode(ep_label='', media_key='', season_title='', parent_title='', hdhub_link='', season=None, episode=None):
+    try:
+        if season is not None and episode is not None:
+            return (max(1, int(season)), max(1, int(episode)))
+    except Exception:
+        pass
+    joined = f"{ep_label} {season_title} {media_key} {parent_title}"
+    m_se = re.search(r'\bS0*(\d{1,2})\s*[xXeE\-]?\s*E0*(\d{1,3})\b', joined, re.I)
+    if m_se:
+        return (max(1, int(m_se.group(1))), max(1, int(m_se.group(2))))
+    m_s = re.search(r'\b(?:Season|Series|S)[\s\-:]*0*(\d{1,2})\b', f"{season_title} {media_key} {ep_label} {parent_title}", re.I)
+    s_num = max(1, int(m_s.group(1))) if m_s else None
+    m_e = re.search(r'\b(?:EP|Episode|E)[\s\-:]*0*(\d{1,3})\b', f"{ep_label} {media_key}", re.I)
+    if not m_e and str(ep_label or '').strip().isdigit():
+        e_num = int(str(ep_label).strip())
+    elif m_e:
+        e_num = int(m_e.group(1))
+    else:
+        return None
+    return (s_num or 1, max(1, e_num))
+
+def _resolve_debrid_imdb_id(title='', imdb_id='', year='', is_series=False, details_obj=None, movie_permalink=''):
+    meta = (details_obj or {}).get('meta') if isinstance(details_obj, dict) else {}
+    tt = _extract_imdb_id(imdb_id) or _extract_imdb_id((meta or {}).get('imdb_id')) or _extract_imdb_id((meta or {}).get('imdb_url'))
+    if tt:
+        return tt
+    yr_val = str(year or (meta or {}).get('year') or '').strip()
+    if not yr_val:
+        ym = re.search(r'\b((?:19|20)\d{2})\b', f"{title} {movie_permalink}")
+        if ym:
+            yr_val = ym.group(1)
+    q_title = str((details_obj or {}).get('title') or title or '').strip()
+    if not q_title:
+        return ""
+    res = _resolve_imdb_and_rating(title=q_title, year=yr_val, is_series=is_series)
+    return str(res.get('imdb_id') or '').strip()
+
+def _parse_torrentio_stream(item, provider='realdebrid'):
+    if not isinstance(item, dict):
+        return None
+    name = str(item.get('name', '') or '')
+    title = str(item.get('title', '') or '')
+    raw_url = str(item.get('url', '') or '').strip()
+    if 'failed_access' in raw_url.lower() or 'rd error' in name.lower():
+        return None
+    bh = item.get('behaviorHints') if isinstance(item.get('behaviorHints'), dict) else {}
+    filename = str(bh.get('filename') or '').strip()
+    t_lines = [x.strip() for x in title.splitlines() if x.strip()]
+    rel_line = t_lines[0] if t_lines else ''
+    if not filename and len(t_lines) >= 2 and re.search(r'\.(?:mkv|mp4|m4v|avi|webm)$', t_lines[1], re.I):
+        filename = t_lines[1]
+    combined = f"{name} {title} {filename}"
+    comb_l = combined.lower()
+    if re.search(r'\.(?:iso|rar|zip|exe)$', filename.lower()):
+        return None
+
+    m_sz = re.search(r'💾\s*([\d.,]+\s*(?:GB|MB|TB))', title, re.I) or re.search(r'(\d+(?:\.\d+)?\s*(?:GB|MB|TB))', combined, re.I)
+    size_hint = m_sz.group(1).strip() if m_sz else ''
+    size_gb = 0.0
+    if m_sz:
+        m_num = re.search(r'([\d.,]+)\s*(GB|MB|TB)', size_hint, re.I)
+        if m_num:
+            num = float(m_num.group(1).replace(',', ''))
+            unit = m_num.group(2).upper()
+            size_gb = num * 1024.0 if unit == 'TB' else (num / 1024.0 if unit == 'MB' else num)
+
+    m_seed = re.search(r'👤\s*(\d+)', title)
+    seeders = int(m_seed.group(1)) if m_seed else 0
+
+    if '2160p' in comb_l or re.search(r'\b(4k|uhd)\b', name.lower()):
+        res_lbl = '4K UHD'
+    elif '1080p' in comb_l:
+        res_lbl = '1080p'
+    elif '720p' in comb_l:
+        res_lbl = '720p'
+    elif '480p' in comb_l:
+        res_lbl = '480p'
+    else:
+        res_lbl = 'HD'
+
+    langs = []
+    if 'dual' in comb_l or ('hindi' in comb_l and ('english' in comb_l or 'eng' in comb_l or '🇮🇳' in combined)):
+        langs.append('Dual Audio')
+    else:
+        if '🇮🇳' in combined or re.search(r'\b(hindi|hin)\b', comb_l):
+            langs.append('Hindi')
+        if re.search(r'\b(tamil|tam)\b', comb_l):
+            langs.append('Tamil')
+        if re.search(r'\b(telugu|tel)\b', comb_l):
+            langs.append('Telugu')
+        if re.search(r'\b(english|eng)\b', comb_l) or '🇬🇧' in combined or '🇺🇸' in combined:
+            langs.append('English')
+    if 'multi' in comb_l and 'Dual Audio' not in langs:
+        langs.append('Multi Audio')
+    lang_hint = ' + '.join(langs[:2])
+
+    is_cached = None
+    if '[rd+]' in name.lower() or '[ad+]' in name.lower() or '[tb+]' in name.lower():
+        is_cached = True
+    elif '[rd download]' in name.lower() or '[ad download]' in name.lower() or '[tb download]' in name.lower():
+        is_cached = False
+    elif raw_url and '/resolve/' in raw_url:
+        is_cached = True
+
+    info_hash = str(item.get('infoHash') or '').strip().lower()
+    if not info_hash and raw_url:
+        mh = re.search(r'/resolve/[^/]+/[^/]+/([a-f0-9]{40})', raw_url, re.I)
+        if mh:
+            info_hash = mh.group(1).lower()
+    file_idx = item.get('fileIdx', None)
+    if file_idx is None and raw_url:
+        m_idx = re.search(r'/resolve/[^/]+/[^/]+/[a-f0-9]{40}/[^/]+/(\d+)', raw_url, re.I)
+        if m_idx:
+            file_idx = int(m_idx.group(1))
+    if not info_hash and not raw_url:
+        return None
+
+    hash_key = info_hash or hashlib.md5(raw_url.encode('utf-8', 'ignore')).hexdigest()[:16]
+    idx_tok = str(int(file_idx)) if file_idx is not None else '-1'
+    q_parts = [res_lbl]
+    if 'remux' in comb_l:
+        q_parts.append('REMUX')
+    elif 'dv' in comb_l or 'dovi' in comb_l or 'hdr' in comb_l:
+        q_parts.append('HDR')
+    if lang_hint:
+        q_parts.append(lang_hint)
+    if size_hint:
+        q_parts.append(size_hint)
+    raw_title = f"⚡ [Debrid] {rel_line[:70] or res_lbl}"
+    if size_hint and size_hint not in raw_title:
+        raw_title += f" [{size_hint}]"
+    if lang_hint and lang_hint.lower() not in raw_title.lower():
+        raw_title += f" ({lang_hint})"
+    v_lbl = urllib.parse.quote(' '.join(q_parts)[:40], safe='')
+    virtual_link = f"debrid://{provider}/{hash_key}/{idx_tok}?lbl={v_lbl}"
+
+    if raw_url:
+        with _DEBRID_LOCK:
+            _DEBRID_RURL_MAP[(provider, hash_key, idx_tok)] = (time.time(), raw_url, filename or rel_line)
+            while len(_DEBRID_RURL_MAP) > 400:
+                _DEBRID_RURL_MAP.popitem(last=False)
+
+    return {
+        "title": raw_title,
+        "link": virtual_link,
+        "provider": provider,
+        "info_hash": info_hash,
+        "hash_key": hash_key,
+        "file_idx": int(file_idx) if file_idx is not None else None,
+        "filename": filename or rel_line,
+        "resolve_url": raw_url,
+        "short_label": res_lbl,
+        "size_gb": round(size_gb, 2),
+        "size_hint": size_hint,
+        "language_hint": lang_hint,
+        "seeders": seeders,
+        "is_cached": is_cached,
+        "is_remux": ('remux' in comb_l),
+        "is_cam": bool(re.search(r'\b(hdcam|camrip|cam|telesync|hdts|ts|predvd|screener)\b', comb_l)),
+        "fallback_links": [],
+        "torbox_file_id": None,
+    }
+
+def _filter_torbox_cached(candidates, api_key):
+    hashes = []
+    seen_h = set()
+    for c in candidates:
+        h = c.get('info_hash', '')
+        if len(h) == 40 and h not in seen_h:
+            seen_h.add(h)
+            hashes.append(h)
+        if len(hashes) >= 24:
+            break
+    if not hashes or not api_key:
+        return candidates
+    csv_h = ','.join(hashes)
+    url = f"https://api.torbox.app/v1/api/torrents/checkcached?hash={urllib.parse.quote(csv_h, safe=',')}&format=list&list_files=true"
+    st, data = _debrid_http_request(url, headers={"Authorization": f"Bearer {api_key}"}, timeout=4.5)
+    if st != 200 or not isinstance(data, dict) or not data.get('success'):
+        return candidates
+    cached_map = {}
+    for entry in (data.get('data') or []):
+        if isinstance(entry, dict) and entry.get('hash'):
+            cached_map[str(entry['hash']).lower()] = entry
+    out = []
+    for c in candidates:
+        h = c.get('info_hash', '').lower()
+        ent = cached_map.get(h)
+        c['is_cached'] = bool(ent)
+        if ent and isinstance(ent.get('files'), list):
+            fid = _pick_torbox_file_id(ent['files'], c.get('filename', ''))
+            c['torbox_file_id'] = fid
+        out.append(c)
+    return out
+
+def _pick_torbox_file_id(files, target_name=''):
+    vids = [f for f in (files or []) if isinstance(f, dict) and str(f.get('name', '')).lower().endswith(_VIDEO_EXTS_DEBRID)]
+    pool = vids or [f for f in (files or []) if isinstance(f, dict)]
+    if not pool:
+        return None
+    tn = os.path.basename(str(target_name or '')).lower()
+    if tn:
+        for f in pool:
+            if os.path.basename(str(f.get('name', '')).lower()) == tn:
+                return f.get('id')
+    pool.sort(key=lambda f: int(f.get('size', 0) or 0), reverse=True)
+    return pool[0].get('id')
+
+def _fetch_debrid_candidates(imdb_id, season=None, episode=None, pref_quality='auto', pref_lang='Auto', allow_4k=True, include_uncached=False):
+    cfg = get_debrid_config(include_secret=True)
+    if not cfg.get('active'):
+        return [], "Debrid disabled"
+    tt = _extract_imdb_id(imdb_id)
+    if not tt:
+        return [], "IMDb ID missing"
+    prov = cfg['provider']
+    api_key = cfg['api_key']
+    cached_only = cfg['cached_only'] and not include_uncached
+    max_sz = int(cfg.get('max_size_gb', 35) or 0)
+    is_ser = (season is not None and episode is not None)
+    kind = 'series' if is_ser else 'movie'
+    strem_id = f"{tt}:{int(season)}:{int(episode)}" if is_ser else tt
+    key_sig = hashlib.md5(api_key.encode('utf-8', 'ignore')).hexdigest()[:8]
+    ckey = (prov, kind, strem_id, key_sig)
+    now = time.time()
+
+    with _DEBRID_LOCK:
+        hit = _DEBRID_SEARCH_CACHE.get(ckey)
+        if hit and (now - hit[0]) < 600:
+            raw_items = [dict(x) for x in hit[1]]
+            err = hit[2]
+        else:
+            raw_items = None
+            err = ""
+
+    if raw_items is None:
+        raw_items = []
+        used_direct_mode = False
+        if prov in ('realdebrid', 'alldebrid'):
+            enc_k = urllib.parse.quote(api_key, safe='')
+            t_url = f"https://torrentio.strem.fun/sort=qualitysize|debridoptions=nodownloadlinks|{prov}={enc_k}/stream/{kind}/{strem_id}.json"
+            try:
+                st, data = _debrid_http_request(t_url, timeout=4.2)
+                if st == 200 and isinstance(data, dict):
+                    streams = data.get('streams') or []
+                    for s_item in streams:
+                        if isinstance(s_item, dict) and 'Invalid' in str(s_item.get('title', '')):
+                            err = str(s_item.get('title'))
+                            break
+                        parsed = _parse_torrentio_stream(s_item, provider=prov)
+                        if parsed:
+                            raw_items.append(parsed)
+                    if err:
+                        return [], err
+            except Exception as e:
+                err = _scrub_debrid_log(e, api_key)
+
+        if not raw_items:
+            used_direct_mode = True
+            u_url = f"https://torrentio.strem.fun/sort=qualitysize/stream/{kind}/{strem_id}.json"
+            try:
+                st, data = _debrid_http_request(u_url, timeout=4.5)
+                if st == 200 and isinstance(data, dict):
+                    for s_item in (data.get('streams') or []):
+                        parsed = _parse_torrentio_stream(s_item, provider=prov)
+                        if parsed:
+                            raw_items.append(parsed)
+            except Exception:
+                pass
+            if not raw_items and not is_ser:
+                try:
+                    st_p, p_data = _debrid_http_request(f"https://apibay.org/q.php?q={tt}", timeout=4.0)
+                    if st_p == 200 and isinstance(p_data, list):
+                        for row in p_data[:20]:
+                            ih = str(row.get('info_hash') or '').strip().lower()
+                            if len(ih) != 40 or ih == '0' * 40:
+                                continue
+                            nm = str(row.get('name') or 'Movie Stream')
+                            sz_b = int(row.get('size', 0) or 0)
+                            fake = {
+                                'name': f"Torrentio\n{('4k' if '2160p' in nm.lower() or '4k' in nm.lower() else ('1080p' if '1080p' in nm.lower() else '720p'))}",
+                                'title': f"{nm}\n👤 {int(row.get('seeders', 0) or 0)} 💾 {round(sz_b / (1024 ** 3), 2)} GB",
+                                'infoHash': ih,
+                                'fileIdx': None,
+                                'behaviorHints': {'filename': nm},
+                            }
+                            parsed = _parse_torrentio_stream(fake, provider=prov)
+                            if parsed:
+                                raw_items.append(parsed)
+                except Exception:
+                    pass
+            if prov == 'torbox' and raw_items:
+                raw_items = _filter_torbox_cached(raw_items, api_key)
+
+        if raw_items or used_direct_mode:
+            with _DEBRID_LOCK:
+                _DEBRID_SEARCH_CACHE[ckey] = (now, [dict(x) for x in raw_items], err)
+                while len(_DEBRID_SEARCH_CACHE) > 80:
+                    _DEBRID_SEARCH_CACHE.popitem(last=False)
+
+    if not raw_items:
+        return [], err or "No Debrid torrents found"
+
+    filtered = []
+    for it in raw_items:
+        if it.get('is_cam'):
+            continue
+        if cached_only and it.get('is_cached') is False:
+            continue
+        if max_sz > 0 and it.get('size_gb', 0) > max_sz:
+            continue
+        if not allow_4k and it.get('short_label') == '4K UHD':
+            continue
+        filtered.append(it)
+
+    if not filtered:
+        filtered = [it for it in raw_items if not it.get('is_cam') and (allow_4k or it.get('short_label') != '4K UHD')]
+    if not filtered:
+        return [], "No compatible Debrid streams matched settings"
+
+    def _score_deb(it):
+        sc = _score_quality_candidate(
+            it['title'],
+            pref_quality=pref_quality,
+            pref_lang=pref_lang,
+            link=it['link'],
+            size_gb=it.get('size_gb', 0.0),
+            is_4k_cinema=(str(pref_quality).lower() in ('4k', '2160p', 'uhd')),
+            allow_4k=allow_4k,
+        )
+        if it.get('is_cached') is True:
+            sc += 500
+        elif it.get('is_cached') is False:
+            sc -= 250
+        if it.get('short_label') == '4K UHD' and str(pref_quality).lower() in ('auto', '', 'ask') and allow_4k:
+            if not it.get('is_remux') and 4.0 <= it.get('size_gb', 0.0) <= 24.0:
+                sc += 110
+        if it.get('seeders', 0) > 0:
+            sc += min(45, it['seeders'] // 3)
+        return sc
+
+    filtered.sort(key=_score_deb, reverse=True)
+    return filtered, ""
+
+def _follow_debrid_redirect(resolve_url, timeout=6.0):
+    class _StopRedir(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    opener = urllib.request.build_opener(_StopRedir())
+    cur = resolve_url
+    for _ in range(6):
+        req = urllib.request.Request(cur, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0", "Connection": "close"})
+        try:
+            with opener.open(req, timeout=timeout) as r:
+                if 'failed_access' in (r.geturl() or '').lower():
+                    return None
+                return r.geturl()
+        except urllib.error.HTTPError as he:
+            loc = he.headers.get('Location') or he.headers.get('location')
+            try:
+                he.close()
+            except Exception:
+                pass
+            if he.code in (301, 302, 303, 307, 308) and loc:
+                cur = urllib.parse.urljoin(cur, loc.strip())
+                if 'failed_access' in cur.lower():
+                    return None
+                if '/resolve/' not in cur:
+                    return cur
+                continue
+            return None
+        except Exception:
+            return None
+    return cur if (cur and '/resolve/' not in cur and 'failed_access' not in cur.lower()) else None
+
+def _pick_rd_torrent_file_ids(files, file_idx=None, filename=''):
+    vids = [f for f in (files or []) if isinstance(f, dict) and str(f.get('path', '')).lower().endswith(_VIDEO_EXTS_DEBRID)]
+    if not vids:
+        vids = [f for f in (files or []) if isinstance(f, dict)]
+    if not vids:
+        return "all"
+    fn = os.path.basename(str(filename or '')).lower()
+    if fn:
+        for f in vids:
+            if os.path.basename(str(f.get('path', '')).lower()) == fn:
+                return str(f.get('id'))
+    if file_idx is not None:
+        idx_target = int(file_idx) + 1
+        for f in vids:
+            if int(f.get('id') or -1) == idx_target:
+                return str(f.get('id'))
+    vids.sort(key=lambda f: int(f.get('bytes', 0) or 0), reverse=True)
+    return str(vids[0].get('id'))
+
+def _resolve_debrid_hash_direct(prov, api_key, info_hash, file_idx=None, filename='', cached_only=True):
+    if not info_hash or len(info_hash) != 40 or not api_key:
+        return None
+    magnet = f"magnet:?xt=urn:btih:{info_hash}"
+    if prov == 'realdebrid':
+        hdrs = {"Authorization": f"Bearer {api_key}"}
+        st, add_res = _debrid_http_request("https://api.real-debrid.com/rest/1.0/torrents/addMagnet", method="POST", headers=hdrs, form_data={"magnet": magnet}, timeout=6.0)
+        if st not in (200, 201) or not isinstance(add_res, dict) or not add_res.get("id"):
+            return None
+        tid = str(add_res["id"])
+        try:
+            st_i, info = _debrid_http_request(f"https://api.real-debrid.com/rest/1.0/torrents/info/{tid}", headers=hdrs, timeout=5.0)
+            sel_ids = _pick_rd_torrent_file_ids((info or {}).get("files") if isinstance(info, dict) else [], file_idx=file_idx, filename=filename)
+            st_s, _ = _debrid_http_request(f"https://api.real-debrid.com/rest/1.0/torrents/selectFiles/{tid}", method="POST", headers=hdrs, form_data={"files": sel_ids}, timeout=5.0)
+            if st_s not in (200, 202, 204):
+                return None
+            for _w in range(2):
+                st_i2, info2 = _debrid_http_request(f"https://api.real-debrid.com/rest/1.0/torrents/info/{tid}", headers=hdrs, timeout=5.0)
+                if st_i2 == 200 and isinstance(info2, dict) and info2.get("status") == "downloaded" and info2.get("links"):
+                    st_u, un = _debrid_http_request("https://api.real-debrid.com/rest/1.0/unrestrict/link", method="POST", headers=hdrs, form_data={"link": info2["links"][0]}, timeout=6.0)
+                    if st_u == 200 and isinstance(un, dict) and un.get("download"):
+                        return str(un["download"])
+                    break
+                if cached_only:
+                    time.sleep(0.35)
+                else:
+                    break
+            if cached_only:
+                _debrid_http_request(f"https://api.real-debrid.com/rest/1.0/torrents/delete/{tid}", method="DELETE", headers=hdrs, timeout=3.0)
+        except Exception:
+            if cached_only:
+                try:
+                    _debrid_http_request(f"https://api.real-debrid.com/rest/1.0/torrents/delete/{tid}", method="DELETE", headers=hdrs, timeout=2.5)
+                except Exception:
+                    pass
+        return None
+
+    if prov == 'torbox':
+        hdrs = {"Authorization": f"Bearer {api_key}"}
+        tid = None
+        fid = None
+        st_l, mylist = _debrid_http_request("https://api.torbox.app/v1/api/torrents/mylist?bypass_cache=true", headers=hdrs, timeout=5.0)
+        if st_l == 200 and isinstance(mylist, dict) and isinstance(mylist.get("data"), list):
+            for t in mylist["data"]:
+                if isinstance(t, dict) and str(t.get("hash", "")).lower() == info_hash.lower() and t.get("download_finished"):
+                    tid = t.get("id")
+                    fid = _pick_torbox_file_id(t.get("files") or [], filename)
+                    break
+        if not tid:
+            fields = {"magnet": magnet, "seed": "1", "allow_zip": "false"}
+            if cached_only:
+                fields["add_only_if_cached"] = "true"
+            st_c, cres = _debrid_http_request("https://api.torbox.app/v1/api/torrents/createtorrent", method="POST", headers=hdrs, multipart_fields=fields, timeout=7.0)
+            if st_c == 200 and isinstance(cres, dict) and cres.get("success") and isinstance(cres.get("data"), dict):
+                tid = cres["data"].get("torrent_id")
+                st_l2, mylist2 = _debrid_http_request(f"https://api.torbox.app/v1/api/torrents/mylist?id={tid}&bypass_cache=true", headers=hdrs, timeout=5.0)
+                if st_l2 == 200 and isinstance(mylist2, dict):
+                    td = mylist2.get("data")
+                    if isinstance(td, list):
+                        td = td[0] if td else {}
+                    if isinstance(td, dict) and td.get("files"):
+                        fid = _pick_torbox_file_id(td["files"], filename)
+        if tid and fid is not None:
+            enc_k = urllib.parse.quote(api_key, safe='')
+            st_dl, dl_res = _debrid_http_request(f"https://api.torbox.app/v1/api/torrents/requestdl?token={enc_k}&torrent_id={tid}&file_id={fid}&zip_link=false", timeout=6.0)
+            if st_dl == 200 and isinstance(dl_res, dict) and dl_res.get("success") and dl_res.get("data"):
+                return str(dl_res["data"])
+        return None
+
+    if prov == 'alldebrid':
+        enc_k = urllib.parse.quote(api_key, safe='')
+        st_up, up = _debrid_http_request(f"https://api.alldebrid.com/v4.1/magnet/upload?agent=StreamHub&apikey={enc_k}", method="POST", form_data={"magnets[]": magnet}, timeout=6.0)
+        mags = (((up or {}).get("data") or {}).get("magnets") or []) if (st_up == 200 and isinstance(up, dict)) else []
+        if not mags or not isinstance(mags[0], dict):
+            return None
+        mid = mags[0].get("id")
+        if not mags[0].get("ready"):
+            return None
+        st_s, ms = _debrid_http_request(f"https://api.alldebrid.com/v4.1/magnet/status?agent=StreamHub&apikey={enc_k}&id={mid}", timeout=5.0)
+        links = (((ms or {}).get("data") or {}).get("magnets") or {}).get("links") if (st_s == 200 and isinstance(ms, dict)) else []
+        if not links:
+            return None
+        vids = [lk for lk in links if isinstance(lk, dict) and str(lk.get("filename", "")).lower().endswith(_VIDEO_EXTS_DEBRID)]
+        pool = vids or [lk for lk in links if isinstance(lk, dict)]
+        pool.sort(key=lambda x: int(x.get("size", 0) or 0), reverse=True)
+        raw_lk = pool[0].get("link") if pool else ""
+        if raw_lk:
+            st_u, un = _debrid_http_request(f"https://api.alldebrid.com/v4.1/link/unlock?agent=StreamHub&apikey={enc_k}&link={urllib.parse.quote(raw_lk, safe='')}", timeout=6.0)
+            if st_u == 200 and isinstance(un, dict) and isinstance(un.get("data"), dict) and un["data"].get("link"):
+                return str(un["data"]["link"])
+        return None
+    return None
+
+def resolve_debrid_virtual_url(virtual_url, raw_title='', size_str=''):
+    u_str = str(virtual_url or '').strip()
+    if not u_str.startswith('debrid://'):
+        return {"success": False, "error": "Invalid debrid URI"}
+    cfg = get_debrid_config(include_secret=True)
+    if not cfg.get('api_key'):
+        return {"success": False, "error": "Debrid API key is not configured"}
+
+    pu = urllib.parse.urlparse(u_str)
+    prov = (pu.netloc or cfg['provider']).strip().lower()
+    parts = [x for x in (pu.path or '').strip('/').split('/') if x]
+    hash_key = parts[0].lower() if parts else ''
+    idx_tok = parts[1] if len(parts) > 1 else '-1'
+    try:
+        file_idx = int(idx_tok)
+        if file_idx < 0:
+            file_idx = None
+    except Exception:
+        file_idx = None
+    api_key = cfg['api_key']
+    key_sig = hashlib.md5(api_key.encode('utf-8', 'ignore')).hexdigest()[:8]
+    now = time.time()
+
+    with _DEBRID_LOCK:
+        hit = _DEBRID_URL_CACHE.get((prov, hash_key, idx_tok, key_sig))
+        if hit and (now - hit[0]) < 1800 and hit[1]:
+            cdn_u = hit[1]
+            r_meta = _DEBRID_RURL_MAP.get((prov, hash_key, idx_tok))
+            fname = r_meta[2] if r_meta else (raw_title or 'Debrid Cloud Stream')
+            sid = register_short_stream(cdn_u, cdn_u, 0, None, 0, fname, size_str or 'Debrid Cloud')
+            return {
+                "success": True, "title": fname, "size": size_str or "Debrid Cloud", "sid": sid,
+                "stream_url": cdn_u, "seek_url": cdn_u, "compress_method": 0, "seekable": True,
+                "is_debrid": True, "provider": prov,
+                "watch_online_url": f"/watch?url={urllib.parse.quote('/s/' + sid + '.mkv', safe='')}&t={urllib.parse.quote(fname, safe='')}",
+                "mirrors": [{"name": f"⚡ [{_DEBRID_PROVIDER_LABELS.get(prov, 'Debrid')} Cloud CDN] Instant 4K", "url": cdn_u, "alive": True, "type": "debrid", "bps": 25_000_000.0}],
+            }
+        r_meta = _DEBRID_RURL_MAP.get((prov, hash_key, idx_tok))
+
+    rurl = r_meta[1] if r_meta else ''
+    fname = (r_meta[2] if r_meta else '') or raw_title or 'Debrid Cloud Stream'
+    cdn_u = None
+    if rurl:
+        cdn_u = _follow_debrid_redirect(rurl, timeout=6.0)
+    if not cdn_u and len(hash_key) == 40:
+        cdn_u = _resolve_debrid_hash_direct(prov, api_key, hash_key, file_idx=file_idx, filename=fname, cached_only=cfg['cached_only'])
+    if not cdn_u:
+        return {"success": False, "error": f"{_DEBRID_PROVIDER_LABELS.get(prov, 'Debrid')} stream is not cached or expired"}
+
+    with _DEBRID_LOCK:
+        _DEBRID_URL_CACHE[(prov, hash_key, idx_tok, key_sig)] = (now, cdn_u)
+        while len(_DEBRID_URL_CACHE) > 200:
+            _DEBRID_URL_CACHE.popitem(last=False)
+
+    sid = register_short_stream(cdn_u, cdn_u, 0, None, 0, fname, size_str or 'Debrid Cloud')
+    return {
+        "success": True, "title": fname, "size": size_str or "Debrid Cloud", "sid": sid,
+        "stream_url": cdn_u, "seek_url": cdn_u, "compress_method": 0, "seekable": True,
+        "is_debrid": True, "provider": prov,
+        "watch_online_url": f"/watch?url={urllib.parse.quote('/s/' + sid + '.mkv', safe='')}&t={urllib.parse.quote(fname, safe='')}",
+        "mirrors": [{"name": f"⚡ [{_DEBRID_PROVIDER_LABELS.get(prov, 'Debrid')} Cloud CDN] Instant 4K", "url": cdn_u, "alive": True, "type": "debrid", "bps": 25_000_000.0}],
+    }
+
+def _select_diverse_debrid_options(cands, limit=5):
+    """Picks top distinct resolution/language Debrid options without duplicate releases."""
+    if not cands:
+        return []
+    chosen = []
+    seen_buckets = set()
+    seen_links = set()
+    for c in cands:
+        lnk = str(c.get('link') or '').strip()
+        if not lnk or lnk in seen_links:
+            continue
+        bucket = (c.get('short_label', 'HD'), c.get('language_hint', ''), c.get('is_remux', False))
+        if bucket not in seen_buckets:
+            seen_buckets.add(bucket)
+            seen_links.add(lnk)
+            chosen.append(c)
+            if len(chosen) >= limit:
+                return chosen
+    for c in cands:
+        lnk = str(c.get('link') or '').strip()
+        if lnk and lnk not in seen_links:
+            seen_links.add(lnk)
+            chosen.append(c)
+            if len(chosen) >= limit:
+                break
+    return chosen
+
+def _merge_debrid_into_movie_details(details_obj, post_url='', pref_quality=None, pref_lang=None):
+    """Prepends cached Debrid quality choices onto movie details cleanly when Debrid is active."""
+    if not isinstance(details_obj, dict) or details_obj.get('is_series'):
+        return details_obj
+    cfg = get_debrid_config(include_secret=False)
+    if not cfg.get('active'):
+        return details_obj
+    existing_q = list(details_obj.get('qualities') or [])
+    if any(str((q or {}).get('link') or '').startswith('debrid://') for q in existing_q):
+        return details_obj
+    try:
+        meta = details_obj.get('meta') or {}
+        if pref_quality is None or pref_lang is None:
+            uc = get_user_settings()
+            if pref_quality is None:
+                pref_quality = (uc.get('download_prefs') or {}).get('stream_quality') or 'auto'
+            if pref_lang is None:
+                pref_lang = (uc.get('profile') or {}).get('preferred_language') or 'Auto'
+        tt = _resolve_debrid_imdb_id(
+            title=str(details_obj.get('title') or meta.get('title') or ''),
+            imdb_id=str(meta.get('imdb_id') or ''),
+            year=str(meta.get('year') or ''),
+            is_series=False,
+            details_obj=details_obj,
+            movie_permalink=post_url,
+        )
+        if not tt:
+            return details_obj
+        allow_4k = is_4k_unlocked()
+        cands, _ = _fetch_debrid_candidates(tt, pref_quality=pref_quality, pref_lang=pref_lang, allow_4k=allow_4k)
+        diverse = _select_diverse_debrid_options(cands, limit=5)
+        if not diverse:
+            return details_obj
+        deb_quals = [
+            {"title": d["title"], "link": d["link"], "fallback_links": [], "is_debrid": True}
+            for d in diverse
+        ]
+        out = dict(details_obj)
+        out["meta"] = dict(meta, imdb_id=meta.get("imdb_id") or tt)
+        out["qualities"] = deb_quals + existing_q
+        out["success"] = True
+        out.pop("error", None)
+        return out
+    except Exception:
+        return details_obj
+
 _CONFIG_LOCK = threading.Lock()
 _UPDATE_LOCK = threading.Lock()
 _UPDATE_JOB = {
@@ -5168,6 +6009,14 @@ def check_app_update():
             latest = apk_ver_manifest
         elif (not on_android) and exe_ver_manifest:
             latest = exe_ver_manifest
+        if (not on_android) and dl_url and latest:
+            m_dl_tag = re.search(r'/releases/download/v?([^/]+)/', dl_url, re.I)
+            if m_dl_tag:
+                dl_tag_ver = _parse_ver_tuple(m_dl_tag.group(1))
+                if dl_tag_ver and dl_tag_ver <= _parse_ver_tuple(APP_VERSION) and dl_tag_ver < _parse_ver_tuple(latest):
+                    # Prevent infinite self-overwrite loop when manifest points to an old EXE asset tag
+                    latest = APP_VERSION
+                    dl_url = ""
         ota_supported = bool(py_dl_url) and on_android and (min_apk_code <= cur_apk_code)
         avail = bool(latest) and (_parse_ver_tuple(latest) > _parse_ver_tuple(APP_VERSION))
         return {
@@ -5225,24 +6074,42 @@ def start_app_update(download_url='', expected_sha256='', target_version=''):
         staged = os.path.join(_APP_DATA_DIR, "StreamHub_update.exe")
         h = hashlib.sha256()
         try:
-            req = urllib.request.Request(dl, headers={"User-Agent": f"StreamHub/{APP_VERSION}"})
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                tot = int(resp.headers.get('Content-Length', 0) or 0)
-                with _UPDATE_LOCK:
-                    _UPDATE_JOB["total_bytes"] = tot
+            last_dl_err = None
+            for attempt in range(2):
+                h = hashlib.sha256()
                 done = 0
-                with open(staged, 'wb') as f:
-                    while True:
-                        chunk = resp.read(65536)
-                        if not chunk:
-                            break
-                        f.write(chunk)
-                        h.update(chunk)
-                        done += len(chunk)
-                        pct = min(99, int(done * 100 / tot)) if tot > 0 else 50
+                try:
+                    req = urllib.request.Request(
+                        dl,
+                        headers={
+                            "User-Agent": f"StreamHub/{APP_VERSION}",
+                            "Accept": "application/octet-stream,*/*",
+                        },
+                    )
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        tot = int(resp.headers.get('Content-Length', 0) or 0)
                         with _UPDATE_LOCK:
-                            _UPDATE_JOB["downloaded_bytes"] = done
-                            _UPDATE_JOB["pct"] = pct
+                            _UPDATE_JOB["total_bytes"] = tot
+                        with open(staged, 'wb') as f:
+                            while True:
+                                chunk = resp.read(65536)
+                                if not chunk:
+                                    break
+                                f.write(chunk)
+                                h.update(chunk)
+                                done += len(chunk)
+                                pct = min(99, int(done * 100 / tot)) if tot > 0 else 50
+                                with _UPDATE_LOCK:
+                                    _UPDATE_JOB["downloaded_bytes"] = done
+                                    _UPDATE_JOB["pct"] = pct
+                    last_dl_err = None
+                    break
+                except Exception as dl_exc:
+                    last_dl_err = dl_exc
+                    if attempt == 0:
+                        time.sleep(0.8)
+            if last_dl_err is not None:
+                raise last_dl_err
 
             if done < 1024 * 1024:
                 raise RuntimeError("Downloaded file is smaller than a valid StreamHub.exe")
@@ -5263,31 +6130,42 @@ def start_app_update(download_url='', expected_sha256='', target_version=''):
 
             if IS_FROZEN:
                 current_exe = sys.executable
+                work_dir = os.path.dirname(current_exe) or os.getcwd()
                 ps_path = os.path.join(tempfile.gettempdir(), "streamhub_self_update.ps1")
                 log_path = os.path.join(_APP_DATA_DIR, "update.log")
                 ps_body = (
-                    "$ErrorActionPreference = 'SilentlyContinue'\n"
+                    "$ErrorActionPreference = 'Stop'\n"
                     f"$src = '{staged.replace(chr(39), chr(39)*2)}'\n"
                     f"$dst = '{current_exe.replace(chr(39), chr(39)*2)}'\n"
+                    f"$wd = '{work_dir.replace(chr(39), chr(39)*2)}'\n"
                     f"$log = '{log_path.replace(chr(39), chr(39)*2)}'\n"
                     "Start-Sleep -Milliseconds 1200\n"
                     "$moved = $false\n"
-                    "for ($i = 0; $i -lt 30; $i++) {\n"
+                    "$lastErr = ''\n"
+                    "for ($i = 0; $i -lt 45; $i++) {\n"
                     "  try {\n"
                     "    Move-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop\n"
                     "    $moved = $true; break\n"
                     "  } catch {\n"
-                    "    Start-Sleep -Milliseconds 500\n"
+                    "    $lastErr = $_.Exception.Message\n"
+                    "    try {\n"
+                    "      Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop\n"
+                    "      Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue\n"
+                    "      $moved = $true; break\n"
+                    "    } catch {\n"
+                    "      $lastErr = $_.Exception.Message\n"
+                    "      Start-Sleep -Milliseconds 500\n"
+                    "    }\n"
                     "  }\n"
                     "}\n"
                     "if ($moved) {\n"
-                    "  Start-Process -FilePath $dst\n"
+                    "  Start-Process -FilePath $dst -WorkingDirectory $wd\n"
                     "} else {\n"
-                    "  'Move failed' | Out-File -FilePath $log -Encoding utf8\n"
+                    "  (\"Update replace failed: \" + $lastErr) | Out-File -FilePath $log -Encoding utf8\n"
                     "}\n"
                     "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n"
                 )
-                with open(ps_path, 'w', encoding='utf-8') as pf:
+                with open(ps_path, 'w', encoding='utf-8-sig') as pf:
                     pf.write(ps_body)
                 clean_env = os.environ.copy()
                 for k in list(clean_env.keys()):
@@ -5304,16 +6182,22 @@ def start_app_update(download_url='', expected_sha256='', target_version=''):
                     global _APP_QUITTING
                     time.sleep(0.45)
                     _APP_QUITTING = True
+                    # Hard exit watchdog ensures Windows releases EXE lock even if GUI/server teardown stalls
+                    def _hard_exit():
+                        time.sleep(1.5)
+                        os._exit(0)
+                    threading.Thread(target=_hard_exit, daemon=True).start()
                     try:
                         if _WINDOW_REF is not None:
-                            _WINDOW_REF.destroy()
+                            threading.Thread(target=_WINDOW_REF.destroy, daemon=True).start()
                     except Exception:
                         pass
                     try:
                         if _SERVER_REF:
-                            _SERVER_REF.shutdown()
+                            threading.Thread(target=_SERVER_REF.shutdown, daemon=True).start()
                     except Exception:
                         pass
+                    time.sleep(0.35)
                     os._exit(0)
                 threading.Thread(target=_exit_soon, daemon=True).start()
         except Exception as e:
@@ -6048,6 +6932,8 @@ def _fetch_hop_html_cached(url, referer=None, timeout=8):
 
 
 def resolve_hubcloud(input_url):
+    if isinstance(input_url, str) and input_url.strip().startswith('debrid://'):
+        return resolve_debrid_virtual_url(input_url.strip())
     input_url = normalize_url(input_url)
     """Resolves HubCloud / HubDrive / HBLInks / HubCDN / HDHub4u / HDStream4u links into seekable streams."""
     try:
@@ -9297,7 +10183,7 @@ body[data-sh-subview="1"]::before {
     padding: 0 0 32px !important;
 }
 #movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal,
-#dlSettingsPageModal, #toolsPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal {
+#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal {
     z-index: 140 !important;
 }
 #downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
@@ -9387,6 +10273,27 @@ body[data-sh-subview="1"]::before {
     font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px;
     background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.36);
     white-space: nowrap; flex-shrink: 0;
+}
+.sh-deb-pill {
+    font-size: 0.68rem; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.28);
+    white-space: nowrap; flex-shrink: 0;
+}
+.sh-deb-pill.active {
+    background: rgba(34, 197, 94, 0.18); color: #4ade80; border-color: rgba(34, 197, 94, 0.38);
+}
+.sh-deb-prov-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px;
+}
+.sh-deb-prov-btn {
+    padding: 10px 8px; border-radius: 12px; border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04); color: var(--text-muted);
+    font-size: 0.78rem; font-weight: 700; cursor: pointer; text-align: center;
+    transition: all 0.16s ease;
+}
+.sh-deb-prov-btn.active {
+    background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.55);
+    color: #ffffff; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28);
 }
 #comingSoonPageModal .settings-dialog {
     background:
@@ -10268,6 +11175,21 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
             <div class="sh-settings-sec-lbl">System</div>
             <div class="sh-settings-group">
+                <button type="button" class="settings-menu-item highlight" id="settingsDebridItem" onclick="openSettingsSubPage('debridPageModal')">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico" style="background:rgba(250,204,21,0.16);color:#facc15;">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Debrid Cloud (Netflix Speed)</div>
+                            <div class="settings-menu-sub" id="settingsDebridSub">Optional &bull; Real-Debrid / TorBox / AllDebrid</div>
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                        <span class="sh-deb-pill" id="settingsDebridBadge">OFF</span>
+                        <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                    </div>
+                </button>
                 <button type="button" class="settings-menu-item highlight" onclick="openUpdateModal(true)">
                     <div class="settings-menu-left">
                         <span class="settings-menu-ico" style="background:rgba(34,197,94,0.16);color:#4ade80;">
@@ -10550,6 +11472,84 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 </div>
                 <input type="text" id="toolsCustomUrlInput" class="select-control" placeholder="Paste HubCloud, HDHub4u, or .m3u8 link..." style="width:100%;margin-bottom:10px;">
                 <button type="button" class="vlc-banner" style="min-height:44px;font-size:0.9rem;justify-content:center;" onclick="playToolsCustomLink()">Play Custom Stream</button>
+            </section>
+        </div>
+    </div>
+</div>
+
+<!-- Sub-Page 4A: Dedicated Debrid Cloud Engine Settings Page -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="debridPageModal" onclick="if(event.target===this) closeSubPage('debridPageModal')" role="dialog" aria-modal="true" aria-labelledby="debridPageTitle">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <button type="button" class="btn-sm btn-copy-sm" onclick="closeSubPage('debridPageModal')">Back</button>
+                <h2 id="debridPageTitle" style="font-size:1rem;font-weight:700;color:#fff;">Debrid Cloud Engine</h2>
+            </div>
+            <button class="btn-close-card" onclick="closeAllSettingsPages()" aria-label="Close">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+        <div class="settings-body">
+            <section class="settings-card">
+                <div class="settings-card-title">
+                    <span>Netflix-Speed 4K Cloud Streaming</span>
+                    <span class="sh-deb-pill" id="debridModalStatusPill">Inactive</span>
+                </div>
+                <div id="debridStatusSummary" style="font-size:0.78rem;color:var(--text-muted);line-height:1.45;margin-bottom:10px;">
+                    Optional upgrade: Connect Real-Debrid, TorBox, or AllDebrid so old &amp; new 4K movies play in &lt;1 sec with zero buffering and instant seek. If disabled or not cached, StreamHub automatically uses your normal free mirrors.
+                </div>
+                <div class="settings-row">
+                    <div>
+                        <div class="settings-label">Enable Debrid Turbo Mode</div>
+                        <div class="settings-sub">Prioritize cached cloud 4K/1080p CDN links first</div>
+                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:0.8rem;font-weight:600;">
+                        <input type="checkbox" id="setDebridEnabled" checked onchange="saveDebridPrefsOnly()" style="width:18px;height:18px;accent-color:var(--accent);">
+                        <span>On</span>
+                    </label>
+                </div>
+                <div style="font-size:0.75rem;font-weight:700;color:var(--text);margin:10px 0 8px;">Select Debrid Provider</div>
+                <div class="sh-deb-prov-grid" id="debridProviderGrid">
+                    <button type="button" class="sh-deb-prov-btn active" data-provider="realdebrid" onclick="pickDebridProvider('realdebrid')">Real-Debrid</button>
+                    <button type="button" class="sh-deb-prov-btn" data-provider="torbox" onclick="pickDebridProvider('torbox')">TorBox</button>
+                    <button type="button" class="sh-deb-prov-btn" data-provider="alldebrid" onclick="pickDebridProvider('alldebrid')">AllDebrid</button>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                    <label for="setDebridApiKey" class="settings-label" style="margin:0;">API Key / Private Token</label>
+                    <a id="debridTokenHelpLink" href="https://real-debrid.com/apitoken" target="_blank" rel="noopener" onclick="if(window.StreamHubAndroid&&window.StreamHubAndroid.openExternalUrl){window.StreamHubAndroid.openExternalUrl(this.href);return false;}" style="font-size:0.74rem;color:#7dd3fc;text-decoration:underline;">Get Real-Debrid Token</a>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
+                    <input type="password" id="setDebridApiKey" class="select-control" style="flex:1 1 auto;padding:10px 12px;font-family:monospace;" placeholder="Paste your private API key..." autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn-sm btn-copy-sm" id="btnToggleDebridSecret" onclick="toggleDebridSecretVisibility()" style="min-height:40px;">Show</button>
+                </div>
+                <div class="settings-row">
+                    <div>
+                        <div class="settings-label">Instant Cached Torrents Only</div>
+                        <div class="settings-sub">Only play files already cached on cloud CDN (0 wait)</div>
+                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:0.8rem;font-weight:600;">
+                        <input type="checkbox" id="setDebridCachedOnly" checked onchange="saveDebridPrefsOnly()" style="width:18px;height:18px;accent-color:var(--accent);">
+                        <span>On</span>
+                    </label>
+                </div>
+                <div class="settings-row">
+                    <div>
+                        <div class="settings-label">Max Auto File Size (4K Guard)</div>
+                        <div class="settings-sub">Prevents giant 60 GB+ Remux files from exhausting mobile data</div>
+                    </div>
+                    <select id="setDebridMaxSizeGb" class="select-control" style="max-width:170px;padding:8px 10px;" onchange="saveDebridPrefsOnly()">
+                        <option value="15">15 GB (Fast 4G/5G)</option>
+                        <option value="25">25 GB (Balanced 4K)</option>
+                        <option value="35" selected>35 GB (Recommended)</option>
+                        <option value="60">60 GB (High Bitrate)</option>
+                        <option value="0">Unlimited (Remux)</option>
+                    </select>
+                </div>
+                <div id="debridVerifyResultBox" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;font-size:0.78rem;line-height:1.4;"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                    <button type="button" class="vlc-banner" id="btnSaveTestDebrid" style="flex:1 1 200px;min-height:44px;font-size:0.9rem;justify-content:center;" onclick="saveAndTestDebridSettings()">Verify &amp; Save API Key</button>
+                    <button type="button" class="btn-sm btn-copy-sm" id="btnClearDebridKey" style="min-height:44px;display:none;" onclick="clearDebridSettings()">Remove Key</button>
+                </div>
             </section>
         </div>
     </div>
@@ -11244,7 +12244,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             setDockActive(document.getElementById('dockBtnHome'));
             return true;
         }
-        const modals = ['vipUnlockModal', 'startupUpdateModal', 'downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'movieDetailPageModal', 'hub4kPageModal', 'profilePageModal', 'themePageModal', 'dlSettingsPageModal', 'toolsPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'settingsModalOverlay'];
+        const modals = ['vipUnlockModal', 'startupUpdateModal', 'downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'movieDetailPageModal', 'hub4kPageModal', 'profilePageModal', 'themePageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'settingsModalOverlay'];
         for (const id of modals) {
             const el = document.getElementById(id);
             if (el && el.classList.contains('open')) {
@@ -13674,6 +14674,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 selected_quality_id: selIdx,
                 quality_options: qList.map(q => ({ title: q.title, link: q.link })),
                 title: cleanHeroTitle((currentMovieMeta.title) || 'StreamHub Cinema'),
+                imdb_id: activeImdbId || (currentMovieMeta && currentMovieMeta.imdb_id) || '',
+                year: (currentMovieMeta && currentMovieMeta.year) || '',
                 media_key: currentMovieMeta.permalink || currentMovieMeta.title || '',
                 start_time: startSec
             };
@@ -13825,6 +14827,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 movie_permalink: pKey,
                 title: sTitle,
                 ep_label: epLbl,
+                season_title: sea ? (sea.title || '') : '',
+                imdb_id: activeImdbId || (currentMovieMeta && currentMovieMeta.imdb_id) || '',
                 media_key: epKey,
                 parent_key: pKey,
                 start_time: startSec,
@@ -13901,6 +14905,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 launchAndroidDirectStream({
                     movie_permalink: movie.permalink,
                     title: cleanHeroTitle(details.title || movie.title || 'StreamHub Cinema'),
+                    imdb_id: (details.meta && details.meta.imdb_id) || activeImdbId || movie.imdb_id || '',
+                    year: (details.meta && details.meta.year) || movie.year || '',
                     media_key: movie.permalink,
                     start_time: startSec
                 });
@@ -15119,6 +16125,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 userSettingsState = data;
                 applyThemeUi(effTheme);
                 applyProfileUi(data.profile);
+                renderDebridUi(data.debrid);
                 renderStorageSummaryUi(data.storage, data.download_prefs);
             }
         } catch (e) {}
@@ -15128,7 +16135,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
-        'dlSettingsPageModal', 'toolsPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
+        'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
         'vipUnlockModal', 'startupUpdateModal'
     ];
 
@@ -15953,9 +16960,172 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 userSettingsState = data;
                 applyThemeUi(effTheme);
                 applyProfileUi(data.profile);
+                renderDebridUi(data.debrid);
                 renderStorageSummaryUi(data.storage, data.download_prefs);
             }
         } catch (e) {}
+    }
+
+    const DEBRID_PROVIDER_META = {
+        realdebrid: { name: 'Real-Debrid', url: 'https://real-debrid.com/apitoken', linkText: 'Get Real-Debrid Token' },
+        torbox: { name: 'TorBox', url: 'https://torbox.app/settings', linkText: 'Get TorBox API Key' },
+        alldebrid: { name: 'AllDebrid', url: 'https://alldebrid.com/apikeys', linkText: 'Get AllDebrid Key' }
+    };
+    let selectedDebridProviderUi = 'realdebrid';
+
+    function pickDebridProvider(prov) {
+        const p = DEBRID_PROVIDER_META[prov] ? prov : 'realdebrid';
+        selectedDebridProviderUi = p;
+        document.querySelectorAll('#debridProviderGrid .sh-deb-prov-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-provider') === p);
+        });
+        const meta = DEBRID_PROVIDER_META[p];
+        const lnk = document.getElementById('debridTokenHelpLink');
+        if (lnk && meta) {
+            lnk.href = meta.url;
+            lnk.textContent = meta.linkText;
+        }
+    }
+
+    function toggleDebridSecretVisibility() {
+        const inp = document.getElementById('setDebridApiKey');
+        const btn = document.getElementById('btnToggleDebridSecret');
+        if (!inp || !btn) return;
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'Hide' : 'Show';
+    }
+
+    function renderDebridUi(deb) {
+        const d = (deb && typeof deb === 'object') ? deb : {};
+        const prov = d.provider || 'realdebrid';
+        pickDebridProvider(prov);
+        const enChk = document.getElementById('setDebridEnabled');
+        if (enChk) enChk.checked = d.enabled !== undefined ? Boolean(d.enabled) : true;
+        const coChk = document.getElementById('setDebridCachedOnly');
+        if (coChk) coChk.checked = d.cached_only !== undefined ? Boolean(d.cached_only) : true;
+        const msSel = document.getElementById('setDebridMaxSizeGb');
+        if (msSel) msSel.value = String(d.max_size_gb !== undefined ? d.max_size_gb : 35);
+        const keyInp = document.getElementById('setDebridApiKey');
+        if (keyInp) {
+            keyInp.value = d.has_api_key ? (d.api_key_masked || '****') : '';
+        }
+        const clrBtn = document.getElementById('btnClearDebridKey');
+        if (clrBtn) clrBtn.style.display = d.has_api_key ? 'inline-flex' : 'none';
+
+        const subEl = document.getElementById('settingsDebridSub');
+        const badgeEl = document.getElementById('settingsDebridBadge');
+        const pillEl = document.getElementById('debridModalStatusPill');
+        const sumEl = document.getElementById('debridStatusSummary');
+        const provName = d.provider_label || (DEBRID_PROVIDER_META[prov] ? DEBRID_PROVIDER_META[prov].name : 'Real-Debrid');
+        const acctTxt = (d.account && d.account.status_text) ? d.account.status_text : '';
+        const isActive = Boolean(d.active);
+        if (badgeEl) {
+            badgeEl.textContent = isActive ? provName.toUpperCase().replace('-', '') : (d.has_api_key ? 'PAUSED' : 'OFF');
+            badgeEl.classList.toggle('active', isActive);
+        }
+        if (pillEl) {
+            pillEl.textContent = isActive ? 'Active' : (d.has_api_key ? 'Paused' : 'Inactive');
+            pillEl.classList.toggle('active', isActive);
+        }
+        if (subEl) {
+            subEl.textContent = isActive
+                ? (acctTxt || `${provName} • Instant 4K Cloud Active`)
+                : (d.has_api_key ? `${provName} • Key Saved (Disabled)` : 'Optional • Real-Debrid / TorBox / AllDebrid');
+        }
+        if (sumEl && isActive && acctTxt) {
+            sumEl.textContent = `${acctTxt}. Cached 4K & HD links will play first with <1s start and instant seek.`;
+        } else if (sumEl && !d.has_api_key) {
+            sumEl.textContent = 'Optional upgrade: Connect Real-Debrid, TorBox, or AllDebrid so old & new 4K movies play in <1 sec with zero buffering and instant seek. If disabled or not cached, StreamHub automatically uses your normal free mirrors.';
+        }
+    }
+
+    async function saveDebridPrefsOnly() {
+        const enChk = document.getElementById('setDebridEnabled');
+        const coChk = document.getElementById('setDebridCachedOnly');
+        const msSel = document.getElementById('setDebridMaxSizeGb');
+        const payload = {
+            debrid: {
+                enabled: enChk ? Boolean(enChk.checked) : true,
+                provider: selectedDebridProviderUi,
+                cached_only: coChk ? Boolean(coChk.checked) : true,
+                max_size_gb: msSel ? parseInt(msSel.value, 10) : 35
+            }
+        };
+        try {
+            const resp = await fetch('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await resp.json();
+            if (data && data.success) {
+                userSettingsState = data;
+                renderDebridUi(data.debrid);
+                showToast('Debrid preferences saved', 'ok');
+            }
+        } catch (e) {}
+    }
+
+    async function saveAndTestDebridSettings() {
+        const keyInp = document.getElementById('setDebridApiKey');
+        const btn = document.getElementById('btnSaveTestDebrid');
+        const box = document.getElementById('debridVerifyResultBox');
+        const rawKey = (keyInp && keyInp.value ? keyInp.value : '').trim();
+        if (!rawKey) {
+            showToast('Please paste your Debrid API token first', 'err');
+            return;
+        }
+        if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+        try {
+            await saveDebridPrefsOnly();
+            const resp = await fetch('/api/debrid/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ provider: selectedDebridProviderUi, api_key: rawKey, save: true })
+            });
+            const data = await resp.json();
+            if (box) {
+                box.style.display = 'block';
+                if (data && data.success && data.valid) {
+                    box.style.background = 'rgba(34,197,94,0.12)';
+                    box.style.border = '1px solid rgba(34,197,94,0.38)';
+                    box.style.color = '#86efac';
+                    box.textContent = (data.status_text || 'Connected successfully') + (data.warning ? ' — ' + data.warning : '');
+                } else {
+                    box.style.background = 'rgba(239,68,68,0.12)';
+                    box.style.border = '1px solid rgba(239,68,68,0.38)';
+                    box.style.color = '#fca5a5';
+                    box.textContent = (data && data.error) || 'Invalid or unreachable Debrid key';
+                }
+            }
+            if (data && data.success && data.valid) {
+                if (data.debrid) renderDebridUi(data.debrid);
+                showToast(data.status_text || 'Debrid Cloud Connected!', 'ok');
+            } else {
+                showToast((data && data.error) || 'Debrid verification failed', 'err');
+            }
+        } catch (e) {
+            showToast('Verification failed: ' + e.message, 'err');
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Verify & Save API Key'; }
+        }
+    }
+
+    async function clearDebridSettings() {
+        const box = document.getElementById('debridVerifyResultBox');
+        try {
+            const resp = await fetch('/api/debrid/clear', { method: 'POST' });
+            const data = await resp.json();
+            if (data && data.success) {
+                userSettingsState = data;
+                renderDebridUi(data.debrid);
+                if (box) box.style.display = 'none';
+                showToast('Debrid API key removed', 'ok');
+            }
+        } catch (e) {
+            showToast('Failed to remove Debrid key', 'err');
+        }
     }
 
     function closeSettingsModal() {
@@ -16908,20 +18078,25 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             applyAndroidApkUpdateNow();
             return;
         }
+        const updSnapshot = pendingUpdateInfo;
         closeStartupUpdateModal(false);
-        openUpdateModal(false);
-        if (!onAndroid && pendingUpdateInfo.download_url) {
+        openUpdateModal(false, updSnapshot);
+        if (!onAndroid && updSnapshot.download_url) {
             setTimeout(() => applyAppUpdateNow(), 180);
         }
     }
 
-    function openUpdateModal(fromSettings) {
+    function openUpdateModal(fromSettings, preloadedData) {
         dismissIntro();
         const ov = document.getElementById('updateModalOverlay');
         _markModalOpened(ov);
         _syncFullPageView();
         const bk = document.getElementById('btnUpdateBackToSettings');
         if (bk) bk.style.display = (fromSettings === false) ? 'inline-flex' : 'inline-flex';
+        if (preloadedData && preloadedData.version) {
+            renderUpdateModalState(preloadedData);
+            return;
+        }
         checkAppUpdate(true, true);
     }
 
@@ -16941,6 +18116,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     function renderUpdateModalState(data) {
         if (!data) return;
+        const updateBusy = Boolean(updatePollTimer);
         const meta = document.getElementById('updateMetaLine');
         const inp = document.getElementById('updateFeedInput');
         const box = document.getElementById('updateStatusBox');
@@ -16958,11 +18134,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             meta.textContent = `v${data.version || '2.5.0'} • ${envLabel}${onAndroid ? '' : (' • ' + (data.libvlc_ready ? '4K libVLC Ready' : 'Web Only'))}`;
         }
         if (inp && !inp.value && data.update_url) inp.value = data.update_url;
-        if (box) {
+        if (box && !updateBusy) {
             box.style.color = data.update_available ? '#6ee7b7' : (data.error ? '#fca5a5' : '#cbd5e1');
             box.textContent = data.error ? ('Check error: ' + data.error) : (data.message || 'Status ready');
         }
-        pendingUpdateInfo = data.update_available ? data : null;
+        if (!updateBusy) pendingUpdateInfo = data.update_available ? data : null;
         const hasAndroidAction = onAndroid && (data.ota_supported || data.apk_download_url);
         const hasPcAction = !onAndroid && data.download_url;
         const showDl = data.update_available && (hasAndroidAction || hasPcAction);
@@ -17003,10 +18179,12 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
         if (applyBtn) {
             if (!onAndroid && data.update_available && data.download_url) {
-                applyBtn.disabled = false;
-                applyBtn.textContent = `Download & Install v${data.latest_version || ''}`;
+                if (!updateBusy) {
+                    applyBtn.disabled = false;
+                    applyBtn.textContent = `Download & Install v${data.latest_version || ''}`;
+                }
                 applyBtn.style.display = 'block';
-            } else {
+            } else if (!updateBusy) {
                 applyBtn.style.display = 'none';
             }
         }
@@ -18916,6 +20094,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             url = qp.get('url', [''])[0]
             fast_mode = qp.get('fast', ['0'])[0].strip().lower() in ('1', 'true', 'yes')
             res = _get_movie_details_cached(url, decode_gm=(not fast_mode)) or parse_movie_details(url, decode_gm=(not fast_mode))
+            res = _merge_debrid_into_movie_details(res, post_url=url)
             self._json(res)
             return
 
@@ -19066,6 +20245,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         # User Settings & Private Offline Downloads APIs
         if path == '/api/settings':
             self._json(get_user_settings())
+            return
+
+        if path == '/api/debrid/status':
+            self._json({"success": True, "debrid": get_debrid_config(include_secret=False)})
             return
 
         if path == '/api/coming_soon':
@@ -19281,6 +20464,27 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             try:
                 body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
                 self._json(save_user_settings(body))
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/debrid/test':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                res = verify_debrid_account(
+                    provider=body.get('provider', ''),
+                    api_key=body.get('api_key', ''),
+                    save_on_success=bool(body.get('save', True)),
+                )
+                self._json(res, status=200 if res.get('success') else 400)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/debrid/clear':
+            try:
+                res = save_user_settings({"debrid": {"clear_api_key": True, "enabled": False}})
+                self._json(res)
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
             return
@@ -19789,6 +20993,8 @@ def _resolve_episode_cached(hdhub_link):
     lnk = str(hdhub_link or '').strip()
     if not lnk:
         return None
+    if lnk.startswith('debrid://'):
+        return resolve_debrid_virtual_url(lnk)
     wait_ev = None
     with _EPISODE_CACHE_LOCK:
         hit = _EPISODE_RESOLVE_CACHE.get(lnk)
@@ -19998,6 +21204,16 @@ def _prepare_play_target(body, srv_port=None):
     parent_key_in = str(body.get('parent_key', '') or '').strip()
     next_ep_obj = body.get('next_episode') if isinstance(body.get('next_episode'), dict) else None
     start_sec = max(0, int(body.get('start_time', 0) or 0))
+    imdb_id_in = _extract_imdb_id(body.get('imdb_id', ''))
+    year_in = str(body.get('year', '') or '').strip()
+    season_title_in = str(body.get('season_title', '') or '').strip()
+    season_in = body.get('season', None)
+    episode_in = body.get('episode', None)
+    bypass_debrid = bool(body.get('bypass_debrid', False))
+    debrid_cfg = get_debrid_config(include_secret=False)
+    debrid_active = bool(debrid_cfg.get('active')) and not bypass_debrid
+    resolved_tt = imdb_id_in
+    is_debrid_stream = False
     quality_options = []
     active_quality_label = ''
 
@@ -20087,6 +21303,7 @@ def _prepare_play_target(body, srv_port=None):
                     if ep_list:
                         ep_cur = ep_list[chosen_e_idx]
                         hdhub_link = str(ep_cur.get('link', '') or '').strip()
+                        season_title_in = season_title_in or str(seasons[chosen_s_idx].get('title') or '')
                         ep_label_val = str(ep_cur.get('ep_label', '') or f"Ep {chosen_e_idx + 1}")
                         parent_key_in = parent_key_in or movie_permalink
                         media_key_in = f"{movie_permalink}::ep::{ep_label_val}"
@@ -20097,6 +21314,8 @@ def _prepare_play_target(body, srv_port=None):
                                 'title': title_val,
                                 'hdhub_link': ep_nxt.get('link', ''),
                                 'ep_label': nx_lbl,
+                                'season_title': str(seasons[chosen_s_idx].get('title') or ''),
+                                'imdb_id': resolved_tt,
                                 'media_key': f"{movie_permalink}::ep::{nx_lbl}",
                                 'parent_key': movie_permalink,
                                 'movie_permalink': movie_permalink,
@@ -20108,6 +21327,45 @@ def _prepare_play_target(body, srv_port=None):
             raw_q_source = hb_opts
             if selected_q_id is None:
                 hdhub_link = ''
+
+    explicit_non_debrid_sel = False
+    if selected_q_id is not None and 0 <= selected_q_id < len(raw_q_source):
+        sel_q_obj = raw_q_source[selected_q_id] or {}
+        sel_q_lnk = str(sel_q_obj.get('hdhub_link') or sel_q_obj.get('link') or sel_q_obj.get('stream_url') or '').strip()
+        if sel_q_lnk and not sel_q_lnk.startswith('debrid://'):
+            explicit_non_debrid_sel = True
+
+    if not is_offline_local and not stream_url and debrid_active and not explicit_non_debrid_sel:
+        if not (not allow_4k_cur and _is_4khdhub_url(movie_permalink)):
+            is_ser_ctx = bool(ep_label_val or season_in is not None or episode_in is not None or (details_obj and details_obj.get('is_series')))
+            resolved_tt = _resolve_debrid_imdb_id(
+                title=title_val, imdb_id=imdb_id_in, year=year_in,
+                is_series=is_ser_ctx, details_obj=details_obj, movie_permalink=movie_permalink,
+            ) or resolved_tt
+            if resolved_tt and selected_q_id is None and not str(hdhub_link or '').startswith('debrid://') and not any(str((q or {}).get('hdhub_link') or (q or {}).get('link') or '').startswith('debrid://') for q in raw_q_source):
+                try:
+                    deb_ep = _extract_season_episode(
+                        ep_label=ep_label_val, media_key=media_key_in,
+                        season_title=season_title_in, parent_title=title_val,
+                        hdhub_link=hdhub_link, season=season_in, episode=episode_in,
+                    ) if is_ser_ctx else None
+                    deb_cands, _ = _fetch_debrid_candidates(
+                        resolved_tt,
+                        season=deb_ep[0] if deb_ep else None,
+                        episode=deb_ep[1] if deb_ep else None,
+                        pref_quality=pref_quality,
+                        pref_lang=pref_lang,
+                        allow_4k=allow_4k_cur,
+                    )
+                    diverse_deb = _select_diverse_debrid_options(deb_cands, limit=5)
+                    if diverse_deb:
+                        deb_quals = [
+                            {"title": d["title"], "link": d["link"], "fallback_links": [], "is_debrid": True}
+                            for d in diverse_deb
+                        ]
+                        raw_q_source = deb_quals + list(raw_q_source)
+                except Exception:
+                    pass
 
     if raw_q_source:
         quality_options = _build_quality_options_from_list(raw_q_source, active_link=hdhub_link)
@@ -20148,10 +21406,17 @@ def _prepare_play_target(body, srv_port=None):
                         msg4k = "4K Ultra playback requires a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
                         return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
                     cand_indices = playable_non4k[:4]
+                elif exclude_urls:
+                    for q_alt in quality_options:
+                        q_idx_alt = q_alt.get('id')
+                        if q_idx_alt not in cand_indices and not q_alt.get('locked_4k') and q_alt.get('hdhub_link') not in exclude_urls:
+                            cand_indices.append(q_idx_alt)
             if not cand_indices:
-                cand_links = [(0, hdhub_link, '')]
+                cand_links = [(-1 if quality_options else 0, hdhub_link, '')]
             else:
                 cand_links = [(idx_q, quality_options[idx_q]['hdhub_link'], quality_options[idx_q]['short_label']) for idx_q in cand_indices]
+                if hdhub_link and not any(c[1] == hdhub_link for c in cand_links):
+                    cand_links.append((-1, hdhub_link, ''))
         elif quality_options:
             eff_pq = '1080p' if (not allow_4k_cur and pref_quality.lower() in ('4k', '2160p', 'uhd')) else pref_quality
             ranked = _rank_quality_option_indices(
@@ -20173,6 +21438,17 @@ def _prepare_play_target(body, srv_port=None):
             cand_links = [(0, hdhub_link, '')]
         else:
             cand_links = []
+        if quality_options and selected_q_id is None and debrid_active and not explicit_non_debrid_sel and not str(hdhub_link or '').startswith('debrid://'):
+            deb_q_cands = [
+                (qo['id'], qo['hdhub_link'], qo['short_label'])
+                for qo in quality_options
+                if str(qo.get('hdhub_link', '')).startswith('debrid://')
+                and not qo.get('locked_4k')
+                and qo['hdhub_link'] not in exclude_urls
+            ]
+            if deb_q_cands:
+                deb_set = {c[1] for c in deb_q_cands[:4]}
+                cand_links = deb_q_cands[:4] + [c for c in cand_links if c[1] not in deb_set]
         if not cand_links:
             err_detail = (details_obj or {}).get('error') or 'No active stream link found for this movie'
             return None, {"success": False, "message": err_detail}
@@ -20279,6 +21555,12 @@ def _prepare_play_target(body, srv_port=None):
             if not cand_url:
                 last_err = 'No non-excluded active mirrors remaining for this link'
                 continue
+            if r_try.get('is_debrid'):
+                resolved = r_try
+                winning_idx = idx_q
+                hdhub_link = c_link
+                is_debrid_stream = True
+                break
             mirrors_verified_alive = any(
                 bool(m.get('alive')) and str(m.get('url') or '').strip() not in exclude_urls
                 for m in (r_try.get('mirrors') or [])
@@ -20414,6 +21696,9 @@ def _prepare_play_target(body, srv_port=None):
                     final_target = stream_url
             except Exception:
                 final_target = stream_url
+        elif is_debrid_stream and cm == 0:
+            # Debrid CDNs (Real-Debrid/TorBox/AllDebrid) serve 100+ Mbps direct HTTP 206 streams natively
+            final_target = stream_url
         else:
             if cm == 0:
                 sess_obj = get_stream_session(stream_url, seek_url, base_off, sub_sz, cm, backup_urls=backups)
@@ -20527,6 +21812,8 @@ def _prepare_play_target(body, srv_port=None):
         "movie_permalink": movie_permalink,
         "hdhub_link": hdhub_link,
         "offline_id": offline_id,
+        "imdb_id": resolved_tt,
+        "is_debrid": is_debrid_stream,
         "subtitle_file": sub_file,
         "next_episode": next_ep_obj,
         "auto_mode": is_auto_mode,
@@ -21228,6 +22515,7 @@ def get_user_settings():
         "profile": prof,
         "theme": theme,
         "download_prefs": prefs,
+        "debrid": get_debrid_config(include_secret=False),
         "storage": get_offline_storage_summary(prefs),
     }
 
@@ -21281,6 +22569,35 @@ def save_user_settings(body):
             if sq in ("auto", "480p", "720p", "1080p", "4k"):
                 dp["stream_quality"] = sq
         updates["download_prefs"] = dp
+    if isinstance(body.get("debrid"), dict):
+        cur_deb = get_debrid_config(include_secret=True)
+        din = body["debrid"]
+        new_deb = {
+            "enabled": bool(din["enabled"]) if "enabled" in din else cur_deb["enabled"],
+            "provider": str(din.get("provider", cur_deb["provider"]) or "realdebrid").strip().lower(),
+            "api_key": cur_deb["api_key"],
+            "cached_only": bool(din["cached_only"]) if "cached_only" in din else cur_deb["cached_only"],
+            "max_size_gb": cur_deb["max_size_gb"],
+        }
+        if new_deb["provider"] not in _VALID_DEBRID_PROVIDERS:
+            new_deb["provider"] = cur_deb["provider"]
+        if "max_size_gb" in din:
+            try:
+                ms = int(din["max_size_gb"])
+                if ms in (0, 15, 25, 35, 60):
+                    new_deb["max_size_gb"] = ms
+            except Exception:
+                pass
+        if din.get("clear_api_key"):
+            new_deb["api_key"] = ""
+            updates["debrid_account"] = {}
+        elif "api_key" in din:
+            rk = str(din["api_key"] or "").strip()
+            if rk and "****" not in rk:
+                new_deb["api_key"] = rk
+                updates["debrid_account"] = {}
+        updates["debrid"] = new_deb
+        _clear_debrid_caches()
 
     if updates:
         _save_app_config(updates)

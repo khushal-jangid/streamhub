@@ -1831,6 +1831,11 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
             self.assertEqual(manifest["apk_sha256"], _sha256_file(local_apk), "dist/version.json apk_sha256 does not match StreamHub.apk")
             self.assertEqual(int(manifest["apk_size_bytes"]), os.path.getsize(local_apk))
 
+        local_exe = os.path.join(base_dir, "dist", "StreamHub.exe")
+        if os.path.isfile(local_exe):
+            self.assertEqual(manifest["sha256"], _sha256_file(local_exe), "dist/version.json sha256 does not match dist/StreamHub.exe")
+            self.assertEqual(int(manifest["size_bytes"]), os.path.getsize(local_exe))
+
         docs_html = os.path.join(base_dir, "docs", "index.html")
         with open(docs_html, "r", encoding="utf-8") as f:
             html = f.read()
@@ -1838,6 +1843,10 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         apk_dl_url = str(manifest.get("apk_download_url", "") or "")
         self.assertTrue(apk_dl_url, "dist/version.json missing apk_download_url")
         self.assertIn(apk_dl_url, html, "docs/index.html missing exact apk_download_url")
+        self.assertIn(manifest["sha256"], html, "docs/index.html missing exact EXE sha256")
+        exe_dl_url = str(manifest.get("download_url", "") or "")
+        self.assertTrue(exe_dl_url, "dist/version.json missing download_url")
+        self.assertIn(exe_dl_url, html, "docs/index.html missing exact EXE download_url")
 
     def test_netflix_vip_cards_preserve_prices_and_phone_layout(self):
         expected_prices = {"15d": 29, "30d": 49, "3m": 119, "6m": 199, "1y": 349}
@@ -4202,6 +4211,101 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
         ):
             got_gf = app._resolve_gofile_url("https://gofile.io/d/demo12")
         self.assertEqual(got_gf, "https://store1.gofile.io/movie.4k.mkv")
+
+
+class ExeUpdaterAndManifestTests(unittest.TestCase):
+    def test_check_app_update_blocks_stale_exe_tag_loop_on_pc(self):
+        stale_manifest = json.dumps({
+            "version": "3.2.0",
+            "apk_version": "3.2.0",
+            "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
+            "sha256": "d" * 64,
+        }).encode("utf-8")
+
+        class _Resp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self):
+                return stale_manifest
+
+        with (
+            mock.patch.object(app, "APP_VERSION", "2.6.4"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "0"}),
+            mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
+            mock.patch.object(app.urllib.request, "urlopen", return_value=_Resp()),
+        ):
+            res = app.check_app_update()
+
+        self.assertTrue(res.get("success"))
+        self.assertFalse(res.get("update_available"), "PC must not loop downloading an older EXE tag <= APP_VERSION")
+        self.assertEqual(res.get("download_url"), "")
+
+    def test_build_exe_write_release_manifest_preserves_apk_fields_and_repo(self):
+        import hashlib
+        import importlib
+        import build_exe
+
+        importlib.reload(build_exe)
+        with tempfile.TemporaryDirectory() as td:
+            dist_dir = os.path.join(td, "dist")
+            os.makedirs(dist_dir, exist_ok=True)
+            exe_dist = os.path.join(dist_dir, "StreamHub.exe")
+            payload = b"MZ" + b"\x00" * 1024
+            with open(exe_dist, "wb") as f:
+                f.write(payload)
+            expected_sha = hashlib.sha256(payload).hexdigest().lower()
+
+            existing = {
+                "version": "3.2.0",
+                "apk_version": "3.2.0",
+                "exe_version": "2.6.4",
+                "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe",
+                "sha256": "0" * 64,
+                "size_bytes": 123,
+                "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.apk",
+                "apk_sha256": "a" * 64,
+                "apk_size_bytes": 999,
+                "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/streamhub_app.py",
+                "py_sha256": "b" * 64,
+                "min_apk_version_code": 42,
+                "notes": "Keep release notes",
+            }
+            mf_path = os.path.join(dist_dir, "version.json")
+            with open(mf_path, "w", encoding="utf-8") as f:
+                json.dump(existing, f)
+
+            with (
+                mock.patch.object(build_exe, "BASE_DIR", td),
+                mock.patch.object(build_exe, "DIST_DIR", dist_dir),
+            ):
+                build_exe.write_release_manifest()
+
+            with open(mf_path, "r", encoding="utf-8") as f:
+                out = json.load(f)
+
+            self.assertEqual(out["apk_version"], "3.2.0")
+            self.assertEqual(out["apk_sha256"], "a" * 64)
+            self.assertEqual(out["py_sha256"], "b" * 64)
+            self.assertEqual(out["min_apk_version_code"], 42)
+            self.assertEqual(out["exe_version"], app.APP_VERSION)
+            self.assertEqual(out["sha256"], expected_sha)
+            self.assertEqual(out["size_bytes"], len(payload))
+            self.assertIn("khushal-jangid/streamhub", out["download_url"])
+            self.assertNotIn("YOUR_USERNAME", out["download_url"])
+            self.assertTrue(os.path.isfile(os.path.join(td, "StreamHub.exe")))
+
+    def test_startup_update_no_race_and_frozen_ps_script_has_copy_fallback(self):
+        self.assertIn("openUpdateModal(false, updSnapshot)", app.HTML_PAGE)
+        self.assertIn("const updateBusy = Boolean(updatePollTimer);", app.HTML_PAGE)
+
+        with open(app.__file__, "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop", src)
+        self.assertIn("Start-Process -FilePath $dst -WorkingDirectory $wd", src)
+        self.assertIn("Update replace failed:", src)
+        self.assertIn("def _hard_exit():", src)
 
 
 if __name__ == "__main__":
