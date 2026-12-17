@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.2.1")
+        self.assertEqual(app.APP_VERSION, "3.2.2")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -3601,8 +3601,8 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
                 return manifest_bytes
 
         with (
-            mock.patch.object(app, "APP_VERSION", "3.2.0"),
-            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "42"}),
+            mock.patch.object(app, "APP_VERSION", "3.2.1"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "43"}),
             mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
             mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
         ):
@@ -3610,11 +3610,11 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
 
         self.assertTrue(res_old_apk.get("success"))
         self.assertTrue(res_old_apk.get("update_available"))
-        self.assertFalse(res_old_apk.get("ota_supported"), "Pre-v3.2.1 APK (<43) must prompt full APK upgrade to receive Netflix Player UI")
+        self.assertFalse(res_old_apk.get("ota_supported"), "Pre-v3.2.2 APK (<44) must prompt full APK upgrade to receive MKV seek & 4K playback fixes")
 
         with (
-            mock.patch.object(app, "APP_VERSION", "3.2.0"),
-            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "43"}),
+            mock.patch.object(app, "APP_VERSION", "3.2.1"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "44"}),
             mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
             mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
         ):
@@ -4211,6 +4211,84 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
         ):
             got_gf = app._resolve_gofile_url("https://gofile.io/d/demo12")
         self.assertEqual(got_gf, "https://store1.gofile.io/movie.4k.mkv")
+
+    def test_serve_direct_stream_probe_param_does_not_bump_seek_epoch_or_abort_playback(self):
+        sess = app.StreamSession("https://cdn.example.com/movie.mkv", "https://cdn.example.com/movie.mkv")
+        sess.initialized = True
+        sess.total_size = 50_000_000
+        sess.content_type = "video/x-matroska"
+        sess.head_buf = b"\x1a\x45\xdf\xa3" + b"\x00" * 1020
+        sess.note_foreground_seek(2_000_000, is_probe=False)
+        initial_epoch = sess.current_seek_epoch()
+
+        fake_resp = mock.MagicMock()
+        fake_resp.status = 206
+        fake_resp.headers = {"Content-Range": "bytes 25000000-49999999/50000000"}
+        fake_resp.read1 = mock.MagicMock(side_effect=[b"x" * 65536, b""])
+        fake_resp.read = fake_resp.read1
+
+        handler = object.__new__(app.RequestHandler)
+        handler.path = "/api/stream?url=https%3A%2F%2Fcdn.example.com%2Fmovie.mkv&probe=1"
+        handler.headers = {"Range": "bytes=25000000-"}
+        handler.connection = mock.MagicMock()
+        handler.wfile = mock.MagicMock()
+        handler.close_connection = False
+        handler._resp_status = 200
+        handler._resp_has_cl = False
+        handler._resp_has_te = False
+        handler._resp_has_conn = False
+        handler.send_response = mock.MagicMock()
+        handler.send_header = mock.MagicMock()
+        handler.end_headers = mock.MagicMock()
+
+        parsed = app.urllib.parse.urlparse(handler.path)
+        qp = app.urllib.parse.parse_qs(parsed.query)
+        _, stream_params = handler._resolve_stream_request(parsed.path, qp)
+
+        with (
+            mock.patch.object(app, "get_stream_session", return_value=sess),
+            mock.patch.object(sess, "prefetch_ahead") as pf_mock,
+            mock.patch.object(sess, "_stream_subsplit_range") as sub_mock,
+            mock.patch.object(sess, "open_seek_range", return_value=(fake_resp, 206, sess.stream_url)),
+            mock.patch.object(handler, "_stream_parallel_blocks", return_value=None),
+        ):
+            handler._serve_direct_stream(stream_params)
+
+        self.assertEqual(sess.current_seek_epoch(), initial_epoch)
+        self.assertEqual(sess.current_fg_pos(), 2_000_000)
+        pf_mock.assert_not_called()
+        sub_mock.assert_not_called()
+
+    def test_r2_dev_host_limits_parallel_concurrency_and_respects_cooldown(self):
+        r2_dev_url = "https://pub-157aa9e83fc845aea480bba2bcdf55e2.r2.dev/9ae77ab27fbc247864c0bdbcbb684854"
+        sess = app.StreamSession(r2_dev_url, r2_dev_url)
+        sess.total_size = 2_000_000_000
+        # Cloudflare pub-*.r2.dev rate-limits aggressive burst concurrency -> cap subsplit to 1 socket
+        self.assertEqual(sess.compute_parallel_parts(1_048_576, max_parts=6, primary_seek=r2_dev_url), 1)
+        self.assertTrue(sess._is_rate_limited_host_only(r2_dev_url))
+
+        # Verify open_upstream_range waits out short active cooldown before firing a 429 burst
+        app._record_host_rate_limit(r2_dev_url, 0.25)
+        fake_r = mock.MagicMock()
+        fake_r.status = 206
+        with (
+            mock.patch.object(app._HTTP_POOL, "open", return_value=fake_r),
+            mock.patch.object(app.time, "sleep") as sleep_mock,
+        ):
+            resp, st = app.open_upstream_range(r2_dev_url, range_hdr="bytes=0-1023", timeout=5)
+        self.assertEqual(st, 206)
+        sleep_mock.assert_called()
+
+    def test_heavy_4k_parallel_pipeline_scales_without_subsplit_thrash(self):
+        r2_url = "https://c534fe7bae27c24e257b5f60fcaab3a1.r2.cloudflarestorage.com/hub/movie66gb.mkv"
+        sess = app.StreamSession(r2_url, r2_url)
+        sess.total_size = 66 * 1024 * 1024 * 1024
+        sess.record_mirror_bw(r2_url, 1_100_000.0) # ~1.1 MB/s per socket -> must scale lookahead wide instead of micro-splitting!
+        sess._refresh_4k_concurrency()
+        self.assertGreaterEqual(sess.lookahead_blocks(), 16)
+        self.assertGreaterEqual(sess._prefetch_slots_limit(), 12)
+        # Background lookahead should keep 1 socket per 1MB block (no 170KB subsplit stalls per block)
+        self.assertEqual(sess._background_split_parts(r2_url, idx_in_batch=0), 1)
 
 
 class ExeUpdaterAndManifestTests(unittest.TestCase):

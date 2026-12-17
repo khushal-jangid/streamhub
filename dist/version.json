@@ -1,15 +1,15 @@
 {
-    "version": "3.2.1",
-    "apk_version": "3.2.1",
+    "version": "3.2.2",
+    "apk_version": "3.2.2",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.1/StreamHub.apk",
-    "apk_sha256": "3d92cd8830b4c8069517a9e010a209d6371ab9be28ccdedd767c3ff078e2e0eb",
-    "apk_size_bytes": 81125708,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.1/streamhub_app.py",
-    "py_sha256": "d2bafcd8234f472cf03173484344849a51ce29bce35df4cbf291caf5f5503662",
-    "min_apk_version_code": 43,
-    "notes": "v3.2.1 (Netflix-Style Player UI & Smart Live Frame Preview): Redesigned Android video player HUD with Netflix Red seekbar, left interactive brightness slider, flat center transport, 6-action bottom bar, unified 2-column Audio & Subtitles sheet preserving Audio Boost/Sub Sync across engine handoffs, and debounced Seekbar Live Frame Preview."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.2/StreamHub.apk",
+    "apk_sha256": "d8685630f16cc5433b016907bd3dcbcb5ab8207f04e77fa40dc177755b98563a",
+    "apk_size_bytes": 81141324,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.2/streamhub_app.py",
+    "py_sha256": "3417522f86d093f5e96b62231e9246664398a2eab02a726d8628259661978bdf",
+    "min_apk_version_code": 44,
+    "notes": "v3.2.2 (MKV Seek Fix & 66GB+ 4K Remux Buffering Overhaul): Fixed MKV forward/backward seeking restarting at 00:00 via ChainedSeekMatroskaExtractor (resolves chained SeekHead -> EOF Cues) + automatic Cinema Engine fallback; bounded 4K ExoPlayer/Android RAM buffers with dynamic buffer reconfiguration; stabilized .r2.dev rate-limit cooldowns and 4K parallel streaming without jitter; prevented Seekbar Live Frame Preview probes (?probe=1) from aborting active playback."
 }
