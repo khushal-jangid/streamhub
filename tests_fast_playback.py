@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.2.0")
+        self.assertEqual(app.APP_VERSION, "3.2.1")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -3601,8 +3601,8 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
                 return manifest_bytes
 
         with (
-            mock.patch.object(app, "APP_VERSION", "3.1.1"),
-            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "41"}),
+            mock.patch.object(app, "APP_VERSION", "3.2.0"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "42"}),
             mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
             mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
         ):
@@ -3610,11 +3610,11 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
 
         self.assertTrue(res_old_apk.get("success"))
         self.assertTrue(res_old_apk.get("update_available"))
-        self.assertFalse(res_old_apk.get("ota_supported"), "Pre-v3.2.0 APK (<42) must prompt full APK upgrade to receive Media3 ExoPlayer")
+        self.assertFalse(res_old_apk.get("ota_supported"), "Pre-v3.2.1 APK (<43) must prompt full APK upgrade to receive Netflix Player UI")
 
         with (
-            mock.patch.object(app, "APP_VERSION", "3.1.9"),
-            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "42"}),
+            mock.patch.object(app, "APP_VERSION", "3.2.0"),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "43"}),
             mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
             mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
         ):

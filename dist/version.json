@@ -1,15 +1,15 @@
 {
-    "version": "3.2.0",
-    "apk_version": "3.2.0",
+    "version": "3.2.1",
+    "apk_version": "3.2.1",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.apk",
-    "apk_sha256": "96d9c7c1575ae16c4d84012d187e942b18b1e93d5c95808dd17e98d4b0ced15e",
-    "apk_size_bytes": 81057788,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/streamhub_app.py",
-    "py_sha256": "0420aa5b807c1eef04df97e238e7a5408cd3427ce25b4638e761529a22e2e552",
-    "min_apk_version_code": 42,
-    "notes": "v3.2.0 (Full Signed APK + ExoPlayer Media3 Hybrid & 4K Seek Speed Overhaul): Upgraded primary Android playback to ExoPlayer Media3 with 15s-50s adaptive buffering and automatic LibVLC fallback for DTS/TrueHD/advanced subtitle sync; unlocked 6-part foreground & parallel R2/OVH 4K streaming with instant seek socket abort and accurate 262KB probe measurement; added HubCloud T3 Server (OVH S3), Gofile, and Buzzheavier fast resolvers plus competitive auto-mode HLS priority."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.1/StreamHub.apk",
+    "apk_sha256": "3d92cd8830b4c8069517a9e010a209d6371ab9be28ccdedd767c3ff078e2e0eb",
+    "apk_size_bytes": 81125708,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.1/streamhub_app.py",
+    "py_sha256": "d2bafcd8234f472cf03173484344849a51ce29bce35df4cbf291caf5f5503662",
+    "min_apk_version_code": 43,
+    "notes": "v3.2.1 (Netflix-Style Player UI & Smart Live Frame Preview): Redesigned Android video player HUD with Netflix Red seekbar, left interactive brightness slider, flat center transport, 6-action bottom bar, unified 2-column Audio & Subtitles sheet preserving Audio Boost/Sub Sync across engine handoffs, and debounced Seekbar Live Frame Preview."
 }
