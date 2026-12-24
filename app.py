@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.1"
+APP_VERSION = "4.0.2"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -591,7 +591,11 @@ class _PooledHTTPResponse:
         reusable = False
         try:
             rx_dt = max(0.001, time.monotonic() - self._rx_t0)
-            throttled = (self._rx_bytes >= 65536 and rx_dt >= 0.35 and (self._rx_bytes / rx_dt) < 80_000.0)
+            rate = self._rx_bytes / rx_dt
+            throttled = (
+                (self._rx_bytes >= 65536 and rx_dt >= 0.35 and rate < 80_000.0)
+                or (rx_dt >= 1.8 and rate < 120_000.0)
+            )
             reusable = bool(
                 not throttled
                 and conn is not None
@@ -1130,6 +1134,30 @@ def _get_probe_bps(url):
             return hit[1]
     return 0.0
 
+_KNOWN_ZIP_URLS_LOCK = threading.Lock()
+_KNOWN_ZIP_URLS = set()
+
+def _mark_known_zip_url(u):
+    s = str(u or '').strip()
+    if not s:
+        return
+    with _KNOWN_ZIP_URLS_LOCK:
+        if len(_KNOWN_ZIP_URLS) > 512:
+            _KNOWN_ZIP_URLS.clear()
+        _KNOWN_ZIP_URLS.add(s)
+
+def _is_known_zip_url(u):
+    s = str(u or '').strip()
+    if not s:
+        return False
+    try:
+        if urllib.parse.urlparse(s).path.lower().endswith('.zip'):
+            return True
+    except Exception:
+        pass
+    with _KNOWN_ZIP_URLS_LOCK:
+        return s in _KNOWN_ZIP_URLS
+
 def check_link_alive(url, referer=None):
     """Probes whether a stream URL works and measures initial 64KB throughput for mirror ranking."""
     try:
@@ -1149,6 +1177,8 @@ def check_link_alive(url, referer=None):
                     dt = max(0.005, time.monotonic() - t_read)
                     if data:
                         _record_probe_bps(safe_url, len(data) / dt)
+                    if safe_url.lower().split('?')[0].endswith('.zip'):
+                        _mark_known_zip_url(safe_url)
                     return True
             except Exception:
                 return False
@@ -1189,9 +1219,9 @@ def check_link_alive(url, referer=None):
             chunks = []
             got = 0
             read_fn = getattr(resp, 'read1', resp.read)
-            max_wait = 2.2 if is_fast_range else 1.4
+            max_wait = 1.9 if is_fast_range else 1.4
             while got < probe_target:
-                d = read_fn(probe_target - got)
+                d = read_fn(min(32768, probe_target - got))
                 if not d:
                     break
                 if t_rx_first is None:
@@ -1204,6 +1234,10 @@ def check_link_alive(url, referer=None):
             data = b''.join(chunks)
             if b'NotEntitled' in data or b'<Error>' in data or b'downloadQuotaExceeded' in data:
                 return False
+            if data.startswith(b'PK\x03\x04'):
+                _mark_known_zip_url(safe_url)
+                if resp.url:
+                    _mark_known_zip_url(resp.url)
             # Avoid under-reporting fast R2/OVH mirrors when TLS setup or first-packet latency dominates read
             if t_rx_first is not None and got > first_len and (time.monotonic() - t_rx_first) >= 0.015:
                 dt = max(0.005, time.monotonic() - t_rx_first)
@@ -1644,7 +1678,7 @@ class StreamSession:
         return bool(self.total_size and self.total_size >= 8 * 1024 * 1024 * 1024)
 
     def _is_ultra_4k(self):
-        return bool(self.total_size and self.total_size >= 18 * 1024 * 1024 * 1024)
+        return bool(self.total_size and self.total_size >= 40 * 1024 * 1024 * 1024)
 
     def _is_rate_limited_host_only(self, u=''):
         s = str(u or '').lower()
@@ -1652,12 +1686,19 @@ class StreamSession:
 
     def _prefetch_slots_limit(self):
         if self._is_worker_only(self.seek_url or self.stream_url):
-            return 3
+            return 2
         if self._is_rate_limited_host_only(self.seek_url or self.stream_url):
             return 2
-        if self.is_heavy_4k():
+        with self._mirror_bw_lock:
+            known = [float(v) for v in self._mirror_bps.values() if v > 0]
+            top_bps = max(known) if known else 0.0
+        if self._is_ultra_4k() and (top_bps == 0.0 or top_bps >= 550_000.0):
             return 14
-        return 5
+        if _ON_ANDROID_RUNTIME or (0.0 < top_bps < 600_000.0):
+            return 4
+        if self.is_heavy_4k():
+            return 6
+        return 4
 
     def _refresh_4k_concurrency(self):
         target = self._prefetch_slots_limit()
@@ -1669,20 +1710,22 @@ class StreamSession:
         if self._is_ultra_4k():
             return 20
         if self.is_heavy_4k():
-            return 14
+            return 10
         return 8
 
     def _background_split_parts(self, pref_u, idx_in_batch):
         if self._is_worker_only(pref_u) or self._is_rate_limited_host_only(pref_u) or self.is_rate_limited(pref_u):
             return 1
-        # For heavy 4K remuxes, run 14+ parallel 1MB block streams without 170KB sub-split stalls
-        if self.is_heavy_4k():
+        # Ultra-4K remuxes (>40GB) scale wide at 1 socket per 1MB block; severely throttled (<250 KB/s) streams use 2-3 sockets per block
+        if self._is_ultra_4k():
             return 1
         with self._mirror_bw_lock:
             bps_snap = dict(self._mirror_bps)
         top_bps = max(bps_snap.values()) if bps_snap else 0.0
         if 0.0 < top_bps < 250_000.0:
             return 3 if idx_in_batch < 2 else 2
+        if self.is_heavy_4k():
+            return 1
         if (top_bps == 0.0 or top_bps < 1_200_000.0) and idx_in_batch < 3:
             return 2
         return 1
@@ -2374,6 +2417,7 @@ class StreamSession:
                 if st in (200, 206):
                     read_fn = getattr(resp, 'read1', resp.read)
                     first_chunk = True
+                    stalled_out = False
                     while first_got < first_exp:
                         if check_abort and check_abort():
                             break
@@ -2385,6 +2429,20 @@ class StreamSession:
                         first_got += len(d)
                         emitted += len(d)
                         on_bytes(d)
+                        elapsed_s = time.monotonic() - t0
+                        if first_got < first_exp and elapsed_s >= 3.5 and (first_got / elapsed_s) < 20_000.0 and len(cands_all) > 1:
+                            stalled_out = True
+                            break
+                        if first_got < first_exp and elapsed_s >= 7.5:
+                            stalled_out = True
+                            break
+                    if stalled_out:
+                        try:
+                            resp.force_abort()
+                        except Exception:
+                            pass
+                        if used_u and len(cands_all) > 1:
+                            self.mark_mirror_failed(used_u)
         finally:
             self._unregister_epoch_conn(epoch, resp)
         first_dt = max(0.004, time.monotonic() - t0)
@@ -2625,7 +2683,7 @@ class StreamSession:
         rate_limited = self.is_rate_limited(primary_seek) or any(self.is_rate_limited(u) for u in stripe_cands)
         req_blocks = self.lookahead_blocks() if blocks is None else int(blocks)
         if worker_only or r2dev_only:
-            eff_blocks = 1 if worker_only else min(max(1, req_blocks), 2)
+            eff_blocks = 2 if worker_only else min(max(1, req_blocks), 2)
         elif rate_limited:
             eff_blocks = min(max(1, req_blocks), 2)
         else:
@@ -6903,6 +6961,7 @@ def parse_movie_details(post_url, decode_gm=True):
         res = {"success": True, "title": page_title, "meta": meta, "qualities": qualities}
         if not qualities:
             res["error"] = "No active streaming link available for this movie"
+            return res
         with _DETAILS_CACHE_LOCK:
             target_cache[slug] = (time.time(), res)
             while len(target_cache) > 400:
@@ -7439,9 +7498,19 @@ def resolve_hubcloud(input_url):
             {"track_num": 3, "stream_index": 2, "lang": "Multi-Audio", "codec": "Native Switcher", "channels": "Auto", "label": "Track 3: VLC Native Audio Switcher"}
         ]
 
+        # Also detect raw .zip archives from resolved mirror URLs or PK\x03\x04 magic bytes (even when <title> strips .zip)
+        if not is_zip:
+            is_zip = any(
+                _is_known_zip_url(spec[1])
+                for spec in raw_specs
+            ) or any(
+                _is_known_zip_url(m.get('url', ''))
+                for m in mirrors
+            )
+
         # ── Remote ZIP Season Pack Handler (Stream & Seek Episodes Inside .zip Without Full Download!) ──
         if is_zip:
-            zip_candidates = [m for m in mirrors if m['type'] in ('r2', 'r2_dev', 'worker', 'pixeldrain') and m['alive']]
+            zip_candidates = [m for m in mirrors if m['type'] in ('r2', 'r2_dev', 'worker', 'pixeldrain', 'ovh_cdn', 'gofile', 'buzzheavier') and m['alive']]
             if not zip_candidates:
                 zip_candidates = [m for m in mirrors if m['type'] == 'zipdisk' and m['alive']]
 
@@ -19766,9 +19835,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             decomp = zlib.decompressobj(-15)
             sent = 0
+            chunks_sent = 0
+            read_fn = getattr(resp, 'read1', resp.read)
             try:
                 while not decomp.eof:
-                    raw = resp.read(256 * 1024)
+                    raw = read_fn(65536 if chunks_sent < 4 else 262144)
                     if not raw:
                         break
                     out = decomp.decompress(raw)
@@ -19777,6 +19848,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             out = out[:sub_sz - sent]
                         self.wfile.write(out)
                         sent += len(out)
+                        chunks_sent += 1
+                        if chunks_sent <= 4:
+                            self.wfile.flush()
                         if sub_sz and sent >= sub_sz:
                             break
                 tail = decomp.flush()
@@ -19933,7 +20007,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         accept_rng = 'bytes' if can_seek else 'none'
         out_status = 206 if (range_hdr and can_seek) else 200
 
-        raw_tail_win = max(6 * 1024 * 1024, sess.adaptive_tail_bytes(total_sz) + 4 * 1024 * 1024)
+        raw_tail_win = max(16 * 1024 * 1024, sess.adaptive_tail_bytes(total_sz) + 8 * 1024 * 1024)
         tail_probe_win = min(raw_tail_win, max(sess.adaptive_tail_bytes(total_sz), total_sz // 4)) if total_sz else raw_tail_win
         is_tail_probe = bool(total_sz and start_byte >= max(0, total_sz - tail_probe_win))
         is_small_probe = bool(
@@ -21887,7 +21961,7 @@ def _prepare_play_target(body, srv_port=None):
     raw_q_source = list(incoming_q_opts)
     if not is_offline_local and not stream_url and movie_permalink and (not raw_q_source or not hdhub_link):
         details_obj = _get_movie_details_cached(movie_permalink, decode_gm=False)
-        if details_obj and not details_obj.get('success') and '404' in str(details_obj.get('error') or ''):
+        if (not _is_4khdhub_url(movie_permalink)) and details_obj and not details_obj.get('success') and '404' in str(details_obj.get('error') or ''):
             try:
                 raw_hint = title_val if (title_val and title_val != 'StreamHub Cinema') else urllib.parse.urlparse(movie_permalink).path.strip('/').replace('-', ' ')
                 s_m = re.search(r'\b(?:season|s)\s*0*(\d+)\b', raw_hint, re.I)
@@ -22272,6 +22346,11 @@ def _prepare_play_target(body, srv_port=None):
                         fallback_first = (r_try, idx_q, c_link)
                     last_err = 'Server returned 403 / timeout — trying alternate mirror'
                     continue
+            if cand_cm == 8 and is_auto_mode and len(cand_links) > 1:
+                if fallback_first is None:
+                    fallback_first = (r_try, idx_q, c_link)
+                last_err = 'Compressed ZIP stream (unseekable) — trying direct stream'
+                continue
             is_gcdn_unseekable = ('googleusercontent.com' in cand_url.lower() and not cand_seek)
             if is_gcdn_unseekable and len(cand_links) > 1:
                 gcdn_bps = float(next((m.get('bps') or 0.0 for m in (r_try.get('mirrors') or []) if str(m.get('url') or '').strip() == cand_url), 0.0) or _get_probe_bps(cand_url) or 0.0)

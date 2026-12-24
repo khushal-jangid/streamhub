@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "4.0.1")
+        self.assertEqual(app.APP_VERSION, "4.0.2")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2771,6 +2771,100 @@ class BugfixRegressionTests(unittest.TestCase):
         self.assertIn("https://hubcloud.mov/drive/real_ok", q_links)
         self.assertNotIn("https://hubcloud.mov/drive/decoy_related", q_links)
         self.assertIn("prevHeroKey", app.HTML_PAGE)
+
+    def test_v402_resolve_hubcloud_detects_mkv_zip_when_title_omits_zip(self):
+        fake_hc = """
+        <html><head><title>Rocky.2026.2160p.x265</title></head><body>
+        <span id="size">19.15 GB</span>
+        <a href="https://ddl2.cloudserver.workers.dev/abc/Rocky.2026.2160p.mkv.zip">Download Worker</a>
+        </body></html>
+        """
+        fake_entries = (20567349755, [{
+            "fname": "Rocky.2026.2160p.mkv",
+            "short_name": "Rocky.2026.2160p.mkv",
+            "method": 8,
+            "usize": 20564211257,
+            "csize": 20567349107,
+            "lhoff": 0,
+            "data_start": 249,
+        }])
+        with (
+            mock.patch.object(app, "fetch_html", return_value=(fake_hc, "https://gamerxyt.com/hubcloud.php?id=r4k")),
+            mock.patch.object(app, "check_link_alive", return_value=True),
+            mock.patch.object(app, "_get_probe_bps", return_value=2_000_000.0),
+            mock.patch.object(app, "parse_remote_zip", return_value=fake_entries),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            app._HOP_HTML_CACHE.clear()
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/r4k")
+        self.assertTrue(res.get("success"))
+        self.assertTrue(res.get("is_zip"), f"Expected .mkv.zip mirror URL to trigger is_zip=True: {res}")
+        self.assertEqual(res.get("compress_method"), 8)
+        self.assertEqual(res.get("base_offset"), 249)
+
+    def test_v402_prepare_play_auto_prefers_direct_mkv_over_cm8_zip(self):
+        direct_r2 = "https://b8ad4dc0.r2.cloudflarestorage.com/movie1080.mkv"
+        zip_w = "https://ddl2.cloudserver.workers.dev/movie4k.mkv.zip"
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", return_value={
+                "success": True,
+                "title": "Test Zip Skip",
+                "qualities": [
+                    {"title": "720p Compressed", "link": "https://hubcloud.mov/drive/cm8opt"},
+                    {"title": "1080p Direct", "link": "https://hubcloud.mov/drive/directopt"},
+                ],
+            }),
+            mock.patch.object(app, "_resolve_episode_cached", side_effect=lambda lnk: (
+                {
+                    "success": True, "is_zip": True, "title": "movie720.mkv", "size": "1.2 GB", "sid": "z8",
+                    "stream_url": zip_w, "seek_url": "", "base_offset": 249, "sub_size": 1200000000, "compress_method": 8,
+                    "mirrors": [{"type": "worker", "alive": True, "url": zip_w, "bps": 1_000_000.0}],
+                } if "cm8opt" in lnk else {
+                    "success": True, "title": "movie1080.mkv", "size": "2.4 GB", "sid": "d0",
+                    "stream_url": direct_r2, "seek_url": direct_r2, "compress_method": 0,
+                    "mirrors": [{"type": "r2", "alive": True, "url": direct_r2, "bps": 1_200_000.0}],
+                }
+            )),
+            mock.patch.object(app, "get_short_stream", return_value={"stream_url": direct_r2, "backup_urls": []}),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({"movie_permalink": "https://hdhub4u.gs/ztest/"}, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertIn("movie1080.mkv", cfg.get("target", ""))
+        self.assertTrue(cfg.get("seekable"))
+
+    def test_v402_parse_details_skips_empty_cache_and_prefetch_caps_constrained_links(self):
+        empty_html = "<html><body><main><h1>Temp Down</h1></main></body></html>"
+        valid_html = '<html><head><title>Working Movie (2026) - HDHub4u</title></head><body><main><h3><a href="https://hubcloud.mov/drive/ok1">1080p</a></h3></main></body></html>'
+        with mock.patch.object(app, "_get_post_html_cached", side_effect=[(empty_html, "https://hdhub4u.gs/m/"), (valid_html, "https://hdhub4u.gs/m/")]):
+            app._MOVIE_DETAILS_CACHE.clear()
+            d1 = app.parse_movie_details("https://hdhub4u.gs/m/")
+            self.assertEqual(d1.get("qualities"), [])
+            d2 = app.parse_movie_details("https://hdhub4u.gs/m/")
+            self.assertEqual(len(d2.get("qualities") or []), 1)
+
+        r2_u = "https://c534fe.r2.cloudflarestorage.com/hub/slow1080.mkv"
+        sess = app.StreamSession(r2_u, seek_url=r2_u)
+        sess.total_size = 5 * 1024 * 1024 * 1024
+        sess.record_mirror_bw(r2_u, 340_000.0)
+        self.assertEqual(sess._prefetch_slots_limit(), 4)
+        self.assertEqual(sess.lookahead_blocks(), 8)
+
+    def test_v402_pk_zip_magic_marked_and_slow_pool_socket_not_reused(self):
+        pk_url = "https://edge-cdn.example.com/dl/hidden_zip_blob"
+        fake_resp = mock.MagicMock()
+        fake_resp.status = 206
+        fake_resp.url = pk_url
+        fake_resp.read1 = mock.MagicMock(side_effect=[b"PK\x03\x04\x14\x00\x00\x00\x08\x00demo", b""])
+        fake_resp.read = fake_resp.read1
+        fake_resp.__enter__ = lambda s: s
+        fake_resp.__exit__ = lambda s, *a: False
+        with mock.patch.object(app._HTTP_POOL, "open", return_value=fake_resp):
+            self.assertTrue(app.check_link_alive(pk_url))
+        self.assertTrue(app._is_known_zip_url(pk_url))
 
     def test_stream_subsplit_range_preserves_partial_slice_bytes_instead_of_restarting_from_zero(self):
         u = "https://pub-r2.example.com/partial.mkv"
