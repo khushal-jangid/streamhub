@@ -1,15 +1,15 @@
 {
-    "version": "3.2.4",
-    "apk_version": "3.2.4",
+    "version": "4.0.0",
+    "apk_version": "4.0.0",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.4/StreamHub.apk",
-    "apk_sha256": "00dca3cf4ea75efe3f2895783253b22d032248bff6f7ffa7bc33b5e154a9007b",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.0/StreamHub.apk",
+    "apk_sha256": "9455b03bbc1010a2209361786663b2d16e0615661000d21c47d07aff0e3f666f",
     "apk_size_bytes": 81156260,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.4/streamhub_app.py",
-    "py_sha256": "230778d24c47d6538028a7d5b5849782dac163f1a8ab8841dcb79d6ab4691e9c",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.0/streamhub_app.py",
+    "py_sha256": "2d90afe7858030bb761ee577a527012bd9ae932430e5fbd22c3dfb15276a3904",
     "min_apk_version_code": 44,
-    "notes": "v3.2.4 (Remote App Control & Live Notices): Added live Maintenance Mode notice overlay, Force Update Gate, dismissible Home Announcement Banner, and Dynamic Support & Telegram Link managed remotely from VIP Admin via Firestore, with fail-open safety + all v3.2.3 offline download persistence fixes."
+    "notes": "v4.0.0 (Remote App Control & Live Notices): Added live Maintenance Mode notice overlay, Force Update Gate, dismissible Home Announcement Banner, and Dynamic Support & Telegram Link managed remotely from VIP Admin via Firestore, with fail-open safety + all v3.2.3 offline download persistence fixes."
 }
