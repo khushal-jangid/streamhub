@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "4.0.0")
+        self.assertEqual(app.APP_VERSION, "4.0.1")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2582,6 +2582,195 @@ class BugfixRegressionTests(unittest.TestCase):
             res = app.resolve_hubcloud("https://hubcloud.mov/drive/dead_all")
 
         self.assertFalse(res.get("success"), f"Expected dead mirrors to return success=False, got {res}")
+
+    def test_v401_resolve_hubcloud_box_and_token_skips_dummy_negn6f(self):
+        hd_html = '<html><body><a href="https://hubcloud.mov/box/box123">Download Box</a></body></html>'
+        box_html = '<html><body><a href="?t=deadbeef01">Get Links</a></body></html>'
+        tok_html = """
+        <html><head><title>Box Movie 2026.mkv</title></head><body>
+        <span id="size">3.4 GB</span>
+        <a id="pxl-1" href="https://pixeldrain.dev/u/negn6f">Dummy</a>
+        <script>var pxl = "https://pixeldrain.dev/u/JpeLzEm8"; document.getElementById("pxl-1").href = pxl;</script>
+        <a href="https://cdn-east.r2.dev/boxmovie.mkv">Cloudflare R2</a>
+        </body></html>
+        """
+
+        def _fake_fetch(url, referer=None, timeout=8):
+            if "hubdrive" in url:
+                return hd_html, url
+            if "t=deadbeef01" in url:
+                return tok_html, url
+            return box_html, url
+
+        with (
+            mock.patch.object(app, "fetch_html", side_effect=_fake_fetch),
+            mock.patch.object(app, "check_link_alive", return_value=True),
+            mock.patch.object(app, "_get_probe_bps", return_value=4_000_000.0),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            app._HOP_HTML_CACHE.clear()
+            res = app.resolve_hubcloud("https://hubdrive.blog/file/hd999")
+
+        self.assertTrue(res.get("success"), f"Expected /box/?t= resolution to succeed, got {res}")
+        mirror_urls = [m.get("url", "") for m in (res.get("mirrors") or [])]
+        self.assertFalse(any("negn6f" in u.lower() for u in mirror_urls), f"Dummy PixelDrain ID negn6f must be skipped: {mirror_urls}")
+        self.assertTrue(any("JpeLzEm8" in u for u in mirror_urls), f"Expected real PixelDrain link in {mirror_urls}")
+        self.assertTrue(any("cdn-east.r2.dev" in u for u in mirror_urls), f"Expected R2 link in {mirror_urls}")
+
+    def test_v401_extract_hblinks_options_handles_non_heading_buttons(self):
+        html_no_headings = """
+        <div class="entry-content">
+          <p>1080p Hindi [2.1 GB] | <a href="https://hubdrive.blog/file/abc123">HubDrive</a></p>
+          <p>720p Dual Audio | <a href="https://hubcloud.mov/box/xyz999">HubCloud</a></p>
+          <div class="sharedaddy"><a href="https://t.me/channel">Telegram</a></div>
+        </div>
+        """
+        opts = app._extract_hblinks_options(html_no_headings)
+        self.assertEqual(len(opts), 2, f"Expected 2 non-heading links from HBLInks entry-content, got {opts}")
+        links = [o["link"] for o in opts]
+        self.assertIn("https://hubdrive.blog/file/abc123", links)
+        self.assertIn("https://hubcloud.mov/box/xyz999", links)
+        self.assertIn("1080p", opts[0]["title"])
+
+    def test_v401_resolve_hubcloud_rejects_502_hdstream4u_hls_allowing_fallback(self):
+        err_502 = app.urllib.error.HTTPError("https://cdn.hdstream4u.com/502.m3u8", 502, "Bad Gateway", {}, None)
+        with (
+            mock.patch.object(app, "resolve_hdstream4u", return_value="https://cdn.hdstream4u.com/502.m3u8"),
+            mock.patch.object(app.urllib.request, "urlopen", side_effect=err_502),
+        ):
+            app._HOP_HTML_CACHE.clear()
+            dead_res = app.resolve_hubcloud("https://hdstream4u.com/file/dangal_502")
+        self.assertFalse(dead_res.get("success"), f"Dead 502 HLS should fail resolution so fallback runs: {dead_res}")
+
+        r2_ok = "https://pub-dangal.r2.dev/dangal_1080p.mkv"
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", return_value={
+                "success": True,
+                "title": "Dangal (2016)",
+                "qualities": [
+                    {"title": "HDStream4u HLS", "link": "https://hdstream4u.com/file/dangal_502"},
+                    {"title": "1080p [2.5 GB]", "link": "https://hubcloud.mov/drive/dangal_r2"},
+                ],
+            }),
+            mock.patch.object(app, "_resolve_episode_cached", side_effect=lambda u: (
+                {"success": False, "error": "HDStream4u offline"} if "hdstream4u" in u else {
+                    "success": True, "title": "Dangal 1080p", "size": "2.5 GB", "sid": "d1",
+                    "stream_url": r2_ok, "seek_url": r2_ok, "compress_method": 0,
+                    "mirrors": [{"type": "r2_dev", "alive": True, "url": r2_ok, "bps": 3_000_000.0}],
+                }
+            )),
+            mock.patch.object(app, "get_short_stream", return_value={"stream_url": r2_ok, "backup_urls": []}),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({"movie_permalink": "https://hdhub4u.gs/dangal-2016/"}, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertIn("dangal_1080p.mkv", cfg.get("target", ""))
+
+    def test_v401_resolve_gofile_url_uses_active_salt_and_dynamic_fallback(self):
+        app._GOFILE_TOKEN_STATE.clear()
+        seen_wts = []
+        tok = "tok_dyn"
+        tw = int(time.time() // 14400)
+        expected_dyn = app.hashlib.sha256(f"{app.USER_AGENT}::en-US::{tok}::{tw}::abc123deadbeef99".encode("utf-8")).hexdigest()
+        js_body = b'var _s = ["\\x61\\x62\\x63\\x31\\x32\\x33\\x64\\x65\\x61\\x64\\x62\\x65\\x65\\x66\\x39\\x39"];'
+        gf_ok = json.dumps({
+            "status": "ok",
+            "data": {"children": {"f1": {"type": "file", "name": "movie.4k.mkv", "mimetype": "video/x-matroska", "size": 9000000000, "link": "https://store5.gofile.io/movie.4k.mkv"}}},
+        }).encode("utf-8")
+
+        def _fake_open(method, url, headers=None, timeout=5):
+            if "wt.obf.js" in url:
+                r = mock.MagicMock()
+                r.read.return_value = js_body
+                r.__enter__ = lambda s: s
+                r.__exit__ = lambda s, *a: False
+                return r
+            wt = (headers or {}).get("X-Website-Token", "")
+            seen_wts.append(wt)
+            if wt == expected_dyn:
+                r = mock.MagicMock()
+                r.read.return_value = gf_ok
+                r.__enter__ = lambda s: s
+                r.__exit__ = lambda s, *a: False
+                return r
+            raise app.urllib.error.HTTPError(url, 401, "Unauthorized", {}, None)
+
+        with (
+            mock.patch.object(app, "_get_gofile_account_token", return_value=tok),
+            mock.patch.object(app._HTTP_POOL, "open", side_effect=_fake_open),
+        ):
+            got = app._resolve_gofile_url("https://gofile.io/d/dyn123")
+        self.assertEqual(got, "https://store5.gofile.io/movie.4k.mkv")
+        first_expected = app.hashlib.sha256(f"{app.USER_AGENT}::en-US::{tok}::{tw}::12af056dacea0b".encode("utf-8")).hexdigest()
+        self.assertEqual(seen_wts[0], first_expected)
+
+    def test_v401_prepare_play_unwraps_packs_and_recovers_stale_404_permalink(self):
+        ep1_url = "https://pub-pack.r2.dev/substitute_ep1.mkv"
+        seen_links = []
+
+        def _fake_details(url, decode_gm=False):
+            if "old-404" in url:
+                return {"success": False, "error": "HTTP Error 404: Not Found", "qualities": []}
+            return {
+                "success": True,
+                "title": "The Substitute Season 1",
+                "qualities": [{"title": "1080p Pack", "link": "https://hubdrive.blog/packs/sub1080"}],
+            }
+
+        def _fake_resolve(lnk):
+            seen_links.append(lnk)
+            if "/packs/" in lnk:
+                return {
+                    "success": True,
+                    "is_series": True,
+                    "pack_title": "The Substitute",
+                    "seasons": [{"season": "Episodes", "episodes": [{"ep_label": "EP-01", "link": "https://hubdrive.blog/file/ep1_direct"}]}],
+                }
+            return {
+                "success": True, "title": "The Substitute EP01", "size": "1.2 GB", "sid": "sub1",
+                "stream_url": ep1_url, "seek_url": ep1_url, "compress_method": 0,
+                "mirrors": [{"type": "r2_dev", "alive": True, "url": ep1_url, "bps": 4_000_000.0}],
+            }
+
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "is_4k_unlocked", return_value=True),
+            mock.patch.object(app, "get_user_settings", return_value={"download_prefs": {"stream_quality": "auto"}, "profile": {"preferred_language": "Auto"}}),
+            mock.patch.object(app, "_get_movie_details_cached", side_effect=_fake_details),
+            mock.patch.object(app, "search_hdhub4u", return_value=[{"title": "The Substitute (Season 1)", "permalink": "https://hdhub4u.gs/the-substitute-season-1-fixed/"}]),
+            mock.patch.object(app, "_resolve_episode_cached", side_effect=_fake_resolve),
+            mock.patch.object(app, "get_short_stream", return_value={"stream_url": ep1_url, "backup_urls": []}),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            cfg, err = app._prepare_play_target({"movie_permalink": "https://hdhub4u.gs/old-404/", "title": "The Substitute (Season 1)"}, srv_port=5050)
+        self.assertIsNone(err, f"Expected 404 + /packs/ recovery to succeed, got err={err}")
+        self.assertIn("https://hubdrive.blog/file/ep1_direct", seen_links)
+        self.assertIn("substitute_ep1.mkv", cfg.get("target", ""))
+
+    def test_v401_parse_movie_details_sets_title_trims_related_and_preserves_hero_idx(self):
+        fake_post = """
+        <html><head><title>Real Movie (2026) Dual Audio 1080p - HDHub4u</title></head><body><main>
+        <h1>Real Movie (2026)</h1>
+        <div class="entry-content">
+          <h3><a href="https://hubcloud.mov/drive/real_ok">1080p [2.1 GB]</a></h3>
+        </div>
+        <div class="yarpp-related">
+          <h3><a href="https://hubcloud.mov/drive/decoy_related">1080p [1.9 GB]</a></h3>
+        </div>
+        </main></body></html>
+        """
+        with mock.patch.object(app, "_get_post_html_cached", return_value=(fake_post, "https://hdhub4u.gs/real-movie-2026/")):
+            app._MOVIE_DETAILS_CACHE.clear()
+            det = app.parse_movie_details("https://hdhub4u.gs/real-movie-2026/")
+        self.assertTrue(det.get("success"))
+        self.assertIn("Real Movie", det.get("title", ""))
+        q_links = [q.get("link", "") for q in (det.get("qualities") or [])]
+        self.assertIn("https://hubcloud.mov/drive/real_ok", q_links)
+        self.assertNotIn("https://hubcloud.mov/drive/decoy_related", q_links)
+        self.assertIn("prevHeroKey", app.HTML_PAGE)
 
     def test_stream_subsplit_range_preserves_partial_slice_bytes_instead_of_restarting_from_zero(self):
         u = "https://pub-r2.example.com/partial.mkv"

@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.0"
+APP_VERSION = "4.0.1"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -3475,6 +3475,29 @@ def _resolve_buzzheavier_url(bh_url, referer=None):
         print("[Buzzheavier] Resolve note:", e)
     return None
 
+def _fetch_gofile_dynamic_salt():
+    """Fetches GoFile's current wt SHA256 salt from wt.obf.js when static salts fail (throttled)."""
+    now = time.time()
+    with _GOFILE_CACHE_LOCK:
+        last_try = float(_GOFILE_TOKEN_STATE.get('dyn_salt_ts', 0) or 0)
+        if now - last_try < 300.0:
+            return _GOFILE_TOKEN_STATE.get('dyn_salt', '')
+        _GOFILE_TOKEN_STATE['dyn_salt_ts'] = now
+    try:
+        hdrs = {'User-Agent': USER_AGENT, 'Referer': 'https://gofile.io/'}
+        with _HTTP_POOL.open('GET', 'https://gofile.io/js/wt.obf.js', headers=hdrs, timeout=5) as resp:
+            raw = resp.read().decode('utf-8', 'ignore')
+        dec = re.sub(r'\\x([0-9a-fA-F]{2})', lambda m: chr(int(m.group(1), 16)), raw)
+        cands = re.findall(r"['\"]([0-9a-f]{12,20})['\"]", dec)
+        for cand in reversed(cands):
+            with _GOFILE_CACHE_LOCK:
+                _GOFILE_TOKEN_STATE['dyn_salt'] = cand
+                _GOFILE_TOKEN_STATE['salt'] = cand
+            return cand
+    except Exception:
+        pass
+    return ''
+
 def _resolve_gofile_url(gf_url, referer=None):
     """Resolves gofile.io/d/<id> folders into the largest direct video stream URL when accessible."""
     m = re.search(r'gofile\.io/d/([A-Za-z0-9_-]+)', str(gf_url or ''), re.I)
@@ -3489,11 +3512,12 @@ def _resolve_gofile_url(gf_url, referer=None):
     with _GOFILE_CACHE_LOCK:
         cached_salt = _GOFILE_TOKEN_STATE.get('salt', '')
     env_salt = os.environ.get('STREAMHUB_GOFILE_WT_SALT', '').strip()
-    for s in (cached_salt, env_salt, 'gf2026x', '9844d94d963d30', '4fd6sg89d7s6'):
+    for s in (cached_salt, env_salt, '12af056dacea0b', 'gf2026x', '9844d94d963d30', '4fd6sg89d7s6'):
         if s and s not in salts:
             salts.append(s)
     api_u = f"https://api.gofile.io/contents/{cid}?contentFilter=&page=1&pageSize=100&sortField=createTime&sortDirection=1"
-    for salt in salts:
+
+    def _try_salt(salt):
         wt = hashlib.sha256(f"{USER_AGENT}::en-US::{tok}::{tw}::{salt}".encode('utf-8')).hexdigest()
         hdrs = {
             'User-Agent': USER_AGENT, 'X-BL': 'en-US', 'X-Website-Token': wt,
@@ -3520,15 +3544,30 @@ def _resolve_gofile_url(gf_url, referer=None):
                             if sz > best_size:
                                 best_size = sz
                                 best_link = link
-                    if best_link:
-                        return make_safe_url(best_link)
-                    return None
+                    return ('ok', make_safe_url(best_link) if best_link else None)
+                return ('fail', None)
         except urllib.error.HTTPError as he:
             if he.code in (401, 403):
-                continue
-            break
+                return ('auth', None)
+            return ('stop', None)
         except Exception:
-            break
+            return ('stop', None)
+
+    saw_auth = False
+    for salt in salts:
+        status_tag, resolved = _try_salt(salt)
+        if status_tag == 'ok':
+            return resolved
+        if status_tag == 'auth':
+            saw_auth = True
+            continue
+        break
+    if saw_auth:
+        dyn_salt = _fetch_gofile_dynamic_salt()
+        if dyn_salt and dyn_salt not in salts:
+            status_tag, resolved = _try_salt(dyn_salt)
+            if status_tag == 'ok':
+                return resolved
     return None
 
 _MIRROR_RESOLVER_DISPATCH = {
@@ -6765,6 +6804,13 @@ def parse_movie_details(post_url, decode_gm=True):
         html, _ = _get_post_html_cached(post_url, timeout=10, is_4k=False)
         main_m = re.search(r'<main[^>]*>(.*?)</main>', html, re.S | re.I)
         body = main_m.group(1) if main_m else html
+        rel_cut = re.search(
+            r'(?:<div[^>]+class=["\'][^"\']*(?:yarpp-related|related-posts)[^"\']*["\']|<nav[^>]+class=["\'][^"\']*post-navigation[^"\']*["\']|\bid=["\']related["\'])',
+            body,
+            re.I,
+        )
+        if rel_cut:
+            body = body[:rel_cut.start()]
         meta = _extract_hdhub4u_post_meta(body)
 
         if re.search(r'\bEPiSODE\s*\d+|hubdrive\.[^"\']+/packs/', body, re.I):
@@ -6848,7 +6894,13 @@ def parse_movie_details(post_url, decode_gm=True):
             return (tier, bonus)
 
         qualities.sort(key=_rank_4k_sort_key, reverse=True)
-        res = {"success": True, "meta": meta, "qualities": qualities}
+        t_tag_m = re.search(r'<title[^>]*>(.*?)</title>', html, re.S | re.I)
+        page_title = _clean_tag_text(t_tag_m.group(1)) if t_tag_m else ""
+        page_title = re.sub(r'\s*[-–—|]\s*HDHub4u.*$', '', page_title, flags=re.I).strip()
+        if not page_title:
+            h1_m = re.search(r'<h1[^>]*>(.*?)</h1>', body, re.S | re.I)
+            page_title = _clean_tag_text(h1_m.group(1)) if h1_m else ""
+        res = {"success": True, "title": page_title, "meta": meta, "qualities": qualities}
         if not qualities:
             res["error"] = "No active streaming link available for this movie"
         with _DETAILS_CACHE_LOCK:
@@ -6864,17 +6916,38 @@ def _extract_hblinks_options(html):
     """Extracts all playable stream options with clean labels from an HBLInks archive page."""
     candidates = []
     seen = set()
+    _hosts = ('hubcloud', 'hubdrive', 'hubcdn', 'gdflix', 'filepress')
     for hm in re.finditer(r'<h[2-6][^>]*>(.*?)</h[2-6]>', html, re.S | re.I):
         row_txt = _clean_tag_text(hm.group(1))
         for am in re.finditer(r'<a[^>]+href=["\'](https?://[^"\'\s<>]+)["\'][^>]*>(.*?)</a>', hm.group(1), re.S | re.I):
             href = am.group(1).strip()
             atxt = _clean_tag_text(am.group(2))
             lh = href.lower()
-            if href in seen or not any(h in lh for h in ('hubcloud', 'hubdrive', 'hubcdn', 'gdflix', 'filepress')):
+            if href in seen or not any(h in lh for h in _hosts):
                 continue
             seen.add(href)
             host_bonus = 6 if 'hubcloud' in lh else (4 if 'hubdrive' in lh else (2 if 'hubcdn' in lh else 0))
             lbl = row_txt if (row_txt and len(row_txt) > len(atxt)) else (atxt or row_txt or 'HD Stream')
+            candidates.append({'title': lbl, 'link': href, 'host_bonus': host_bonus})
+    if not candidates:
+        ec_m = re.search(r'<div[^>]+class=["\'][^"\']*entry-content[^"\']*["\'][^>]*>(.*)', html, re.S | re.I)
+        scope = ec_m.group(1) if ec_m else html
+        scope = re.split(r'(?:<footer|<div[^>]+class=["\'][^"\']*(?:sharedaddy|yarpp|related)[^"\']*["\'])', scope, maxsplit=1, flags=re.I)[0]
+        for am in re.finditer(r'<a[^>]+href=["\'](https?://[^"\'\s<>]+)["\'][^>]*>(.*?)</a>', scope, re.S | re.I):
+            href = am.group(1).strip()
+            atxt = _clean_tag_text(am.group(2))
+            lh = href.lower()
+            if href in seen or any(x in lh for x in ('/login', '/wp-', 'twitter.com', 't.me', '/tg/')):
+                continue
+            if not any(h in lh for h in _hosts):
+                continue
+            seen.add(href)
+            host_bonus = 6 if 'hubcloud' in lh else (4 if 'hubdrive' in lh else (2 if 'hubcdn' in lh else 0))
+            ctx_left = _clean_tag_text(scope[max(0, am.start() - 180):am.start()]).rstrip(' |\t\r\n:-–—•')
+            ctx_tail = re.split(r'[\n\r|]+', ctx_left)[-1].strip() if ctx_left else ''
+            lbl = atxt or ctx_tail or 'HD Stream'
+            if lbl.lower() in ('download', 'direct link', 'click here', 'hubcloud', 'hubdrive', 'hubcdn', 'gdflix', 'filepress') and ctx_tail and len(ctx_tail) > 3:
+                lbl = f"{ctx_tail} {lbl}".strip()
             candidates.append({'title': lbl, 'link': href, 'host_bonus': host_bonus})
     return candidates
 
@@ -7054,6 +7127,24 @@ def resolve_hubcloud(input_url):
         # Direct HDStream4u HLS (.m3u8) fast stream support
         if 'hdstream4u.com' in input_url:
             m3u8 = resolve_hdstream4u(input_url)
+            tracks = []
+            hls_alive = False
+            if m3u8:
+                try:
+                    m3u8_req = urllib.request.Request(
+                        m3u8,
+                        headers={'User-Agent': USER_AGENT, 'Referer': 'https://hdstream4u.com/'},
+                    )
+                    with urllib.request.urlopen(m3u8_req, timeout=6) as m3u8_resp:
+                        st_code = int(getattr(m3u8_resp, 'status', 200) or 200)
+                        m3u8_txt = m3u8_resp.read(262144).decode('utf-8', errors='ignore')
+                    hls_alive = (200 <= st_code < 400) and ('#EXTM3U' in m3u8_txt or '#EXT-X-' in m3u8_txt)
+                except Exception as e_hls:
+                    print(f"[Resolver] HDStream4u HLS liveness check failed ({m3u8}): {e_hls}")
+                    hls_alive = False
+            if m3u8 and not hls_alive:
+                print(f"[Resolver] Rejecting dead HDStream4u HLS stream: {m3u8}")
+                m3u8 = None
             if m3u8:
                 tracks = parse_m3u8_audio_tracks(m3u8)
                 hls_sid = register_short_stream(m3u8, '', 0, None, -1, 'HDStream4u HLS Stream', 'Adaptive HLS')
@@ -7111,14 +7202,20 @@ def resolve_hubcloud(input_url):
             if lh_cands:
                 return {"success": False, "error": "LinksHub mirrors unreachable"}
 
-        # Step 1: Follow HubDrive -> HubCloud before extracting title/size (HubCloud has clean id="size" and filename)
+        # Step 1: Follow HubDrive -> HubCloud (/drive/ or /box/) before extracting title/size
         pre_hubcloud_html = ''
-        m_hubcloud = re.search(r'href=["\'](https?://hubcloud\.[a-z]+/drive/(?!admin\b|t3dl\.php\b)[^"\'\s]+)["\']', html, re.I)
+        m_hubcloud = re.search(r'href=["\'](https?://(?:[a-z0-9-]+\.)?hubcloud\.[a-z]+/(?:drive|box)/(?!admin\b|t3dl\.php\b)[^"\'\s]+)["\']', html, re.I)
         if m_hubcloud:
             pre_hubcloud_html = html
             target_hubcloud = m_hubcloud.group(1)
             print(f"[Resolver] Followed HubDrive to: {target_hubcloud}")
             html, current_url = _fetch_hop_html_cached(target_hubcloud, referer=input_url, timeout=8)
+        if '/box/' in (current_url or '').lower() and 't=' not in (current_url or '').lower():
+            m_box_tok = re.search(r'href=["\']([^"\'\s]*?(?:/box/[^"\'\s]*?[?&]|[?])t=[^"\'\s]+)["\']', html, re.I)
+            if m_box_tok:
+                box_tok_url = urllib.parse.urljoin(current_url, m_box_tok.group(1).replace('&amp;', '&'))
+                print(f"[Resolver] Followed HubCloud /box/ token: {box_tok_url}")
+                html, current_url = _fetch_hop_html_cached(box_tok_url, referer=current_url, timeout=8)
 
         # Title and file size detection (prefer HubCloud page metadata over HubDrive wrapper CSS/header)
         title_m = re.search(r'<title>(.*?)</title>', html, re.I)
@@ -7183,7 +7280,7 @@ def resolve_hubcloud(input_url):
                 print("[Resolver] Error decoding hubcdn ?r=:", e)
 
         # E. Check for R2 Cloudflare storage links (Native HTTP 206 Range Seeking)
-        for m in re.finditer(r'href=["\'](https?://(?:[a-zA-Z0-9\-_.]+\.r2\.cloudflarestorage\.com|pub-[a-zA-Z0-9]+\.r2\.dev)/[^"\']+)["\']', html):
+        for m in re.finditer(r'href=["\'](https?://(?:[a-zA-Z0-9\-_.]+\.r2\.cloudflarestorage\.com|[a-zA-Z0-9\-_.]+\.r2\.dev)/[^"\']+)["\']', html):
             _queue_spec('r2', make_safe_url(m.group(1).replace('&amp;', '&')), '⚡ [Full Seeking] Cloudflare R2 Server', None, False)
 
         # F. Check for workers.dev links (Match full href first to preserve filenames with spaces!)
@@ -7220,9 +7317,14 @@ def resolve_hubcloud(input_url):
         for m in re.finditer(r'href=["\'](https?://busycdn\.[a-z0-9.-]+/[^"\'\s<>]+)["\']', html, re.I):
             _queue_spec('google_cdn', _html.unescape(m.group(1)), '[10Gbps] Google High-Speed Server (Original 4K 60FPS MKV)', current_url, True)
 
-        # H. Check for PixelDrain links (supports native HTTP 206 seeking)
-        for m in re.finditer(r'href=["\'](https?://pixeldrain\.(?:dev|com)/u/([a-zA-Z0-9]+))["\']', html):
-            pd_api = f"https://pixeldrain.dev/api/file/{m.group(2)}"
+        # H. Check for PixelDrain links (href + JS var assignments; skip GamerXYT dummy template ID)
+        seen_pd_ids = set()
+        for m in re.finditer(r'(https?://pixeldrain\.(?:dev|com|net)/(?:u|api/file)/([a-zA-Z0-9]+))', html, re.I):
+            pd_id = m.group(2)
+            if pd_id.lower() == 'negn6f' or pd_id in seen_pd_ids:
+                continue
+            seen_pd_ids.add(pd_id)
+            pd_api = f"https://pixeldrain.dev/api/file/{pd_id}"
             _queue_spec('pixeldrain', pd_api, '⚡ [Full Seeking] PixelDrain High-Speed Server', None, False)
 
         # I. Check for HubCloud T3 OVH S3 / Gofile / Buzzheavier direct mirrors (also rescue pre-HubCloud page)
@@ -13317,10 +13419,16 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     function _applyHomeHubData(data, fromCache) {
         if (!data || !Array.isArray(data.latest) || !data.latest.length) return false;
+        const prevHeroKey = (heroItems && heroItems[heroIdx]) ? (heroItems[heroIdx].permalink || heroItems[heroIdx].title || '') : '';
         ottHubData = data;
         heroItems = data.latest.filter(x => x.thumbnail).slice(0, 6);
         if (!heroItems.length) heroItems = data.latest.slice(0, 6);
-        heroIdx = 0;
+        if (prevHeroKey) {
+            const matchedIdx = heroItems.findIndex(x => (x.permalink || x.title || '') === prevHeroKey);
+            heroIdx = matchedIdx >= 0 ? matchedIdx : 0;
+        } else {
+            heroIdx = 0;
+        }
         renderHero();
         resumeHeroAuto();
         renderOttRails(data);
@@ -21779,6 +21887,42 @@ def _prepare_play_target(body, srv_port=None):
     raw_q_source = list(incoming_q_opts)
     if not is_offline_local and not stream_url and movie_permalink and (not raw_q_source or not hdhub_link):
         details_obj = _get_movie_details_cached(movie_permalink, decode_gm=False)
+        if details_obj and not details_obj.get('success') and '404' in str(details_obj.get('error') or ''):
+            try:
+                raw_hint = title_val if (title_val and title_val != 'StreamHub Cinema') else urllib.parse.urlparse(movie_permalink).path.strip('/').replace('-', ' ')
+                s_m = re.search(r'\b(?:season|s)\s*0*(\d+)\b', raw_hint, re.I)
+                y_m = re.search(r'\b(19\d{2}|20[0-3]\d)\b', raw_hint)
+                want_s = s_m.group(1) if s_m else None
+                want_y = y_m.group(1) if y_m else None
+                clean_q = re.split(
+                    r'\b(?:season\s*\d+|s\d+|(?:19|20)\d{2}|hdhub4u|webrip|web-dl|hdrip|bluray|dual\s*audio|multi\s*audio|full\s*movie|all\s*episodes|hotstar|netflix|prime|hindi|english|tamil|telugu|2160p|1080p|720p|480p)\b',
+                    raw_hint, maxsplit=1, flags=re.I
+                )[0]
+                q_words = [w for w in re.findall(r'[a-zA-Z0-9]+', clean_q) if len(w) >= 2]
+                if q_words:
+                    rec_q = ' '.join(q_words[:5])
+                    hits = search_hdhub4u(rec_q, page=1, limit=12) or []
+                    core_words = [w.lower() for w in q_words if len(w) >= 3][:4] or [w.lower() for w in q_words[:3]]
+                    for h in hits:
+                        h_url = str(h.get('permalink') or '').strip()
+                        h_title = str(h.get('title') or '').strip()
+                        h_blob = f"{h_title} {h_url}".lower()
+                        if not h_url or h_url.rstrip('/') == movie_permalink.rstrip('/'):
+                            continue
+                        if not all(cw in h_blob for cw in core_words):
+                            continue
+                        if want_s and not re.search(rf'(?:season|s)[-_\s]*0*{re.escape(want_s)}\b', h_blob, re.I):
+                            continue
+                        if want_y and not want_s:
+                            yrs_found = re.findall(r'\b(19\d{2}|20[0-3]\d)\b', h_blob)
+                            if yrs_found and want_y not in yrs_found:
+                                continue
+                        print(f"[PlayPrep] Recovered stale 404 permalink {movie_permalink} -> {h_url}")
+                        movie_permalink = h_url
+                        details_obj = _get_movie_details_cached(movie_permalink, decode_gm=False)
+                        break
+            except Exception as e_rec:
+                print(f"[PlayPrep] 404 permalink recovery note: {e_rec}")
         if details_obj:
             if details_obj.get('title') and (not title_val or title_val == 'StreamHub Cinema'):
                 title_val = details_obj['title']
@@ -22046,6 +22190,24 @@ def _prepare_play_target(body, srv_port=None):
         fallback_first = None
         for idx_q, c_link, _ in cand_links:
             r_try = _resolve_episode_cached(c_link)
+            if r_try and r_try.get('success') and r_try.get('is_series') and not r_try.get('stream_url'):
+                pack_eps = []
+                for s_grp in (r_try.get('seasons') or []):
+                    for ep_item in (s_grp.get('episodes') or []):
+                        if isinstance(ep_item, dict) and ep_item.get('link'):
+                            pack_eps.append(ep_item)
+                if pack_eps:
+                    ep_idx = 0
+                    if episode_in is not None:
+                        try:
+                            ep_idx = max(0, min(len(pack_eps) - 1, int(episode_in) - 1))
+                        except Exception:
+                            ep_idx = 0
+                    ep_link = str(pack_eps[ep_idx].get('link') or '').strip()
+                    if ep_link:
+                        print(f"[PlayPrep] Unwrapping season pack candidate to EP-{ep_idx + 1}: {ep_link}")
+                        c_link = ep_link
+                        r_try = _resolve_episode_cached(c_link)
             if not (r_try and r_try.get('success') and r_try.get('stream_url')):
                 if r_try and r_try.get('error'):
                     last_err = str(r_try.get('error'))

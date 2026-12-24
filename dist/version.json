@@ -1,15 +1,15 @@
 {
-    "version": "4.0.0",
-    "apk_version": "4.0.0",
+    "version": "4.0.1",
+    "apk_version": "4.0.1",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.0/StreamHub.apk",
-    "apk_sha256": "9455b03bbc1010a2209361786663b2d16e0615661000d21c47d07aff0e3f666f",
-    "apk_size_bytes": 81156260,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.0/streamhub_app.py",
-    "py_sha256": "2d90afe7858030bb761ee577a527012bd9ae932430e5fbd22c3dfb15276a3904",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.1/StreamHub.apk",
+    "apk_sha256": "154139da782f74c6e092ae04e5483a05ccb55cb430fde454964824b5454892db",
+    "apk_size_bytes": 81162928,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.1/streamhub_app.py",
+    "py_sha256": "d6cc86b51068406d008a060b1c37b3e41549fef1aea7f5b1288289fa89274b64",
     "min_apk_version_code": 44,
-    "notes": "v4.0.0 (Remote App Control & Live Notices): Added live Maintenance Mode notice overlay, Force Update Gate, dismissible Home Announcement Banner, and Dynamic Support & Telegram Link managed remotely from VIP Admin via Firestore, with fail-open safety + all v3.2.3 offline download persistence fixes."
+    "notes": "v4.0.1 (Playback Reliability & Resolver Fix): Fixed HubCloud /box/ + token redirects, GamerXYT JS PixelDrain extraction & dummy filter, non-heading HBLInks parsing, dead 502 HDStream4u HLS fallback, GoFile active wt salt + dynamic fallback, stale 404 series recovery & /packs/ unwrap, and hero carousel state sync."
 }
