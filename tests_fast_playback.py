@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "4.0.2")
+        self.assertEqual(app.APP_VERSION, "4.0.3")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -5242,6 +5242,74 @@ class ExeUpdaterAndManifestTests(unittest.TestCase):
         self.assertTrue(res.get("fast_worker"))
         self.assertEqual(len(received), 1)
         self.assertEqual(received[0].get("title"), "Instant Movie")
+
+    def test_v403_resolve_hubcloud_promotes_fast_worker_over_throttled_r2(self):
+        fake_html = """
+        <html><head><title>Dune Part Two 2024 4K.mkv</title></head><body>
+        <span id="size">43.94 GB</span>
+        <a href="https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/dune.mkv">FSL Server</a>
+        <a href="https://fast-cdn.workers.dev/hub/dune.mkv">Worker Server</a>
+        </body></html>
+        """
+        r2_u = "https://ea440757db08188919db6927408e5661.r2.cloudflarestorage.com/hub/dune.mkv"
+        w_u = "https://fast-cdn.workers.dev/hub/dune.mkv"
+
+        def _fake_alive(u, referer=None):
+            if "r2.cloudflarestorage.com" in u:
+                app._record_probe_bps(u, 300_000)
+                return True
+            if "workers.dev" in u:
+                app._record_probe_bps(u, 1_316_900)
+                return True
+            return False
+
+        app._HOP_HTML_CACHE.clear()
+        with (
+            mock.patch.object(app, "fetch_html", return_value=(fake_html, "https://hubcloud.mov/drive/dune44")),
+            mock.patch.object(app, "check_link_alive", side_effect=_fake_alive),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/dune44")
+
+        self.assertTrue(res.get("success"))
+        self.assertEqual(res.get("stream_url"), w_u)
+        self.assertEqual(res.get("seek_url"), r2_u)
+
+    def test_v403_resolve_hubcloud_rejects_pending_fallback_dead_worker(self):
+        fake_html = """
+        <html><head><title>Interstellar 2014 23.35 GB.mkv</title></head><body>
+        <span id="size">23.35 GB</span>
+        <a href="https://aws-es.mixis94992.workers.dev/dead/interstellar.mkv">Download File [23.35 GB]</a>
+        </body></html>
+        """
+        app._HOP_HTML_CACHE.clear()
+        with (
+            mock.patch.object(app, "fetch_html", return_value=(fake_html, "https://gamerxyt.com/hubcloud.php?host=hubcloud&id=deadw")),
+            mock.patch.object(app, "check_link_alive", return_value=False),
+            mock.patch.object(app.StreamSession, "warm_async", return_value=None),
+        ):
+            res = app.resolve_hubcloud("https://hubcloud.mov/drive/deadw")
+
+        self.assertFalse(res.get("success"), f"Dead Pending Fallback worker must not return success=True: {res}")
+
+    def test_v403_search_4khdhub_filters_irrelevant_matches(self):
+        fake_cards = [
+            {"title": "Ant-Man Marvel Phase 2", "permalink": "https://4khdhub.one/ant-man-marvel-phase-2/"},
+            {"title": "Street Fighter", "permalink": "https://4khdhub.one/street-fighter/"},
+            {"title": "Stree 2", "permalink": "https://4khdhub.one/stree-2/"},
+            {"title": "K.G.F: Chapter 2", "permalink": "https://4khdhub.one/kgf-chapter-2/"},
+            {"title": "Dune: Part Two", "permalink": "https://4khdhub.one/dune-part-two/"},
+        ]
+        with mock.patch.object(app, "fetch_html", return_value=("<html></html>", "https://4khdhub.one/")), mock.patch.object(app, "_parse_4khdhub_cards", return_value=fake_cards):
+            pushpa_res = app.search_4khdhub("Pushpa 2")
+            stree_res = app.search_4khdhub("Stree 2")
+            kgf_res = app.search_4khdhub("KGF")
+            dune_res = app.search_4khdhub("Dune Part Two")
+
+        self.assertEqual(pushpa_res, [])
+        self.assertEqual([x["title"] for x in stree_res], ["Stree 2"])
+        self.assertEqual([x["title"] for x in kgf_res], ["K.G.F: Chapter 2"])
+        self.assertEqual([x["title"] for x in dune_res], ["Dune: Part Two"])
 
 
 if __name__ == "__main__":

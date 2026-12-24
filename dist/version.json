@@ -1,15 +1,15 @@
 {
-    "version": "4.0.2",
-    "apk_version": "4.0.2",
+    "version": "4.0.3",
+    "apk_version": "4.0.3",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.2/StreamHub.apk",
-    "apk_sha256": "4eb4173278be692fc65ec4f608bbe46c5221ffbcb9b0d63283b8be5426ef4e8a",
-    "apk_size_bytes": 81165584,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.2/streamhub_app.py",
-    "py_sha256": "2dbf77e96640647adeef997cc43ee1e0d7c1a367e9736e01911c9019de42815e",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.3/StreamHub.apk",
+    "apk_sha256": "2827204da80b92bc603f498980f5803c794fef79f0c803fcd5ac342f5eb8ad10",
+    "apk_size_bytes": 81169600,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.3/streamhub_app.py",
+    "py_sha256": "c5577f3dfe4079cfb70dd1910f7edd22e75b7c97f762214748397111b4bbdbe8",
     "min_apk_version_code": 44,
-    "notes": "v4.0.2 (4K & 1080p Speed + Stall Recovery Fix): Fixed unparsed .mkv.zip PKZIP streams, Android ExoPlayer buffering/pre-playback stall detection for Auto quality downgrade, adaptive prefetch concurrency to prevent slow-link congestion collapse, socket trickle-stall failover, 16MB MKV tail probe protection, and empty details cache poisoning."
+    "notes": "v4.0.3 (4K >20GB & 1080p Playback + Dead Mirror Fix): Fixed v4.0.2 14s premature stall blacklisting so large 20GB-65GB 4K & 1080p streams never abort mid-buffer, raised MKV header scan cap to 64KB, lowered LibVLC baseline network caching from 6500ms to 2600ms, rejected dead HTTP 403 quota-exceeded [Pending Fallback] workers instead of launching broken URLs, promoted faster Worker/CDN mirrors over throttled R2, overlapped initial Block 0 prefetch (~2.5x faster 64GB 4K throughput), and filtered irrelevant 4KHub search results."
 }

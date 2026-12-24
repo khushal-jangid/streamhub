@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.2"
+APP_VERSION = "4.0.3"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1158,21 +1158,66 @@ def _is_known_zip_url(u):
     with _KNOWN_ZIP_URLS_LOCK:
         return s in _KNOWN_ZIP_URLS
 
+_PERM_DEAD_WORKERS_LOCK = threading.Lock()
+_PERM_DEAD_WORKERS = OrderedDict()  # {safe_url: expiry_monotonic}
+
+def _mark_perm_dead_worker(url, ttl=180.0):
+    u = str(url or '').strip()
+    if not u:
+        return
+    with _PERM_DEAD_WORKERS_LOCK:
+        _PERM_DEAD_WORKERS[u] = time.monotonic() + ttl
+        _PERM_DEAD_WORKERS.move_to_end(u)
+        while len(_PERM_DEAD_WORKERS) > 256:
+            _PERM_DEAD_WORKERS.popitem(last=False)
+
+def _is_perm_dead_worker(url):
+    u = str(url or '').strip()
+    if not u:
+        return False
+    now_m = time.monotonic()
+    with _PERM_DEAD_WORKERS_LOCK:
+        exp = _PERM_DEAD_WORKERS.get(u)
+        if exp is None:
+            return False
+        if exp <= now_m:
+            _PERM_DEAD_WORKERS.pop(u, None)
+            return False
+        return True
+
+def _is_perm_quota_403_error(exc):
+    if not isinstance(exc, urllib.error.HTTPError):
+        return False
+    if exc.code in (404, 410):
+        return True
+    if exc.code != 403:
+        return False
+    body = ''
+    try:
+        raw = exc.read(512) if getattr(exc, 'fp', None) is not None else b''
+        body = raw.decode('utf-8', errors='ignore').lower()
+    except Exception:
+        body = ''
+    return any(tok in body for tok in ('quota', 'exceeded', 'notentitled', 'error code: 1010'))
+
 def check_link_alive(url, referer=None):
     """Probes whether a stream URL works and measures initial 64KB throughput for mirror ranking."""
     try:
         safe_url = make_safe_url(url)
         t0 = time.monotonic()
         if '.workers.dev/' in safe_url:
+            if _is_perm_dead_worker(safe_url):
+                return False
             # Probe mid-file 32KB range with gentle 2-way hedge so CF worker quota doesn't 429/403
             try:
-                resp, st = open_upstream_range(safe_url, range_hdr='bytes=1048576-1081343', hedges=(2,), timeout=4)
+                resp, st = open_upstream_range(safe_url, range_hdr='bytes=1048576-1081343', hedges=(2,), timeout=5)
                 with resp:
                     if st not in (200, 206):
                         return False
                     t_read = time.monotonic()
                     data = resp.read(32768)
                     if b'NotEntitled' in data or b'<Error>' in data or b'downloadQuotaExceeded' in data:
+                        _mark_perm_dead_worker(safe_url)
                         return False
                     dt = max(0.005, time.monotonic() - t_read)
                     if data:
@@ -1180,6 +1225,10 @@ def check_link_alive(url, referer=None):
                     if safe_url.lower().split('?')[0].endswith('.zip'):
                         _mark_known_zip_url(safe_url)
                     return True
+            except urllib.error.HTTPError as he:
+                if _is_perm_quota_403_error(he):
+                    _mark_perm_dead_worker(safe_url)
+                return False
             except Exception:
                 return False
         range_ok = is_range_capable(safe_url)
@@ -1194,7 +1243,7 @@ def check_link_alive(url, referer=None):
                 or 'buzzheavier' in safe_url
             )
         )
-        probe_target = 131072 if is_fast_range else 65536
+        probe_target = 65536
         headers = {'User-Agent': USER_AGENT}
         _inject_gofile_headers(safe_url, headers)
         if range_ok:
@@ -1202,12 +1251,12 @@ def check_link_alive(url, referer=None):
         if referer and 'r2.cloudflarestorage.com' not in safe_url:
             headers['Referer'] = referer
         try:
-            resp_ctx = _HTTP_POOL.open('GET', safe_url, headers=headers, timeout=5 if is_fast_range else 4, allow_statuses={200, 206})
+            resp_ctx = _HTTP_POOL.open('GET', safe_url, headers=headers, timeout=8 if is_fast_range else 6, allow_statuses={200, 206})
         except urllib.error.HTTPError as he:
             if he.code == 429:
                 _record_host_rate_limit(safe_url, 2.5)
                 time.sleep(0.45)
-                resp_ctx = _HTTP_POOL.open('GET', safe_url, headers=headers, timeout=5, allow_statuses={200, 206})
+                resp_ctx = _HTTP_POOL.open('GET', safe_url, headers=headers, timeout=8, allow_statuses={200, 206})
             else:
                 raise
         with resp_ctx as resp:
@@ -1219,7 +1268,7 @@ def check_link_alive(url, referer=None):
             chunks = []
             got = 0
             read_fn = getattr(resp, 'read1', resp.read)
-            max_wait = 1.9 if is_fast_range else 1.4
+            max_wait = 3.6 if is_fast_range else 2.4
             while got < probe_target:
                 d = read_fn(min(32768, probe_target - got))
                 if not d:
@@ -1229,6 +1278,8 @@ def check_link_alive(url, referer=None):
                     first_len = len(d)
                 chunks.append(d)
                 got += len(d)
+                if got >= 32768 and t_rx_first is not None and (time.monotonic() - t_rx_first) >= 0.35:
+                    break
                 if (time.monotonic() - t0) > max_wait:
                     break
             data = b''.join(chunks)
@@ -3842,6 +3893,44 @@ def get_latest_4k_movies(page=1, category=''):
         print("[4KHub Latest] error:", e)
         return []
 
+def _filter_4khdhub_relevance(query, items):
+    q = (query or '').strip().lower()
+    if not q or not items:
+        return list(items or [])
+    raw_tokens = re.findall(r'[a-z0-9]+', re.sub(r"[.\u2019'`]+", '', q))
+    if not raw_tokens:
+        return list(items)
+    stop = {'the', 'a', 'an', 'of', 'and', 'in', 'to', 'on', 'for', 'with', 'part', 'movie', 'series', '4k', 'uhd', 'hd', 'web'}
+    sig_tokens = [t for t in raw_tokens if len(t) >= 2 and t not in stop] or raw_tokens
+    alpha_tokens = [t for t in sig_tokens if any(c.isalpha() for c in t)]
+    if not alpha_tokens:
+        alpha_tokens = [t for t in raw_tokens if any(c.isalpha() for c in t)]
+    joined_alpha = ''.join(alpha_tokens)
+    filtered = []
+    for it in items:
+        title_s = str((it or {}).get('title') or '')
+        perm_s = str((it or {}).get('permalink') or '')
+        slug_s = urllib.parse.urlparse(perm_s).path.replace('-', ' ').replace('/', ' ')
+        blob = re.sub(r"[.\u2019'`]+", '', f"{title_s} {slug_s}".lower())
+        words = set(re.findall(r'[a-z0-9]+', blob))
+        blob_joined = ''.join(re.findall(r'[a-z0-9]+', blob))
+        # Multi-word compound match (e.g. "Spider Man" -> "Spider-Man" / "SpiderMan") without substring false-positives like "stree" in "street"
+        if len(alpha_tokens) >= 2 and len(joined_alpha) >= 5 and joined_alpha in blob_joined:
+            filtered.append(it)
+            continue
+        if not alpha_tokens:
+            if any(t in words for t in sig_tokens):
+                filtered.append(it)
+            continue
+        hits = 0
+        for tok in alpha_tokens:
+            if tok in words or (len(tok) >= 6 and tok in blob_joined):
+                hits += 1
+        need = len(alpha_tokens) if len(alpha_tokens) <= 2 else (len(alpha_tokens) - 1)
+        if hits >= need:
+            filtered.append(it)
+    return filtered
+
 def search_4khdhub(query, page=1, limit=24):
     """Searches 4khdhub.one for 4K movies and web series."""
     q = (query or '').strip()
@@ -3851,7 +3940,9 @@ def search_4khdhub(query, page=1, limit=24):
         p = max(1, int(page or 1))
         url = f"{FOURK_BASE_URL}/?s={urllib.parse.quote(q)}" if p == 1 else f"{FOURK_BASE_URL}/page/{p}/?s={urllib.parse.quote(q)}"
         html, _ = fetch_html(url, timeout=9)
-        return _parse_4khdhub_cards(html)[:max(1, int(limit or 24))]
+        cards = _parse_4khdhub_cards(html)
+        cards = _filter_4khdhub_relevance(q, cards)
+        return cards[:max(1, int(limit or 24))]
     except Exception as e:
         print("[4KHub Search] error:", e)
         return []
@@ -7615,11 +7706,17 @@ def resolve_hubcloud(input_url):
 
         r2_bps = float((r2_m or {}).get('bps') or 0.0)
         fast_cdn_bps = float((fast_cdn_m or {}).get('bps') or 0.0)
+        worker_bps = float((worker_m or {}).get('bps') or 0.0)
         gcdn_bps = float((google_cdn_m or {}).get('bps') or 0.0)
-        r2_is_throttled = bool(r2_m and 0.0 < r2_bps < 250_000.0)
+        r2_is_throttled = bool(r2_m and 0.0 < r2_bps < 650_000.0)
+        fast_cdn_beats_r2 = bool(r2_is_throttled and fast_cdn_m and fast_cdn_bps >= max(850_000.0, r2_bps * 2.2))
+        worker_beats_r2 = bool(r2_is_throttled and worker_m and worker_m.get('alive') and worker_bps >= max(850_000.0, r2_bps * 2.2))
 
-        # Prefer R2 (or fast OVH/Gofile/Buzzheavier CDN if R2 unavailable or severely throttled), then seekable over Google CDN
-        if r2_m and not (r2_is_throttled and fast_cdn_m and fast_cdn_bps >= 500_000.0) and not (r2_is_throttled and google_cdn_m and (gcdn_bps == 0.0 or gcdn_bps >= 1_200_000.0)):
+        # Prefer R2 (or fast OVH/Gofile/Buzzheavier/Worker CDN if R2 is unavailable or throttled), then seekable over Google CDN
+        if worker_beats_r2 and (not fast_cdn_beats_r2 or worker_bps > fast_cdn_bps):
+            best_stream_url = worker_m['url']
+            seek_stream_url = r2_m['url']
+        elif r2_m and not fast_cdn_beats_r2 and not (r2_is_throttled and google_cdn_m and (gcdn_bps == 0.0 or gcdn_bps >= 1_200_000.0)):
             best_stream_url = r2_m['url']
             seek_stream_url = r2_m['url']
         elif fast_cdn_m:
@@ -7637,12 +7734,8 @@ def resolve_hubcloud(input_url):
             seek_stream_url = worker_m['url']
         else:
             working_mirrors = [m for m in mirrors if m['alive']]
-            pending_fallbacks = [m for m in mirrors if '[Pending Fallback]' in str(m.get('name') or '')]
-            best_stream_url = (
-                working_mirrors[0]['url'] if working_mirrors
-                else (pending_fallbacks[0]['url'] if pending_fallbacks else None)
-            )
-            seek_cand = worker_m or fast_cdn_m or pd_m or r2_m
+            best_stream_url = working_mirrors[0]['url'] if working_mirrors else None
+            seek_cand = next((c for c in (r2_m, fast_cdn_m, worker_m, pd_m) if c and c.get('alive')), None)
             seek_stream_url = seek_cand['url'] if seek_cand else (best_stream_url if (best_stream_url and is_range_capable(best_stream_url)) else None)
 
         if not best_stream_url:
@@ -20108,6 +20201,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             pass
                     if cur_pos <= first_blk_end and (eff_end is None or cur_pos <= eff_end):
                         pipe_ok = False
+                        if not is_client_probe and not is_worker_prim and (eff_end is None or eff_end > first_blk_end):
+                            sess.prefetch_ahead(first_blk_end + 1, range_primary, blocks=min(6, sess.lookahead_blocks()), max_end=max_pf_end, epoch=fg_epoch)
                         for _b0_try in range(2):
                             try:
                                 resp_b0, st_b0, used_b0 = sess.open_seek_range(range_primary, sess.upstream_range(cur_pos, first_blk_end), cur_pos=cur_pos, timeout=6)
