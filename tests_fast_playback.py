@@ -5744,6 +5744,56 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
             self.assertEqual(sess_a._prefetch_slots_limit(), 3)
             self.assertEqual(sess_a.lookahead_blocks(), 4)
 
+    def test_offline_download_language_matching_and_android_continuous_pipe(self):
+        # 1. _offline_match_audio_track must match parse_mkv_media_info schema (track_num/lang/label)
+        tracks = [
+            {"track_num": 1, "stream_num": 2, "lang": "English", "codec": "EAC3", "channels": "5.1", "label": "Track 1: English [EAC3 5.1]"},
+            {"track_num": 2, "stream_num": 3, "lang": "Hindi", "codec": "AAC", "channels": "2.0", "label": "Track 2: Hindi [AAC 2.0]"},
+            {"track_num": 3, "stream_num": 4, "lang": "Tamil", "codec": "AAC", "channels": "2.0", "label": "Track 3: Tamil [AAC 2.0]"},
+        ]
+        self.assertEqual(app._offline_match_audio_track(tracks, "Hindi"), 2)
+        self.assertEqual(app._offline_match_audio_track(tracks, "Tamil"), 3)
+        self.assertEqual(app._offline_match_audio_track(tracks, "English"), 1)
+        # ISO 2-letter code matching with word boundaries (no false match on "china")
+        iso_tracks = [
+            {"track_num": 1, "lang": "zh", "label": "Track 1: China Original"},
+            {"track_num": 2, "lang": "hi", "label": "Track 2: hi [AAC]"},
+        ]
+        self.assertEqual(app._offline_match_audio_track(iso_tracks, "Hindi"), 2)
+        # Legacy {id, name} format still supported
+        self.assertEqual(app._offline_match_audio_track([{"id": 1, "name": "English"}, {"id": 2, "name": "Hindi"}], "Hindi"), 2)
+
+        # 2. _prepare_play_target must pass saved offline language & recomputed track_num
+        fake_entry = {
+            "id": "dl_lang_test",
+            "title": "Test Dual Audio Movie",
+            "language": "Hindi",
+            "quality_label": "720p HD",
+            "media_key": "mk_lang_test",
+            "status": "completed",
+            "audio_tracks": tracks,
+            "preferred_audio_track": 1,  # simulates previously saved buggy value
+        }
+        with (
+            mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)),
+            mock.patch.object(app, "_get_offline_entry", return_value=fake_entry),
+            mock.patch.object(app, "_offline_item_path", return_value=__file__),
+        ):
+            cfg, err = app._prepare_play_target({"offline_id": "dl_lang_test", "preferred_language": "Auto"}, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertEqual(cfg["preferred_language"], "Hindi")
+        self.assertEqual(cfg["audio_track"], 2)
+
+        # 3. Android continuous pipe stays enabled even on multi-mirror >=450KB/s non-ultra-4K streams
+        u1 = "https://cdn1.example.com/movie.mkv"
+        u2 = "https://cdn2.example.com/movie.mkv"
+        sess_c = app.StreamSession(u1, seek_url=u1, backup_urls=[u2])
+        sess_c.total_size = 4 * 1024 * 1024 * 1024
+        sess_c.record_mirror_bw(u1, 900_000.0)
+        sess_c.record_mirror_bw(u2, 850_000.0)
+        with mock.patch.object(app, "_ON_ANDROID_RUNTIME", True):
+            self.assertTrue(sess_c.should_use_continuous_pipe(u1))
+
 
 if __name__ == "__main__":
     unittest.main()

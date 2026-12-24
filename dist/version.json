@@ -1,15 +1,15 @@
 {
-    "version":  "4.0.8",
-    "apk_version":  "4.0.8",
+    "version":  "4.0.9",
+    "apk_version":  "4.0.9",
     "exe_version":  "3.2.0",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256":  "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes":  88144520,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.8/StreamHub.apk",
-    "apk_sha256":  "3c65ddc3fc47885a586911dfa96028a5b8c75b769200e1849b93660b672dded5",
-    "apk_size_bytes":  82339955,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.8/streamhub_app.py",
-    "py_sha256":  "ec85c81f5674d733b8cc9aa0008aa1a795dc287ef3c0b2c0fe86503dd7ba6b85",
-    "min_apk_version_code":  55,
-    "notes":  "v4.0.8: Deep playback jitter \u0026 slow-seek fix for Android (instant abort on seek for continuous pipes \u0026 recovery sockets, kill stalled zombie sub-split threads before recovery, fast foreground 429 failover, Android Chaquopy thread/socket storm caps, disable remote MediaMetadataRetriever HW decoder contention during scrubbing, raised ExoPlayer buffer headroom for \u003c4GB/old movies, cleared stuck seek spinner, reduced VIP poll during playback)."
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.9/StreamHub.apk",
+    "apk_sha256":  "093f8107f32566218294301504b6f4eb93d884dc8a502e8de6106468fa0d9955",
+    "apk_size_bytes":  82344715,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.9/streamhub_app.py",
+    "py_sha256":  "fe0fcdf4d41c2bf717e56c2a3b5f2985d1799755e5069e2efdd50889cf8d6d3e",
+    "min_apk_version_code":  56,
+    "notes":  "v4.0.9: Fixed offline download audio language mismatch (matched track_num/lang/label + ISO 2/3-letter codes with word boundaries so \u0027hin\u0027 never matches \u0027china\u0027, retroactively fixes existing downloads, sends preferred_language on offline play, smarter download language picker), eliminated persistent Android jitter (MediaCodec async queueing, seamless frame-rate matching, auto dropped-frame handoff to LibVLC, lazy VLC surface attach, Android continuous piping on multi-mirror streams, persisted Engine picker Auto/LibVLC/ExoPlayer in Speed sheet)."
 }

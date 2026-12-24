@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.8"
+APP_VERSION = "4.0.9"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1784,6 +1784,11 @@ class StreamSession:
         # only reject genuinely bounded short probes (< 4MB and ending before EOF).
         if end_byte is not None and end_byte < (self.total_size - 1) and (end_byte - max(0, int(start_byte or 0)) + 1) < 4 * 1024 * 1024:
             return False
+        if _ON_ANDROID_RUNTIME and not self._is_ultra_4k():
+            with self._mirror_bw_lock:
+                top_android_bps = max((float(v) for v in self._mirror_bps.values() if v > 0), default=0.0)
+            if self.is_rate_limited(upstream_u) or self._is_r2_storage(upstream_u) or top_android_bps == 0.0 or top_android_bps >= 450_000.0:
+                return True
         healthy = self.healthy_seek_candidates(upstream_u)
         if len(healthy) > 1:
             with self._mirror_bw_lock:
@@ -19177,8 +19182,23 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 btn.onclick = () => {
                     dlPickerState.selectedLang = lg;
                     if (lg !== 'Auto' && dlPickerState.options.length > 1) {
-                        const matchIdx = dlPickerState.options.findIndex(o => String(o.label || '').toLowerCase().includes(lg.toLowerCase()));
-                        if (matchIdx >= 0) dlPickerState.selectedIdx = matchIdx;
+                        const lgLow = lg.toLowerCase();
+                        const curTag = _inferQualityTag((dlPickerState.options[dlPickerState.selectedIdx] || {}).label || '').res;
+                        let bestI = -1;
+                        let bestS = -9999;
+                        dlPickerState.options.forEach((o, oi) => {
+                            const lblLow = String(o.label || '').toLowerCase();
+                            const is4kOpt = _is4kText(o.label) && !_hasHdNon4kText(o.label);
+                            if (vipState.active && !vipState.allow_4k && is4kOpt) return;
+                            const langMatch = lblLow.includes(lgLow) || (lgLow === 'dual audio' && (lblLow.includes('dual') || (lblLow.includes('hindi') && lblLow.includes('english'))));
+                            if (!langMatch) return;
+                            const optRes = _inferQualityTag(o.label || '').res;
+                            let sc = 10;
+                            if (curTag && optRes === curTag) sc += 6;
+                            if (lblLow.includes('dual')) sc += 2;
+                            if (sc > bestS) { bestS = sc; bestI = oi; }
+                        });
+                        if (bestI >= 0) dlPickerState.selectedIdx = bestI;
                     }
                     renderDownloadPickerChoices();
                 };
@@ -19599,6 +19619,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             offline_id: item.id,
             title: fullTitle,
             audio_track: item.preferred_audio_track || 1,
+            preferred_language: item.language || 'Auto',
             sub_track: 'auto',
             start_time: startSec,
             media_key: item.media_key || item.id,
@@ -23827,6 +23848,10 @@ def _prepare_play_target(body, srv_port=None):
         is_hls = False
         final_target = f"http://127.0.0.1:{use_port}/api/offline_stream?id={urllib.parse.quote(offline_id, safe='')}"
         title_val = str(body.get('title') or (offline_entry or {}).get('title') or 'Offline Movie')
+        off_lang = str((offline_entry or {}).get('language') or '').strip()
+        req_lang_raw = str(body.get('preferred_language') or '').strip()
+        if off_lang and off_lang.lower() != 'auto' and (not req_lang_raw or req_lang_raw.lower() == 'auto'):
+            pref_lang = off_lang
         hls_base_ms = 0
         hls_intra_sec = 0.0
         hls_total_ms = 0
@@ -23943,7 +23968,11 @@ def _prepare_play_target(body, srv_port=None):
                 0
             ).warm_async()
 
-    pref_track = int(body.get('audio_track') or (offline_entry or {}).get('preferred_audio_track') or 1)
+    if is_offline_local and offline_entry and (offline_entry.get('audio_tracks') or []):
+        matched_off_trk = _offline_match_audio_track(offline_entry.get('audio_tracks'), pref_lang or offline_entry.get('language'))
+        pref_track = int(matched_off_trk or body.get('audio_track') or offline_entry.get('preferred_audio_track') or 1)
+    else:
+        pref_track = int(body.get('audio_track') or (offline_entry or {}).get('preferred_audio_track') or 1)
     media_key_val = str(media_key_in or (offline_entry or {}).get('media_key') or offline_id or movie_permalink or sid_val or title_val or '')
 
     return {
@@ -25772,24 +25801,55 @@ def _offline_match_audio_track(audio_tracks, desired_lang):
     if not dl or dl in ("auto", "dual audio", "dual"):
         return 1
     aliases = {
-        "hindi": ("hindi", "hin"),
-        "english": ("english", "eng"),
-        "tamil": ("tamil", "tam"),
-        "telugu": ("telugu", "tel"),
-        "malayalam": ("malayalam", "mal"),
-        "kannada": ("kannada", "kan"),
-        "bengali": ("bengali", "ben", "bangla"),
-        "punjabi": ("punjabi", "pan"),
-        "marathi": ("marathi", "mar"),
+        "hindi": ("hindi", "hin", "hi"),
+        "english": ("english", "eng", "en"),
+        "tamil": ("tamil", "tam", "ta"),
+        "telugu": ("telugu", "tel", "te"),
+        "malayalam": ("malayalam", "mal", "ml"),
+        "kannada": ("kannada", "kan", "kn"),
+        "bengali": ("bengali", "bangla", "ben", "bn"),
+        "punjabi": ("punjabi", "pan", "pa"),
+        "marathi": ("marathi", "mar", "mr"),
+        "gujarati": ("gujarati", "guj", "gu"),
+        "urdu": ("urdu", "urd", "ur"),
+        "korean": ("korean", "kor", "ko"),
+        "japanese": ("japanese", "jpn", "ja"),
+        "spanish": ("spanish", "spa", "es"),
+        "french": ("french", "fre", "fra", "fr"),
     }
-    keys = aliases.get(dl, (dl,))
-    for trk in (audio_tracks or []):
-        name = str(trk.get("name") or "").lower()
-        if any(k in name for k in keys):
-            try:
-                return int(trk.get("id") or 1)
-            except Exception:
-                return 1
+    keys = None
+    for full_k, vals in aliases.items():
+        if full_k in dl or dl in vals:
+            keys = vals
+            break
+    if keys is None:
+        keys = (dl,)
+    for idx, trk in enumerate(audio_tracks or []):
+        if not isinstance(trk, dict):
+            continue
+        blob = " ".join(str(trk.get(k) or "") for k in ("lang", "label", "name")).lower()
+        if not blob:
+            continue
+        matched = False
+        for k in keys:
+            if len(k) <= 3:
+                if re.search(rf'(?<![a-z]){re.escape(k)}(?![a-z])', blob):
+                    matched = True
+                    break
+            elif k in blob:
+                matched = True
+                break
+        if matched:
+            for id_key in ("track_num", "id"):
+                val = trk.get(id_key)
+                if val is not None:
+                    try:
+                        iv = int(val)
+                        if iv >= 1:
+                            return iv
+                    except Exception:
+                        pass
+            return idx + 1
     return 1
 
 def note_offline_watch_progress(body, rec=None):
@@ -25857,8 +25917,14 @@ def _probe_mkv_tracks_from_file(fpath):
             if sz > len(head):
                 f.seek(max(len(head), sz - 512 * 1024))
                 tail = f.read(512 * 1024)
-        minfo = parse_mkv_media_info(head, tail)
-        return (minfo or {}).get("audio_tracks") or []
+            minfo = parse_mkv_media_info(head, tail)
+            tracks = (minfo or {}).get("audio_tracks") or []
+            if not tracks and sz > len(head):
+                f.seek(0)
+                head4 = f.read(min(4 * 1024 * 1024, sz))
+                minfo = parse_mkv_media_info(head4, tail)
+                tracks = (minfo or {}).get("audio_tracks") or []
+        return tracks
     except Exception:
         return []
 
@@ -26335,6 +26401,8 @@ def list_offline_downloads():
         now = time.time()
         for it in reversed(items):
             d = dict(it)
+            if d.get("audio_tracks") and str(d.get("language") or "").strip().lower() not in ("", "auto", "dual audio", "dual"):
+                d["preferred_audio_track"] = _offline_match_audio_track(d.get("audio_tracks"), d.get("language"))
             tot = int(d.get("total_bytes") or 0)
             dl = int(d.get("downloaded_bytes") or 0)
             d["pct"] = 100.0 if d.get("status") == "completed" else (round((dl * 100.0) / tot, 1) if tot > 0 else 0.0)
