@@ -5730,19 +5730,24 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
         self.assertEqual(seen_ranges[1][1], req_end)
         self.assertTrue(seen_ranges[1][3])
 
-        # 5. Android runtime caps prevent Chaquopy thread/socket storm across ultra-4K & standard movies
+        # 5. Android runtime caps keep 1 socket/block (no sub-split storm) while unlocking 16 sockets for heavy/4K R2
         u_and = "https://android-cap.example.com/ultra4k.mkv"
         sess_a = app.StreamSession(u_and, seek_url=u_and)
         sess_a.total_size = 60 * 1024 * 1024 * 1024
         sess_a.record_mirror_bw(u_and, 900_000.0)
         with mock.patch.object(app, "_ON_ANDROID_RUNTIME", True):
-            self.assertLessEqual(sess_a._prefetch_slots_limit(), 6)
-            self.assertLessEqual(sess_a.lookahead_blocks(), 10)
+            self.assertEqual(sess_a._prefetch_slots_limit(), 16)
+            self.assertLessEqual(sess_a.lookahead_blocks(), 18)
             self.assertEqual(sess_a._background_split_parts(u_and, 0), 1)
-            self.assertLessEqual(sess_a.compute_parallel_parts(1024 * 1024, max_parts=6, primary_seek=u_and), 3)
+            self.assertLessEqual(sess_a.compute_parallel_parts(1024 * 1024, max_parts=6, primary_seek=u_and), 2)
+            sess_a.total_size = 27 * 1024 * 1024 * 1024
+            self.assertEqual(sess_a._prefetch_slots_limit(), 16)
+            self.assertEqual(sess_a.lookahead_blocks(), 16)
+            sess_a.total_size = 4 * 1024 * 1024 * 1024
+            self.assertEqual(sess_a._prefetch_slots_limit(), 8)
             sess_a.total_size = 2 * 1024 * 1024 * 1024
-            self.assertEqual(sess_a._prefetch_slots_limit(), 3)
-            self.assertEqual(sess_a.lookahead_blocks(), 4)
+            self.assertEqual(sess_a._prefetch_slots_limit(), 5)
+            self.assertEqual(sess_a.lookahead_blocks(), 6)
 
     def test_offline_download_language_matching_and_android_continuous_pipe(self):
         # 1. _offline_match_audio_track must match parse_mkv_media_info schema (track_num/lang/label)
@@ -5784,14 +5789,21 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
         self.assertEqual(cfg["preferred_language"], "Hindi")
         self.assertEqual(cfg["audio_track"], 2)
 
-        # 3. Android continuous pipe stays enabled even on multi-mirror >=450KB/s non-ultra-4K streams
+        # 3. Android must keep R2 on parallel striping (unless 429-limited) & fast non-R2 on continuous pipe
+        u_r2 = "https://abc.r2.cloudflarestorage.com/box/king_27gb.mkv"
+        sess_r2 = app.StreamSession(u_r2, seek_url=u_r2)
+        sess_r2.total_size = 27 * 1024 * 1024 * 1024
+        sess_r2.record_mirror_bw(u_r2, 1_700_000.0)
         u1 = "https://cdn1.example.com/movie.mkv"
         u2 = "https://cdn2.example.com/movie.mkv"
         sess_c = app.StreamSession(u1, seek_url=u1, backup_urls=[u2])
         sess_c.total_size = 4 * 1024 * 1024 * 1024
-        sess_c.record_mirror_bw(u1, 900_000.0)
-        sess_c.record_mirror_bw(u2, 850_000.0)
+        sess_c.record_mirror_bw(u1, 1_500_000.0)
+        sess_c.record_mirror_bw(u2, 1_400_000.0)
         with mock.patch.object(app, "_ON_ANDROID_RUNTIME", True):
+            self.assertFalse(sess_r2.should_use_continuous_pipe(u_r2))
+            sess_r2.note_rate_limited(u_r2, sec=3.0)
+            self.assertTrue(sess_r2.should_use_continuous_pipe(u_r2))
             self.assertTrue(sess_c.should_use_continuous_pipe(u1))
 
 

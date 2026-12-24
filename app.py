@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.9"
+APP_VERSION = "4.0.10"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1329,6 +1329,11 @@ def check_link_alive(url, referer=None):
                 rx_bytes = got
             if got > 0:
                 bps = rx_bytes / dt
+                # Cloudflare R2 serves a misleading 2-12MB/s burst in the first 64KB before throttling each
+                # socket to ~100-350KB/s. Cap tiny probe bps on R2 so mirror ranking keeps PixelDrain/OVH
+                # and parallel striping isn't disabled by a fake burst reading.
+                if ('.r2.cloudflarestorage.com' in safe_url or '.r2.dev/' in safe_url) and got < 262144:
+                    bps = min(bps, 350_000.0)
                 _record_probe_bps(safe_url, bps)
                 if resp.url and resp.url != safe_url:
                     _record_probe_bps(resp.url, bps)
@@ -1784,11 +1789,17 @@ class StreamSession:
         # only reject genuinely bounded short probes (< 4MB and ending before EOF).
         if end_byte is not None and end_byte < (self.total_size - 1) and (end_byte - max(0, int(start_byte or 0)) + 1) < 4 * 1024 * 1024:
             return False
-        if _ON_ANDROID_RUNTIME and not self._is_ultra_4k():
+        if _ON_ANDROID_RUNTIME:
+            # R2 throttles each TCP socket to ~100-350 KB/s (measured 1-sock 0.24MB/s vs 12-sock 4.01MB/s
+            # with zero 429s). Only fall back to 1-socket continuous pipe on R2 if actively 429-limited;
+            # otherwise keep clean 1MB/socket parallel striping for both HD and 27GB+ movies.
+            if self._is_r2_storage(upstream_u):
+                return bool(self.is_rate_limited(upstream_u) and not self._is_ultra_4k())
+            if self.is_heavy_4k():
+                return False
             with self._mirror_bw_lock:
                 top_android_bps = max((float(v) for v in self._mirror_bps.values() if v > 0), default=0.0)
-            if self.is_rate_limited(upstream_u) or self._is_r2_storage(upstream_u) or top_android_bps == 0.0 or top_android_bps >= 450_000.0:
-                return True
+            return top_android_bps >= 1_200_000.0
         healthy = self.healthy_seek_candidates(upstream_u)
         if len(healthy) > 1:
             with self._mirror_bw_lock:
@@ -1816,10 +1827,16 @@ class StreamSession:
         with self._mirror_bw_lock:
             known = [float(v) for v in self._mirror_bps.values() if v > 0]
             top_bps = max(known) if known else 0.0
-        if self._is_ultra_4k() and (top_bps == 0.0 or top_bps >= 550_000.0):
-            return 6 if _ON_ANDROID_RUNTIME else 14
         if _ON_ANDROID_RUNTIME:
-            return 3
+            # 1 socket per 1MB block (no sub-split storm): 16 sockets sustains ~2.8-4.5 MB/s on throttled R2
+            # so 27GB HQ 1080p (~2.42MB/s) & 4K remuxes play smoothly without 429s; smaller movies use 6-8 sockets.
+            if self._is_ultra_4k() or self.is_heavy_4k():
+                return 16
+            if self.total_size and self.total_size >= 3 * 1024 * 1024 * 1024:
+                return 8
+            return 5
+        if self._is_ultra_4k() and (top_bps == 0.0 or top_bps >= 550_000.0):
+            return 14
         if 0.0 < top_bps < 600_000.0:
             return 4
         if self.is_heavy_4k():
@@ -1835,10 +1852,12 @@ class StreamSession:
     def lookahead_blocks(self):
         if _ON_ANDROID_RUNTIME:
             if self._is_ultra_4k():
-                return 10
+                return 18
             if self.is_heavy_4k():
-                return 6
-            return 4
+                return 16
+            if self.total_size and self.total_size >= 3 * 1024 * 1024 * 1024:
+                return 10
+            return 6
         if self._is_ultra_4k():
             return 20
         if self.is_heavy_4k():
@@ -2411,7 +2430,8 @@ class StreamSession:
     def compute_parallel_parts(self, byte_len, max_parts=4, min_chunk=128 * 1024, primary_seek=''):
         """Chooses parallel HTTP range slice count based on measured per-socket mirror speed."""
         if _ON_ANDROID_RUNTIME:
-            max_parts = min(int(max_parts or 1), 3)
+            # Foreground block uses at most 2 sockets so wide 1MB/socket prefetch carries throughput cleanly.
+            max_parts = min(int(max_parts or 1), 2)
         if max_parts <= 1 or byte_len < 384 * 1024 or self._is_worker_only(primary_seek):
             return 1
         if self.is_rate_limited(primary_seek):
@@ -2825,7 +2845,7 @@ class StreamSession:
                     roll_start = ((fg_pos // LRU_BLOCK_SIZE) + 1) * LRU_BLOCK_SIZE
                     if (r_max_end is None or roll_start <= r_max_end) and not self.is_rate_limited(r_seek):
                         with self.lru_lock:
-                            need_roll = (len(self._active_slots) < max(2, self.lookahead_blocks() // 2)) or ((roll_start // LRU_BLOCK_SIZE) not in self.lru and (roll_start // LRU_BLOCK_SIZE) not in self._active_slots)
+                            need_roll = (len(self._active_slots) < self.lookahead_blocks()) or ((roll_start // LRU_BLOCK_SIZE) not in self.lru and (roll_start // LRU_BLOCK_SIZE) not in self._active_slots)
                         if need_roll:
                             self.prefetch_ahead(roll_start, r_seek, blocks=self.lookahead_blocks(), max_end=r_max_end, epoch=roll[0])
 
@@ -2893,7 +2913,7 @@ class StreamSession:
         elif rate_limited:
             eff_blocks = min(max(1, req_blocks), 2)
         else:
-            eff_blocks = min(max(1, req_blocks), 20 if self._is_ultra_4k() else (14 if heavy_4k else 8))
+            eff_blocks = min(max(1, req_blocks), 20 if self._is_ultra_4k() else (16 if heavy_4k else 10))
         cur_epoch = self.current_seek_epoch() if epoch is None else epoch
         base_idx = max(0, int(start_offset) // LRU_BLOCK_SIZE)
         to_fetch = []
@@ -20757,7 +20777,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 cached_blk, slot = sess._start_or_get_block_slot(
                     blk_idx, primary_seek, is_foreground=True, epoch=fg_epoch, fg_abort_fn=_aborted
                 )
-                pf_blocks = 2 if (initial_probe and blk_idx <= 1) else (4 if chunks_written == 0 else sess.lookahead_blocks())
+                pf_blocks = 2 if (initial_probe and blk_idx <= 1 and sess._is_worker_only(primary_seek)) else sess.lookahead_blocks()
 
                 if cached_blk is not None:
                     if blk_off >= len(cached_blk):
@@ -21408,7 +21428,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 if cur_pos < LRU_BLOCK_SIZE:
                     first_blk_end = min(eff_end, LRU_BLOCK_SIZE - 1) if eff_end is not None else (LRU_BLOCK_SIZE - 1)
                     if (eff_end is None or first_blk_end < eff_end) and not (start_byte == 0 and is_worker_prim):
-                        init_pf = 2 if start_byte == 0 else sess.lookahead_blocks()
+                        init_pf = sess.lookahead_blocks() if (sess.is_heavy_4k() or sess._is_r2_storage(range_primary)) else (2 if start_byte == 0 else sess.lookahead_blocks())
                         sess.prefetch_ahead(LRU_BLOCK_SIZE, range_primary, blocks=init_pf, max_end=max_pf_end, epoch=fg_epoch)
                     n_b0_parts = sess.compute_parallel_parts(first_blk_end - cur_pos + 1, max_parts=3 if sess.is_heavy_4k() else 6, min_chunk=128 * 1024, primary_seek=range_primary)
                     if n_b0_parts > 1:
@@ -21444,7 +21464,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     if cur_pos <= first_blk_end and (eff_end is None or cur_pos <= eff_end):
                         pipe_ok = False
                         if not is_client_probe and not is_worker_prim and (eff_end is None or eff_end > first_blk_end):
-                            sess.prefetch_ahead(first_blk_end + 1, range_primary, blocks=min(6, sess.lookahead_blocks()), max_end=max_pf_end, epoch=fg_epoch)
+                            sess.prefetch_ahead(first_blk_end + 1, range_primary, blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
                         for _b0_try in range(2):
                             try:
                                 resp_b0, st_b0, used_b0 = sess.open_seek_range(range_primary, sess.upstream_range(cur_pos, first_blk_end), cur_pos=cur_pos, timeout=6, is_foreground=True, check_abort=_req_abort)
@@ -21565,7 +21585,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 return
             cur_pos += len(lru_hit)
             if not is_tail_probe and not is_client_probe and seek_upstream:
-                sess.prefetch_ahead(cur_pos, seek_upstream or seek_target or '', blocks=min(4, sess.lookahead_blocks()), max_end=max_pf_end, epoch=fg_epoch)
+                sess.prefetch_ahead(cur_pos, seek_upstream or seek_target or '', blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
             if cur_pos > eff_end:
                 return
 
@@ -21636,7 +21656,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if cur_blk_off > 256 * 1024 and not cur_blk_ready_or_active:
                 align_end = min(eff_end, (cur_blk_idx + 1) * LRU_BLOCK_SIZE - 1)
                 if align_end < eff_end:
-                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=min(4, sess.lookahead_blocks()), max_end=max_pf_end, epoch=fg_epoch)
+                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
                 n_prefix_parts = sess.compute_parallel_parts(align_end - cur_pos + 1, max_parts=3 if sess.is_heavy_4k() else 6, min_chunk=128 * 1024, primary_seek=seek_upstream)
                 if n_prefix_parts > 1:
                     prefix_chunks = 0
