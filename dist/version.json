@@ -1,15 +1,15 @@
 {
-    "version": "3.2.2",
-    "apk_version": "3.2.2",
+    "version": "3.2.3",
+    "apk_version": "3.2.3",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.2/StreamHub.apk",
-    "apk_sha256": "d8685630f16cc5433b016907bd3dcbcb5ab8207f04e77fa40dc177755b98563a",
-    "apk_size_bytes": 81141324,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.2/streamhub_app.py",
-    "py_sha256": "3417522f86d093f5e96b62231e9246664398a2eab02a726d8628259661978bdf",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.3/StreamHub.apk",
+    "apk_sha256": "7da29879529eacdb2f8bb5050ba090da7e5fff408ffb7dfcd0642af4d61a4acc",
+    "apk_size_bytes": 81149500,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.3/streamhub_app.py",
+    "py_sha256": "78a3ed12f4e873cc775572ae61834ccc46bb794ceda5ad3476b3193d86d30429",
     "min_apk_version_code": 44,
-    "notes": "v3.2.2 (MKV Seek Fix & 66GB+ 4K Remux Buffering Overhaul): Fixed MKV forward/backward seeking restarting at 00:00 via ChainedSeekMatroskaExtractor (resolves chained SeekHead -> EOF Cues) + automatic Cinema Engine fallback; bounded 4K ExoPlayer/Android RAM buffers with dynamic buffer reconfiguration; stabilized .r2.dev rate-limit cooldowns and 4K parallel streaming without jitter; prevented Seekbar Live Frame Preview probes (?probe=1) from aborting active playback."
+    "notes": "v3.2.3 (Offline Downloads Persistence Fix): Fixed downloaded movies & offline queue disappearing/deleting on OTA or APK updates by pinning offline_movies and offline_downloads.json to persistent app filesDir, setting STREAMHUB_DATA_DIR, and safely migrating any existing downloads from ota/ and Chaquopy AssetFinder folders before update cleanup."
 }

@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.2.2"
+APP_VERSION = "3.2.3"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -21988,6 +21988,196 @@ def _ensure_offline_dir():
         except Exception:
             pass
 
+def _offline_record_sort_key(rec):
+    st = str((rec or {}).get("status") or "").lower()
+    rank = 3 if st == "completed" else (2 if st in ("downloading", "queued", "paused") else (1 if st == "error" else 0))
+    dl_b = int((rec or {}).get("downloaded_bytes") or 0)
+    ts = max(float((rec or {}).get("completed_at") or 0.0), float((rec or {}).get("created_at") or 0.0))
+    return (rank, dl_b, ts)
+
+def _move_file_preserving_larger(src, dst):
+    if not os.path.isfile(src):
+        return False
+    src_sz = os.path.getsize(src)
+    if os.path.exists(dst):
+        try:
+            if os.path.getsize(dst) >= src_sz:
+                os.remove(src)
+                return False
+            os.remove(dst)
+        except Exception:
+            return False
+    try:
+        os.replace(src, dst)
+        return True
+    except Exception:
+        tmp = dst + ".migrating"
+        try:
+            shutil.copyfile(src, tmp)
+            if os.path.getsize(tmp) != src_sz:
+                os.remove(tmp)
+                return False
+            if os.path.exists(dst):
+                os.remove(dst)
+            os.replace(tmp, dst)
+            os.remove(src)
+            return True
+        except Exception:
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except Exception:
+                pass
+            return False
+
+def _migrate_legacy_offline_downloads(target_dir, extra_source_dirs=None):
+    """Move legacy Android offline downloads (ota / Chaquopy AssetFinder) safely into target_dir."""
+    if not target_dir:
+        return {"moved_files": 0, "merged_records": 0}
+    target_real = os.path.realpath(target_dir)
+    target_movies_dir = os.path.join(target_dir, "offline_movies")
+    target_meta_file = os.path.join(target_dir, "offline_downloads.json")
+
+    candidates = []
+    seen_real = {target_real}
+
+    def _add_cand(d):
+        if not d or not os.path.isdir(d):
+            return
+        r = os.path.realpath(d)
+        if r not in seen_real:
+            seen_real.add(r)
+            candidates.append(d)
+
+    for d in (extra_source_dirs or ()):
+        _add_cand(d)
+    _add_cand(os.path.join(target_dir, "ota"))
+    _add_cand(os.path.join(target_dir, "chaquopy", "AssetFinder", "app"))
+    af_root = os.path.join(target_dir, "chaquopy", "AssetFinder")
+    if os.path.isdir(af_root):
+        try:
+            for name in os.listdir(af_root):
+                _add_cand(os.path.join(af_root, name))
+        except Exception:
+            pass
+
+    if not candidates:
+        return {"moved_files": 0, "merged_records": 0}
+
+    moved_files = 0
+    merged_by_id = OrderedDict()
+    legacy_meta_to_remove = []
+    has_legacy_meta = False
+
+    def _merge_list(raw_items):
+        for it in raw_items:
+            if not isinstance(it, dict):
+                continue
+            key = str(it.get("id") or it.get("file_name") or "").strip()
+            if not key:
+                continue
+            cur = merged_by_id.get(key)
+            if cur is None or _offline_record_sort_key(it) > _offline_record_sort_key(cur):
+                merged_by_id[key] = dict(it)
+
+    with _OFFLINE_LOCK:
+        if os.path.isfile(target_meta_file):
+            try:
+                with open(target_meta_file, 'r', encoding='utf-8') as f:
+                    raw = json.load(f)
+                if isinstance(raw, list):
+                    _merge_list(raw)
+            except Exception:
+                pass
+
+        for src_root in candidates:
+            src_movies = os.path.join(src_root, "offline_movies")
+            if os.path.isdir(src_movies):
+                try:
+                    entries = os.listdir(src_movies)
+                except Exception:
+                    entries = []
+                has_content = any(
+                    fn != ".nomedia" and os.path.isfile(os.path.join(src_movies, fn))
+                    for fn in entries
+                )
+                if has_content:
+                    os.makedirs(target_movies_dir, exist_ok=True)
+                    for fn in entries:
+                        fp = os.path.join(src_movies, fn)
+                        if not os.path.isfile(fp):
+                            continue
+                        if fn == ".nomedia":
+                            try:
+                                os.remove(fp)
+                            except Exception:
+                                pass
+                            continue
+                        if _move_file_preserving_larger(fp, os.path.join(target_movies_dir, fn)):
+                            moved_files += 1
+                    nomedia_dst = os.path.join(target_movies_dir, ".nomedia")
+                    if not os.path.exists(nomedia_dst):
+                        try:
+                            with open(nomedia_dst, 'wb') as nf:
+                                nf.write(b'')
+                        except Exception:
+                            pass
+                else:
+                    for fn in entries:
+                        if fn == ".nomedia":
+                            try:
+                                os.remove(os.path.join(src_movies, fn))
+                            except Exception:
+                                pass
+                try:
+                    if not os.listdir(src_movies):
+                        os.rmdir(src_movies)
+                except Exception:
+                    pass
+
+            src_meta = os.path.join(src_root, "offline_downloads.json")
+            if os.path.isfile(src_meta):
+                has_legacy_meta = True
+                try:
+                    with open(src_meta, 'r', encoding='utf-8') as f:
+                        raw_src = json.load(f)
+                    if isinstance(raw_src, list):
+                        _merge_list(raw_src)
+                    legacy_meta_to_remove.append(src_meta)
+                except Exception:
+                    pass
+
+        if has_legacy_meta:
+            if merged_by_id:
+                os.makedirs(target_movies_dir, exist_ok=True)
+                nomedia_dst = os.path.join(target_movies_dir, ".nomedia")
+                if not os.path.exists(nomedia_dst):
+                    try:
+                        with open(nomedia_dst, 'wb') as nf:
+                            nf.write(b'')
+                    except Exception:
+                        pass
+                try:
+                    tmp_meta = target_meta_file + ".tmp"
+                    with open(tmp_meta, 'w', encoding='utf-8') as wf:
+                        json.dump(list(merged_by_id.values()), wf, ensure_ascii=False, indent=2)
+                    os.replace(tmp_meta, target_meta_file)
+                    for old_m in legacy_meta_to_remove:
+                        try:
+                            os.remove(old_m)
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+            else:
+                for old_m in legacy_meta_to_remove:
+                    try:
+                        os.remove(old_m)
+                    except Exception:
+                        pass
+
+    return {"moved_files": moved_files, "merged_records": len(merged_by_id)}
+
 def _offline_item_path(entry, part=False):
     fname = os.path.basename(str((entry or {}).get("file_name") or ""))
     if not fname:
@@ -26001,12 +26191,30 @@ def _launch_edge_app_fallback(url):
 
 def start_android_server(data_dir=None, port=5050):
     """Starts StreamHub's pure-Python HTTP resolver + proxy server inside Android APK."""
-    global _APP_DATA_DIR, _PROGRESS_FILE, _CONFIG_FILE, _ACTIVE_PORT, _SERVER_REF, _DESKTOP_MODE
+    global _APP_DATA_DIR, _PROGRESS_FILE, _CONFIG_FILE, _OFFLINE_DIR, _OFFLINE_META_FILE, _OFFLINE_RECONCILED, _ACTIVE_PORT, _SERVER_REF, _DESKTOP_MODE
     if data_dir:
         _APP_DATA_DIR = str(data_dir)
         os.makedirs(_APP_DATA_DIR, exist_ok=True)
         _PROGRESS_FILE = os.path.join(_APP_DATA_DIR, "streamhub_progress.json")
         _CONFIG_FILE = os.path.join(_APP_DATA_DIR, "streamhub_config.json")
+        _OFFLINE_DIR = os.path.join(_APP_DATA_DIR, "offline_movies")
+        _OFFLINE_META_FILE = os.path.join(_APP_DATA_DIR, "offline_downloads.json")
+        _OFFLINE_RECONCILED = False
+        extra_dirs = []
+        mod_dir = os.path.dirname(os.path.abspath(__file__))
+        try:
+            app_real = os.path.realpath(_APP_DATA_DIR)
+            mod_real = os.path.realpath(mod_dir)
+            in_sandbox = mod_real.startswith(app_real + os.sep)
+        except Exception:
+            in_sandbox = False
+        try:
+            on_android = int(os.environ.get("STREAMHUB_APK_VERSION_CODE", "0") or 0) > 0
+        except Exception:
+            on_android = False
+        if in_sandbox or on_android:
+            extra_dirs.append(mod_dir)
+        _migrate_legacy_offline_downloads(_APP_DATA_DIR, extra_source_dirs=extra_dirs)
     _DESKTOP_MODE = False
     if _SERVER_REF is not None and _ACTIVE_PORT:
         return int(_ACTIVE_PORT)

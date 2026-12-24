@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.2.2")
+        self.assertEqual(app.APP_VERSION, "3.2.3")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2737,6 +2737,82 @@ class BugfixRegressionTests(unittest.TestCase):
             sess._run_block_slot(1, app.LRU_BLOCK_SIZE, slot, u, is_foreground=True)
 
         self.assertEqual(seen_parts, [6], f"Expected 6 foreground parallel sockets on throttled 4K mirror, got {seen_parts}")
+
+    def test_start_android_server_updates_offline_paths_and_migrates_legacy_downloads(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as td:
+            files_dir = os.path.join(td, "files")
+            ota_dir = os.path.join(files_dir, "ota")
+            ota_movies = os.path.join(ota_dir, "offline_movies")
+            asset_dir = os.path.join(files_dir, "chaquopy", "AssetFinder", "app")
+            asset_movies = os.path.join(asset_dir, "offline_movies")
+            os.makedirs(ota_movies, exist_ok=True)
+            os.makedirs(asset_movies, exist_ok=True)
+
+            with open(os.path.join(asset_movies, "m_old.mkv"), "wb") as f:
+                f.write(b"LEGACY_BUNDLED_MKV")
+            with open(os.path.join(asset_dir, "offline_downloads.json"), "w", encoding="utf-8") as f:
+                json.dump([{"id": "m_old", "title": "Bundled", "file_name": "m_old.mkv", "status": "completed", "downloaded_bytes": 18, "total_bytes": 18}], f)
+
+            with open(os.path.join(ota_movies, "m_ota.mp4"), "wb") as f:
+                f.write(b"LEGACY_OTA_MP4")
+            with open(os.path.join(ota_dir, "offline_downloads.json"), "w", encoding="utf-8") as f:
+                json.dump([{"id": "m_ota", "title": "OTA", "file_name": "m_ota.mp4", "status": "completed", "downloaded_bytes": 14, "total_bytes": 14}], f)
+
+            old_state = (
+                app._APP_DATA_DIR, app._PROGRESS_FILE, app._CONFIG_FILE,
+                app._OFFLINE_DIR, app._OFFLINE_META_FILE, app._OFFLINE_RECONCILED,
+                app._ACTIVE_PORT, app._SERVER_REF, app._DESKTOP_MODE,
+            )
+            srv_ref = None
+            try:
+                app._SERVER_REF = None
+                bound = app.start_android_server(data_dir=files_dir, port=0)
+                srv_ref = app._SERVER_REF
+                self.assertGreater(bound, 0)
+                self.assertEqual(os.path.realpath(app._OFFLINE_DIR), os.path.realpath(os.path.join(files_dir, "offline_movies")))
+                self.assertEqual(os.path.realpath(app._OFFLINE_META_FILE), os.path.realpath(os.path.join(files_dir, "offline_downloads.json")))
+
+                # Simulate subsequent APK upgrade deleting ota/ and Chaquopy wiping AssetFinder/app/
+                shutil.rmtree(ota_dir, ignore_errors=True)
+                shutil.rmtree(asset_dir, ignore_errors=True)
+
+                res = app.list_offline_downloads()
+                self.assertTrue(res.get("success"))
+                by_id = {it["id"]: it for it in res.get("items", [])}
+                self.assertEqual(set(by_id.keys()), {"m_old", "m_ota"})
+                self.assertTrue(os.path.isfile(os.path.join(files_dir, "offline_movies", "m_old.mkv")))
+                self.assertTrue(os.path.isfile(os.path.join(files_dir, "offline_movies", "m_ota.mp4")))
+            finally:
+                if srv_ref is not None:
+                    try:
+                        srv_ref.shutdown()
+                        srv_ref.server_close()
+                    except Exception:
+                        pass
+                (
+                    app._APP_DATA_DIR, app._PROGRESS_FILE, app._CONFIG_FILE,
+                    app._OFFLINE_DIR, app._OFFLINE_META_FILE, app._OFFLINE_RECONCILED,
+                    app._ACTIVE_PORT, app._SERVER_REF, app._DESKTOP_MODE,
+                ) = old_state
+
+    def test_android_application_migrates_before_python_start_and_sets_data_dir(self):
+        base_dir = os.path.dirname(os.path.abspath(app.__file__))
+        app_kt = os.path.join(
+            os.path.dirname(base_dir),
+            "StreamHubAndroid", "app", "src", "main", "kotlin", "com", "streamhub", "app", "StreamHubApplication.kt",
+        )
+        if not os.path.isfile(app_kt):
+            self.skipTest("Sibling StreamHubAndroid directory not present")
+        with open(app_kt, "r", encoding="utf-8") as f:
+            kt_src = f.read()
+        mig_idx = kt_src.find("OfflineStorageMigration.migrateLegacyDownloads(filesDir)")
+        py_start_idx = kt_src.find("Python.start(AndroidPlatform")
+        ota_del_idx = kt_src.find("otaDir.deleteRecursively()")
+        self.assertGreater(mig_idx, 0)
+        self.assertGreater(py_start_idx, mig_idx, "Offline migration must run BEFORE Chaquopy Python.start() can rmtree AssetFinder/app")
+        self.assertGreater(ota_del_idx, mig_idx, "Offline migration must run BEFORE otaDir.deleteRecursively()")
+        self.assertIn("STREAMHUB_DATA_DIR", kt_src)
 
 
 class ComingSoonTests(unittest.TestCase):
