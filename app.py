@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.7"
+APP_VERSION = "4.0.8"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1028,7 +1028,7 @@ def _inject_gofile_headers(safe_url, hdrs):
             hdrs.setdefault('Cookie', f'accountToken={tok}')
             hdrs.setdefault('Authorization', f'Bearer {tok}')
 
-def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), timeout=12, retries=2):
+def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), timeout=12, retries=2, is_foreground=False):
     """Opens an upstream stream, using staged hedged retries on workers.dev to bypass 403 quota rotation."""
     safe_url = make_safe_url(url)
     is_worker = '.workers.dev/' in safe_url
@@ -1047,9 +1047,10 @@ def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), tim
     if not is_worker:
         rl_rem = _host_rate_limit_remaining(safe_url)
         if rl_rem > 0.0:
-            time.sleep(min(1.5, rl_rem))
+            time.sleep(min(0.25 if is_foreground else 1.5, rl_rem))
         last_err = None
-        max_tries = max(2, int(retries or 1))
+        req_retries = max(1, int(retries or 1))
+        max_tries = req_retries if (is_foreground and req_retries == 1) else max(2, req_retries)
         attempt = 0
         while attempt < max_tries:
             try:
@@ -1059,7 +1060,8 @@ def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), tim
                 if he.code in (400, 401, 403, 404, 410):
                     raise
                 if he.code == 429:
-                    max_tries = max(max_tries, min(4, int(retries or 1) + 2))
+                    if not (is_foreground and req_retries == 1):
+                        max_tries = max(max_tries, min(3 if is_foreground else 4, req_retries + 2))
                     ra_raw = ''
                     try:
                         ra_raw = (he.headers.get('Retry-After', '') if he.headers else '') or ''
@@ -1072,7 +1074,8 @@ def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), tim
                     cooldown = max(3.0, min(8.0, ra_sec)) if ra_sec > 0 else min(6.0, 2.0 * (attempt + 1))
                     _record_host_rate_limit(safe_url, cooldown)
                     if attempt + 1 < max_tries:
-                        backoff = max(0.28, min(2.5, ra_sec)) if ra_sec > 0 else min(1.8, 0.45 * (attempt + 1))
+                        raw_bo = max(0.28, min(2.5, ra_sec)) if ra_sec > 0 else min(1.8, 0.45 * (attempt + 1))
+                        backoff = min(0.75, raw_bo) if is_foreground else raw_bo
                         time.sleep(backoff)
                 elif he.code in (500, 502, 503, 504) and attempt + 1 < max_tries:
                     time.sleep(min(0.6, 0.18 * (attempt + 1)))
@@ -1809,8 +1812,10 @@ class StreamSession:
             known = [float(v) for v in self._mirror_bps.values() if v > 0]
             top_bps = max(known) if known else 0.0
         if self._is_ultra_4k() and (top_bps == 0.0 or top_bps >= 550_000.0):
-            return 14
-        if _ON_ANDROID_RUNTIME or (0.0 < top_bps < 600_000.0):
+            return 6 if _ON_ANDROID_RUNTIME else 14
+        if _ON_ANDROID_RUNTIME:
+            return 3
+        if 0.0 < top_bps < 600_000.0:
             return 4
         if self.is_heavy_4k():
             return 6
@@ -1823,6 +1828,12 @@ class StreamSession:
             self._prefetch_sem = threading.Semaphore(target)
 
     def lookahead_blocks(self):
+        if _ON_ANDROID_RUNTIME:
+            if self._is_ultra_4k():
+                return 10
+            if self.is_heavy_4k():
+                return 6
+            return 4
         if self._is_ultra_4k():
             return 20
         if self.is_heavy_4k():
@@ -1830,6 +1841,8 @@ class StreamSession:
         return 8
 
     def _background_split_parts(self, pref_u, idx_in_batch):
+        if _ON_ANDROID_RUNTIME:
+            return 1
         if self._is_worker_only(pref_u) or self._is_rate_limited_host_only(pref_u) or self.is_rate_limited(pref_u):
             return 1
         # Ultra-4K remuxes (>40GB) scale wide at 1 socket per 1MB block; severely throttled (<280 KB/s) streams use 2-3 sockets per block
@@ -2001,16 +2014,18 @@ class StreamSession:
 
         return [u for _, u in sorted(enumerate(raw), key=_rank)]
 
-    def open_seek_range(self, primary_seek, range_hdr, cur_pos=0, timeout=4.5, hedges=(3, 4)):
+    def open_seek_range(self, primary_seek, range_hdr, cur_pos=0, timeout=4.5, hedges=(3, 4), is_foreground=False, check_abort=None):
         """Opens a byte-range request, rejecting silent HTTP 200 full-file fallbacks and failing over fast."""
         last_err = None
         last_416 = None
         cands = self.seek_candidates(primary_seek)
         per_cand_retries = 1 if len(cands) > 1 else 2
         for cand_url in cands:
+            if check_abort and check_abort():
+                raise _ClientDisconnectError("Seek aborted")
             try:
                 eff_hedges = ((2, 4) if (len(hedges) >= 2 and max(hedges) > 2) else hedges) if '.workers.dev/' in cand_url else hedges
-                resp, st = open_upstream_range(cand_url, range_hdr=range_hdr, hedges=eff_hedges, timeout=timeout, retries=per_cand_retries)
+                resp, st = open_upstream_range(cand_url, range_hdr=range_hdr, hedges=eff_hedges, timeout=timeout, retries=per_cand_retries, is_foreground=is_foreground)
                 if (cur_pos > 0 or self.base_offset > 0) and st == 200:
                     # Upstream ignored Range and returned byte 0; never corrupt a seek or ZIP sub-entry response
                     try:
@@ -2390,6 +2405,8 @@ class StreamSession:
 
     def compute_parallel_parts(self, byte_len, max_parts=4, min_chunk=128 * 1024, primary_seek=''):
         """Chooses parallel HTTP range slice count based on measured per-socket mirror speed."""
+        if _ON_ANDROID_RUNTIME:
+            max_parts = min(int(max_parts or 1), 3)
         if max_parts <= 1 or byte_len < 384 * 1024 or self._is_worker_only(primary_seek):
             return 1
         if self.is_rate_limited(primary_seek):
@@ -2426,7 +2443,7 @@ class StreamSession:
             return 2
         return 1
 
-    def _recover_subsplit_tail(self, primary_url, seg_start, seg_end, on_bytes, timeout=6.0, check_abort=None, seek_hedges=(2, 3)):
+    def _recover_subsplit_tail(self, primary_url, seg_start, seg_end, on_bytes, timeout=6.0, check_abort=None, seek_hedges=(2, 3), epoch=None, is_foreground=False):
         """Fetches missing slice bytes from fastest healthy mirror so 1 slow thread never forces 1-socket fallback."""
         if seg_start > seg_end or (check_abort and check_abort()):
             return 0
@@ -2436,29 +2453,35 @@ class StreamSession:
             cur_pos=seg_start,
             timeout=max(5.0, timeout),
             hedges=seek_hedges,
+            is_foreground=is_foreground,
+            check_abort=check_abort,
         )
         t_r = time.monotonic()
         got_r = 0
         exp_r = seg_end - seg_start + 1
-        with resp_r:
-            if st_r in (200, 206):
-                read_fn = getattr(resp_r, 'read1', resp_r.read)
-                try:
-                    while got_r < exp_r:
-                        if check_abort and check_abort():
-                            break
-                        chunk_r = read_fn(min(65536, exp_r - got_r))
-                        if not chunk_r:
-                            break
-                        on_bytes(chunk_r)
-                        got_r += len(chunk_r)
-                except Exception:
-                    pass
+        self._register_epoch_conn(epoch, resp_r)
+        try:
+            with resp_r:
+                if st_r in (200, 206):
+                    read_fn = getattr(resp_r, 'read1', resp_r.read)
+                    try:
+                        while got_r < exp_r:
+                            if check_abort and check_abort():
+                                break
+                            chunk_r = read_fn(min(65536, exp_r - got_r))
+                            if not chunk_r:
+                                break
+                            on_bytes(chunk_r)
+                            got_r += len(chunk_r)
+                    except Exception:
+                        pass
+        finally:
+            self._unregister_epoch_conn(epoch, resp_r)
         if got_r > 0 and used_r:
             self.record_mirror_bw(used_r, got_r / max(0.004, time.monotonic() - t_r))
         return got_r
 
-    def _stream_subsplit_range(self, range_start, range_end, primary_seek, n_parts, on_bytes, timeout=6.0, check_abort=None, seek_hedges=(2, 3), epoch=None):
+    def _stream_subsplit_range(self, range_start, range_end, primary_seek, n_parts, on_bytes, timeout=6.0, check_abort=None, seek_hedges=(2, 3), epoch=None, is_foreground=False):
         """Fetches [range_start..range_end] across n_parts parallel pooled sockets, calling on_bytes(chunk) in order."""
         total_exp = range_end - range_start + 1
         if total_exp <= 0 or (check_abort and check_abort()):
@@ -2468,6 +2491,26 @@ class StreamSession:
         extra_threads = []
         extra_boxes = []
         slices_aborted = threading.Event()
+
+        def _abort_box(box):
+            slices_aborted.set()
+            r_obj = None
+            with box['lock']:
+                r_obj = box.get('resp')
+                box['resp'] = None
+            if r_obj is not None:
+                fn = getattr(r_obj, 'force_abort', None) or getattr(r_obj, 'close', None)
+                if fn:
+                    try:
+                        fn()
+                    except Exception:
+                        pass
+
+        def _abort_all_boxes():
+            slices_aborted.set()
+            for _, _, _, bx in extra_boxes:
+                _abort_box(bx)
+
         if n_parts > 1:
             part_sz = total_exp // n_parts
             first_end = range_start + part_sz - 1
@@ -2477,7 +2520,7 @@ class StreamSession:
                 p_end = range_end if (p_idx == n_parts - 1) else (range_start + ((p_idx + 1) * part_sz) - 1)
                 p_exp = p_end - p_start + 1
                 p_pref = cands_all[p_idx % len(cands_all)] if cands_all else primary_seek
-                p_box = {'lock': threading.Lock(), 'chunks': [], 'got': 0, 'last_rx': time.monotonic(), 'data': b'', 'used_u': '', 'dt': 0.0}
+                p_box = {'lock': threading.Lock(), 'chunks': [], 'got': 0, 'last_rx': time.monotonic(), 'data': b'', 'used_u': '', 'dt': 0.0, 'resp': None}
                 extra_boxes.append((p_start, p_end, p_exp, p_box))
 
                 def _fetch_sub(s_b=p_start, e_b=p_end, exp_b=p_exp, pref_u=p_pref, box=p_box):
@@ -2491,7 +2534,17 @@ class StreamSession:
                             cur_pos=s_b,
                             timeout=max(5.0, timeout),
                             hedges=seek_hedges,
+                            is_foreground=is_foreground,
+                            check_abort=lambda: slices_aborted.is_set() or bool(check_abort and check_abort()),
                         )
+                        if slices_aborted.is_set() or (check_abort and check_abort()):
+                            try:
+                                r_s.close()
+                            except Exception:
+                                pass
+                            return
+                        with box['lock']:
+                            box['resp'] = r_s
                         self._register_epoch_conn(epoch, r_s)
                         try:
                             with r_s:
@@ -2517,6 +2570,8 @@ class StreamSession:
                                         if u_s:
                                             self.record_mirror_bw(u_s, got_s / dt_s)
                         finally:
+                            with box['lock']:
+                                box['resp'] = None
                             self._unregister_epoch_conn(epoch, r_s)
                     except Exception:
                         pass
@@ -2538,8 +2593,11 @@ class StreamSession:
                 cur_pos=range_start,
                 timeout=timeout,
                 hedges=seek_hedges,
+                is_foreground=is_foreground,
+                check_abort=check_abort,
             )
         except Exception as exc:
+            _abort_all_boxes()
             code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
             self.record_error("upstream", code_v, str(exc))
             raise
@@ -2587,26 +2645,27 @@ class StreamSession:
 
         if first_got < first_exp and not (check_abort and check_abort()):
             try:
-                rec0 = self._recover_subsplit_tail(fastest_u, range_start + first_got, first_end, on_bytes, timeout=timeout, check_abort=check_abort, seek_hedges=seek_hedges)
+                rec0 = self._recover_subsplit_tail(fastest_u, range_start + first_got, first_end, on_bytes, timeout=timeout, check_abort=check_abort, seek_hedges=seek_hedges, epoch=epoch, is_foreground=is_foreground)
                 first_got += rec0
                 emitted += rec0
             except Exception:
                 pass
 
         if first_got < first_exp or (check_abort and check_abort()):
-            slices_aborted.set()
+            _abort_all_boxes()
 
         if extra_threads and first_got >= first_exp:
             stall_limit = (min(float(timeout), 1.55) if self.is_heavy_4k() else min(float(timeout), 2.2)) if float(timeout) >= 3.0 else max(float(timeout), 1.8)
             hard_slice_cap = max(float(timeout) * 1.4, 7.0)
             for th_s, (p_start, p_end, p_exp, p_box) in zip(extra_threads, extra_boxes):
                 if check_abort and check_abort():
-                    slices_aborted.set()
+                    _abort_all_boxes()
                     break
                 wait_start = time.monotonic()
+                slice_stalled = False
                 while th_s.is_alive():
                     if check_abort and check_abort():
-                        slices_aborted.set()
+                        _abort_all_boxes()
                         break
                     now_j = time.monotonic()
                     with p_box['lock']:
@@ -2614,12 +2673,15 @@ class StreamSession:
                         got_so_far = p_box['got']
                     cur_stall = min(stall_limit, 1.4) if got_so_far == 0 and stall_limit > 1.4 else stall_limit
                     if idle_for >= cur_stall or (now_j - wait_start) >= hard_slice_cap:
+                        slice_stalled = True
                         break
                     rem_j = min(cur_stall - idle_for, hard_slice_cap - (now_j - wait_start))
                     th_s.join(timeout=min(0.1, max(0.01, rem_j)))
                 if check_abort and check_abort():
-                    slices_aborted.set()
+                    _abort_all_boxes()
                     break
+                if slice_stalled:
+                    _abort_box(p_box)
                 with p_box['lock']:
                     d_p = b''.join(p_box['chunks'])[:p_exp]
                     p_box['data'] = d_p
@@ -2627,16 +2689,17 @@ class StreamSession:
                     emitted += len(d_p)
                     on_bytes(d_p)
                 if len(d_p) < p_exp and not (check_abort and check_abort()):
+                    _abort_box(p_box)
                     try:
-                        rec_p = self._recover_subsplit_tail(fastest_u, p_start + len(d_p), p_end, on_bytes, timeout=timeout, check_abort=check_abort, seek_hedges=seek_hedges)
+                        rec_p = self._recover_subsplit_tail(fastest_u, p_start + len(d_p), p_end, on_bytes, timeout=timeout, check_abort=check_abort, seek_hedges=seek_hedges, epoch=epoch, is_foreground=is_foreground)
                         emitted += rec_p
                         if len(d_p) + rec_p < p_exp:
-                            slices_aborted.set()
+                            _abort_all_boxes()
                             break
                     except Exception:
-                        slices_aborted.set()
+                        _abort_all_boxes()
                         break
-        slices_aborted.set()
+        _abort_all_boxes()
         if emitted > 0:
             _record_stream_bw(emitted, max(0.004, time.monotonic() - t0))
         return emitted
@@ -2671,8 +2734,10 @@ class StreamSession:
                     return
                 if self.is_rate_limited(primary_seek):
                     rl_rem = _host_rate_limit_remaining(primary_seek)
+                    if rl_rem > 0.5:
+                        return
                     if rl_rem > 0:
-                        time.sleep(min(0.6, rl_rem * 0.25))
+                        time.sleep(min(0.5, rl_rem * 0.25))
                     if _should_abort():
                         return
             with slot.cond:
@@ -2725,6 +2790,7 @@ class StreamSession:
                 check_abort=_should_abort,
                 seek_hedges=slot_hedges,
                 epoch=epoch,
+                is_foreground=is_foreground,
             )
             if slot.total_len >= expected_len:
                 full_data = b''.join(slot.chunks)[:expected_len]
@@ -2744,7 +2810,7 @@ class StreamSession:
             with slot.cond:
                 slot.done = True
                 slot.cond.notify_all()
-            # Keep the conveyor-belt pipeline stocked up to lookahead_blocks ahead of active playback
+            # Keep the conveyor-belt pipeline stocked up to lookahead_blocks ahead without thread storms
             fg_pos = self.current_fg_pos()
             if blk_completed and fg_pos >= 0 and not slot.superseded and not _should_abort() and not slot.err:
                 with self._pf_roll_lock:
@@ -2752,8 +2818,11 @@ class StreamSession:
                 if roll and (roll[0] == epoch or epoch is None):
                     _, r_seek, r_max_end = roll
                     roll_start = ((fg_pos // LRU_BLOCK_SIZE) + 1) * LRU_BLOCK_SIZE
-                    if r_max_end is None or roll_start <= r_max_end:
-                        self.prefetch_ahead(roll_start, r_seek, blocks=self.lookahead_blocks(), max_end=r_max_end, epoch=roll[0])
+                    if (r_max_end is None or roll_start <= r_max_end) and not self.is_rate_limited(r_seek):
+                        with self.lru_lock:
+                            need_roll = (len(self._active_slots) < max(2, self.lookahead_blocks() // 2)) or ((roll_start // LRU_BLOCK_SIZE) not in self.lru and (roll_start // LRU_BLOCK_SIZE) not in self._active_slots)
+                        if need_roll:
+                            self.prefetch_ahead(roll_start, r_seek, blocks=self.lookahead_blocks(), max_end=r_max_end, epoch=roll[0])
 
     def _start_or_get_block_slot(self, blk_idx, primary_seek='', is_foreground=False, epoch=None, fg_abort_fn=None):
         """Returns (cached_bytes, None) on LRU hit, or (None, _StreamBlockSlot) for progressive streaming."""
@@ -20679,7 +20748,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     if not headers_dispatched:
                         send_headers_fn()
                         headers_dispatched = True
-                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=pf_blocks, max_end=max_prefetch_end, epoch=fg_epoch)
+                    with sess.lru_lock:
+                        next_missing = ((blk_idx + 1) not in sess.lru) and ((blk_idx + 1) not in sess._active_slots)
+                    if next_missing or chunks_written == 0:
+                        sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, primary_seek, blocks=pf_blocks, max_end=max_prefetch_end, epoch=fg_epoch)
                     end_slice = blk_off + want
                     pos = blk_off
                     while pos < end_slice:
@@ -20776,35 +20848,62 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     # Recover only this single block via mirror failover (up to 3 attempts) instead of downgrading rest of movie to 1 socket
                     rec_done = False
                     for _rec_try in range(3):
+                        if _aborted():
+                            if headers_dispatched:
+                                self.close_connection = True
+                            return None
                         if cur_pos > blk_limit:
                             rec_done = True
                             break
                         rec_u = ''
                         try:
-                            rec_r, rec_st, rec_u = sess.open_seek_range(primary_seek, sess.upstream_range(cur_pos, blk_limit), cur_pos=cur_pos, timeout=5.0)
+                            rec_r, rec_st, rec_u = sess.open_seek_range(
+                                primary_seek,
+                                sess.upstream_range(cur_pos, blk_limit),
+                                cur_pos=cur_pos,
+                                timeout=5.0,
+                                is_foreground=True,
+                                check_abort=_aborted,
+                            )
+                            if _aborted():
+                                try:
+                                    rec_r.close()
+                                except Exception:
+                                    pass
+                                if headers_dispatched:
+                                    self.close_connection = True
+                                return None
                             if rec_st in (200, 206):
                                 if not headers_dispatched:
                                     try:
                                         send_headers_fn()
                                     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as c_exc:
+                                        try:
+                                            rec_r.close()
+                                        except Exception:
+                                            pass
                                         raise _ClientDisconnectError() from c_exc
                                     headers_dispatched = True
-                                with rec_r:
-                                    read_fn = getattr(rec_r, 'read1', rec_r.read)
-                                    while cur_pos <= blk_limit:
-                                        if _aborted():
-                                            self.close_connection = True
-                                            return None
-                                        d_rec = read_fn(min(65536, blk_limit - cur_pos + 1))
-                                        if not d_rec:
-                                            break
-                                        try:
-                                            self.wfile.write(d_rec)
-                                        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as c_exc:
-                                            raise _ClientDisconnectError() from c_exc
-                                        chunks_written += 1
-                                        cur_pos += len(d_rec)
-                                        sess.note_foreground_progress(cur_pos)
+                                sess._register_epoch_conn(fg_epoch, rec_r)
+                                try:
+                                    with rec_r:
+                                        read_fn = getattr(rec_r, 'read1', rec_r.read)
+                                        while cur_pos <= blk_limit:
+                                            if _aborted():
+                                                self.close_connection = True
+                                                return None
+                                            d_rec = read_fn(min(65536, blk_limit - cur_pos + 1))
+                                            if not d_rec:
+                                                break
+                                            try:
+                                                self.wfile.write(d_rec)
+                                            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as c_exc:
+                                                raise _ClientDisconnectError() from c_exc
+                                            chunks_written += 1
+                                            cur_pos += len(d_rec)
+                                            sess.note_foreground_progress(cur_pos)
+                                finally:
+                                    sess._unregister_epoch_conn(fg_epoch, rec_r)
                                 if cur_pos > blk_limit:
                                     rec_done = True
                                     break
@@ -20814,6 +20913,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                     sess.mark_mirror_failed(rec_u)
                                 sess.record_error("upstream", rec_st, f"Block recovery HTTP {rec_st}")
                         except _ClientDisconnectError:
+                            if _aborted() and not (client_abort_evt is not None and client_abort_evt.is_set()):
+                                if headers_dispatched:
+                                    self.close_connection = True
+                                return None
                             raise
                         except Exception as exc:
                             is_429 = isinstance(exc, urllib.error.HTTPError) and getattr(exc, 'code', 0) == 429
@@ -20834,7 +20937,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self.close_connection = True
             return None
 
-    def _pipe_and_cache(self, sess, upstream_url, resp, cur_pos, end_byte, max_prefetch_end=None, check_abort=None, client_abort_evt=None, allow_prefetch=True):
+    def _pipe_and_cache(self, sess, upstream_url, resp, cur_pos, end_byte, max_prefetch_end=None, check_abort=None, client_abort_evt=None, allow_prefetch=True, epoch=None, is_foreground=False):
         """Streams response bytes non-blockingly via read1(), caches 1MB LRU blocks, and auto-resumes across mirrors."""
         can_resume = bool(is_range_capable(upstream_url) or sess.seek_candidates(upstream_url))
         blk_idx = cur_pos // LRU_BLOCK_SIZE
@@ -20850,6 +20953,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             while True:
                 bytes_this_resp = 0
                 read_exc = None
+                if epoch is not None:
+                    sess._register_epoch_conn(epoch, resp)
                 try:
                     read_fn = getattr(resp, 'read1', resp.read)
                     while True:
@@ -20912,17 +21017,23 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             if len(blk_buf) == LRU_BLOCK_SIZE:
                                 sess.put_lru_bytes(blk_idx * LRU_BLOCK_SIZE, bytes(blk_buf))
                                 blk_buf = None
-                                if allow_prefetch and can_resume and (end_byte is None or (end_byte - cur_pos) > LRU_BLOCK_SIZE):
-                                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, upstream_url, blocks=3, max_end=max_prefetch_end)
+                                if allow_prefetch and can_resume and not sess.is_rate_limited(upstream_url) and (end_byte is None or (end_byte - cur_pos) > LRU_BLOCK_SIZE):
+                                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, upstream_url, blocks=3, max_end=max_prefetch_end, epoch=epoch)
                 except _ClientDisconnectError:
                     raise
                 except Exception as exc:
                     read_exc = exc
                 finally:
+                    if epoch is not None:
+                        sess._unregister_epoch_conn(epoch, resp)
                     try:
                         resp.close()
                     except Exception:
                         pass
+
+                if check_abort and check_abort():
+                    self.close_connection = True
+                    return False
 
                 if bytes_this_resp == 0:
                     consecutive_empty += 1
@@ -20949,14 +21060,35 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 st = 0
                 last_res_exc = None
                 for _res_try in range(2):
+                    if check_abort and check_abort():
+                        self.close_connection = True
+                        return False
                     try:
-                        resp, st, upstream_url = sess.open_seek_range(upstream_url, rng, cur_pos=cur_pos, timeout=12)
+                        resp, st, upstream_url = sess.open_seek_range(
+                            upstream_url,
+                            rng,
+                            cur_pos=cur_pos,
+                            timeout=12,
+                            is_foreground=is_foreground,
+                            check_abort=check_abort,
+                        )
                         last_res_exc = None
                         break
+                    except _ClientDisconnectError:
+                        self.close_connection = True
+                        return False
                     except Exception as exc:
                         last_res_exc = exc
                         if _res_try == 0:
                             time.sleep(0.2)
+                if check_abort and check_abort():
+                    if resp is not None:
+                        try:
+                            resp.close()
+                        except Exception:
+                            pass
+                    self.close_connection = True
+                    return False
                 if last_res_exc is not None or resp is None:
                     code_v = getattr(last_res_exc, 'code', 503) if isinstance(last_res_exc, urllib.error.HTTPError) else 503
                     sess.record_error("upstream", code_v, str(last_res_exc or "Resume failed"))
@@ -21229,7 +21361,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if start_byte == 0 and not is_range_capable(active_url):
                 ho_resp = sess.take_handoff_stream(cur_pos)
                 if ho_resp is not None:
-                    self._pipe_and_cache(sess, active_url, ho_resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=not is_client_probe)
+                    self._pipe_and_cache(sess, active_url, ho_resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=not is_client_probe, epoch=None if is_client_probe else fg_epoch, is_foreground=not is_client_probe)
                     return
 
             range_primary = active_url if is_range_capable(active_url) else seek_upstream
@@ -21273,7 +21405,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             if b0_cache is not None:
                                 b0_cache.extend(data_c)
                         try:
-                            wrote_b0 = sess._stream_subsplit_range(cur_pos, first_blk_end, range_primary, n_b0_parts, _emit_b0, timeout=6.0, check_abort=_req_abort, epoch=fg_epoch)
+                            wrote_b0 = sess._stream_subsplit_range(cur_pos, first_blk_end, range_primary, n_b0_parts, _emit_b0, timeout=6.0, check_abort=_req_abort, epoch=fg_epoch, is_foreground=True)
                             cur_pos += wrote_b0
                             if b0_cache is not None and cur_pos == LRU_BLOCK_SIZE and len(sess.head_buf) + len(b0_cache) == LRU_BLOCK_SIZE:
                                 sess.put_lru_bytes(0, sess.head_buf + bytes(b0_cache))
@@ -21294,9 +21426,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             sess.prefetch_ahead(first_blk_end + 1, range_primary, blocks=min(6, sess.lookahead_blocks()), max_end=max_pf_end, epoch=fg_epoch)
                         for _b0_try in range(2):
                             try:
-                                resp_b0, st_b0, used_b0 = sess.open_seek_range(range_primary, sess.upstream_range(cur_pos, first_blk_end), cur_pos=cur_pos, timeout=6)
+                                resp_b0, st_b0, used_b0 = sess.open_seek_range(range_primary, sess.upstream_range(cur_pos, first_blk_end), cur_pos=cur_pos, timeout=6, is_foreground=True, check_abort=_req_abort)
                                 if st_b0 in (200, 206):
-                                    pipe_ok = self._pipe_and_cache(sess, used_b0, resp_b0, cur_pos, first_blk_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
+                                    pipe_ok = self._pipe_and_cache(sess, used_b0, resp_b0, cur_pos, first_blk_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, epoch=fg_epoch, is_foreground=True)
                                     if pipe_ok:
                                         cur_pos = first_blk_end + 1
                                         break
@@ -21316,7 +21448,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                 for nr_u in sess.non_range_backups():
                                     try:
                                         nr_resp, _ = self._open_and_skip_non_range(nr_u, cur_pos, timeout=10)
-                                        self._pipe_and_cache(sess, nr_u, nr_resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
+                                        self._pipe_and_cache(sess, nr_u, nr_resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, epoch=fg_epoch, is_foreground=True)
                                         return
                                     except Exception:
                                         sess.mark_mirror_failed(nr_u)
@@ -21346,7 +21478,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             try:
                 if range_primary:
                     try:
-                        resp, st, stream_u = sess.open_seek_range(range_primary, sess.upstream_range(cur_pos, eff_end), cur_pos=cur_pos, timeout=6)
+                        resp, st, stream_u = sess.open_seek_range(range_primary, sess.upstream_range(cur_pos, eff_end), cur_pos=cur_pos, timeout=3.5 if is_client_probe else 6, is_foreground=not is_client_probe, check_abort=_req_abort)
                         if (not cont_s2) and (eff_end is None or (eff_end - cur_pos) > LRU_BLOCK_SIZE):
                             nxt_blk_start = ((cur_pos // LRU_BLOCK_SIZE) + 1) * LRU_BLOCK_SIZE
                             if not is_client_probe:
@@ -21377,7 +21509,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 sess.record_error("upstream", code_v, str(exc))
                 self.close_connection = True
                 return
-            self._pipe_and_cache(sess, stream_u, resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=(not is_client_probe) and (not cont_s2))
+            self._pipe_and_cache(sess, stream_u, resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=(not is_client_probe) and (not cont_s2), epoch=None if is_client_probe else fg_epoch, is_foreground=not is_client_probe)
             return
 
         # 3. Mid-file / Seek Requests (>= head_buf): Check LRU Cache first, then Progressive Parallel Delivery
@@ -21429,12 +21561,13 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         use_continuous_pipe = (not is_tail_probe) and (not is_client_probe) and sess.should_use_continuous_pipe(seek_upstream, end_byte, cur_pos)
         if use_continuous_pipe:
-            while cur_pos < total_sz:
-                lru_chunk = sess.get_lru_slice(cur_pos, LRU_BLOCK_SIZE)
+            cont_end = end_byte if (end_byte is not None and end_byte < total_sz) else (total_sz - 1)
+            while cur_pos <= cont_end:
+                lru_chunk = sess.get_lru_slice(cur_pos, min(LRU_BLOCK_SIZE, cont_end - cur_pos + 1))
                 if not lru_chunk:
                     break
                 if not headers_sent:
-                    self._send_stream_headers(out_status, sess.content_type, start_byte, total_sz - 1, total_sz, bool(range_hdr), accept_ranges=accept_rng)
+                    self._send_stream_headers(out_status, sess.content_type, start_byte, cont_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
                     headers_sent = True
                 try:
                     self.wfile.write(lru_chunk)
@@ -21445,18 +21578,37 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     return
                 cur_pos += len(lru_chunk)
                 sess.note_foreground_progress(cur_pos)
-            if cur_pos < total_sz:
-                try:
-                    c_resp, c_st, c_url = sess.open_seek_range(seek_upstream, sess.upstream_range(cur_pos, total_sz - 1), cur_pos=cur_pos, timeout=6.0)
-                    if c_st in (200, 206):
-                        if not headers_sent:
-                            self._send_stream_headers(out_status, sess.content_type, start_byte, total_sz - 1, total_sz, bool(range_hdr), accept_ranges=accept_rng)
-                            headers_sent = True
-                        self._pipe_and_cache(sess, c_url, c_resp, cur_pos, total_sz - 1, max_prefetch_end=None, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=False)
-                        return
-                    c_resp.close()
-                except Exception:
-                    pass
+            if cur_pos > cont_end:
+                return
+            try:
+                c_resp, c_st, c_url = sess.open_seek_range(
+                    seek_upstream,
+                    sess.upstream_range(cur_pos, cont_end),
+                    cur_pos=cur_pos,
+                    timeout=6.0,
+                    is_foreground=True,
+                    check_abort=_req_abort,
+                )
+                if _req_abort():
+                    try:
+                        c_resp.close()
+                    except Exception:
+                        pass
+                    if headers_sent:
+                        self.close_connection = True
+                    return
+                if c_st in (200, 206):
+                    if not headers_sent:
+                        self._send_stream_headers(out_status, sess.content_type, start_byte, cont_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
+                        headers_sent = True
+                    self._pipe_and_cache(sess, c_url, c_resp, cur_pos, cont_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=False, epoch=fg_epoch, is_foreground=True)
+                    return
+                c_resp.close()
+            except Exception:
+                if _req_abort():
+                    if headers_sent:
+                        self.close_connection = True
+                    return
 
         if total_sz and not is_tail_probe and not is_client_probe and (end_byte is None or (end_byte - cur_pos + 1) >= LRU_BLOCK_SIZE):
             eff_end = end_byte if end_byte is not None else (total_sz - 1)
@@ -21480,7 +21632,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as c_exc:
                             raise _ClientDisconnectError() from c_exc
                     try:
-                        wrote = sess._stream_subsplit_range(cur_pos, align_end, seek_upstream, n_prefix_parts, _emit_prefix_chunk, timeout=5.0, check_abort=_req_abort, epoch=fg_epoch)
+                        wrote = sess._stream_subsplit_range(cur_pos, align_end, seek_upstream, n_prefix_parts, _emit_prefix_chunk, timeout=5.0, check_abort=_req_abort, epoch=fg_epoch, is_foreground=True)
                         cur_pos += wrote
                         if _req_abort():
                             if headers_sent:
@@ -21497,12 +21649,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         pass
                 else:
                     try:
-                        resp_a, st_a, used_a = sess.open_seek_range(seek_upstream or seek_target or '', sess.upstream_range(cur_pos, align_end), cur_pos=cur_pos, timeout=4.5)
+                        resp_a, st_a, used_a = sess.open_seek_range(seek_upstream or seek_target or '', sess.upstream_range(cur_pos, align_end), cur_pos=cur_pos, timeout=4.5, is_foreground=True, check_abort=_req_abort)
                         if st_a in (200, 206):
                             if not headers_sent:
                                 self._send_stream_headers(out_status, sess.content_type, start_byte, eff_end, total_sz, bool(range_hdr), accept_ranges=accept_rng)
                                 headers_sent = True
-                            pipe_ok = self._pipe_and_cache(sess, used_a, resp_a, cur_pos, align_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt)
+                            pipe_ok = self._pipe_and_cache(sess, used_a, resp_a, cur_pos, align_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, epoch=fg_epoch, is_foreground=True)
                             if (not pipe_ok) or _req_abort():
                                 self.close_connection = True
                                 return
@@ -21538,7 +21690,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             return
         rng_str = sess.upstream_range(cur_pos, end_byte)
         try:
-            resp, st, seek_upstream = sess.open_seek_range(seek_target or active_url, rng_str, cur_pos=cur_pos, timeout=4.5)
+            resp, st, seek_upstream = sess.open_seek_range(seek_target or active_url, rng_str, cur_pos=cur_pos, timeout=3.5 if is_client_probe else 4.5, is_foreground=not is_client_probe, check_abort=_req_abort)
         except Exception as exc:
             code_v = getattr(exc, 'code', 503) if isinstance(exc, urllib.error.HTTPError) else 503
             sess.record_error("upstream", code_v, str(exc))
@@ -21606,7 +21758,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         if not is_tail_probe and not is_small_probe and not is_client_probe and (end_byte is None or (end_byte - cur_pos) > 262144):
             sess.prefetch_ahead(cur_pos + LRU_BLOCK_SIZE, seek_target or '', blocks=3, max_end=max_pf_end, epoch=fg_epoch)
-        self._pipe_and_cache(sess, seek_upstream, resp, cur_pos, end_byte, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=not is_client_probe)
+        self._pipe_and_cache(sess, seek_upstream, resp, cur_pos, end_byte, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=not is_client_probe, epoch=None if is_client_probe else fg_epoch, is_foreground=not is_client_probe)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)

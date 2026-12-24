@@ -1,15 +1,15 @@
 {
-    "version":  "4.0.7",
-    "apk_version":  "4.0.7",
+    "version":  "4.0.8",
+    "apk_version":  "4.0.8",
     "exe_version":  "3.2.0",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256":  "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes":  88144520,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.7/StreamHub.apk",
-    "apk_sha256":  "c13f24db8b7ff04f1ae575639138889823624eb506c0761c4db8a232a5697f42",
-    "apk_size_bytes":  82336607,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.7/streamhub_app.py",
-    "py_sha256":  "b86aeea064a242c7212fe89b27641b4efca584af6ffe9ce4bd67dba215b09c90",
-    "min_apk_version_code":  51,
-    "notes":  "v4.0.7: Fixed R2 multi-socket 429 jitter spikes (continuous keep-alive piping + probe head cache reuse), removed 12s mid-playback quality switch reloads, added HubCloud TBOX /drive/zd/ 4K extractor, updated live HDHub4u mirror, and preferred streamable 1080p x264 over 27GB remuxes."
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.8/StreamHub.apk",
+    "apk_sha256":  "3c65ddc3fc47885a586911dfa96028a5b8c75b769200e1849b93660b672dded5",
+    "apk_size_bytes":  82339955,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.8/streamhub_app.py",
+    "py_sha256":  "ec85c81f5674d733b8cc9aa0008aa1a795dc287ef3c0b2c0fe86503dd7ba6b85",
+    "min_apk_version_code":  55,
+    "notes":  "v4.0.8: Deep playback jitter \u0026 slow-seek fix for Android (instant abort on seek for continuous pipes \u0026 recovery sockets, kill stalled zombie sub-split threads before recovery, fast foreground 429 failover, Android Chaquopy thread/socket storm caps, disable remote MediaMetadataRetriever HW decoder contention during scrubbing, raised ExoPlayer buffer headroom for \u003c4GB/old movies, cleared stuck seek spinner, reduced VIP poll during playback)."
 }

@@ -1034,7 +1034,7 @@ class FastBackendResolutionTests(unittest.TestCase):
         fail_once = {"done": False}
         lock = threading.Lock()
 
-        def _fake_open(pref, rng, cur_pos=0, timeout=6.0, hedges=(2, 3)):
+        def _fake_open(pref, rng, cur_pos=0, timeout=6.0, hedges=(2, 3), **kwargs):
             m = app.re.search(r"bytes=(\d+)-(\d+)", rng)
             s_b, e_b = int(m.group(1)), int(m.group(2))
             with lock:
@@ -2893,7 +2893,7 @@ class BugfixRegressionTests(unittest.TestCase):
             def close(self):
                 pass
 
-        def _fake_open(pref, rng, cur_pos=0, timeout=6.0, hedges=(2, 3)):
+        def _fake_open(pref, rng, cur_pos=0, timeout=6.0, hedges=(2, 3), **kwargs):
             if rng == "bytes=0-262143":
                 return _PartialResp([payload[0:262144]]), 206, u
             if rng == "bytes=262144-524287":
@@ -3907,7 +3907,7 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
                 self.wfile = io.BytesIO()
             _pipe_and_cache = app.RequestHandler._pipe_and_cache
 
-        def _fake_open_seek(pref, rng, cur_pos=0, timeout=12):
+        def _fake_open_seek(pref, rng, cur_pos=0, timeout=12, **kwargs):
             # Deliver only 100KB per connection -> requires 7 resumes (>5 limit!)
             end_s = min(len(full_payload), cur_pos + 100_000)
             return _ChunkResp(full_payload[cur_pos:end_s]), 206, u
@@ -4206,7 +4206,7 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
             def close(self):
                 pass
 
-        def _fake_rec(primary, rng, cur_pos=0, timeout=5.0, hedges=(3, 4)):
+        def _fake_rec(primary, rng, cur_pos=0, timeout=5.0, hedges=(3, 4), **kwargs):
             calls["n"] += 1
             if calls["n"] == 1:
                 return _RstResp(0, 262144, rst=True), 206, u
@@ -4353,7 +4353,7 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
         r2_u = "https://pub-good.r2.dev/movie.mkv"
         seen_hedges = []
 
-        def _fake_up(u, range_hdr=None, referer=None, hedges=(3, 6, 8), timeout=12, retries=2):
+        def _fake_up(u, range_hdr=None, referer=None, hedges=(3, 6, 8), timeout=12, retries=2, **kwargs):
             seen_hedges.append(tuple(hedges))
             r = mock.MagicMock()
             return r, 206
@@ -5557,6 +5557,192 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
         self.assertIsNotNone(cached_probe)
         self.assertEqual(len(cached_probe[0]), 32768)
         self.assertEqual(cached_probe[2], 99_000_000)
+
+    def test_deep_seek_abort_429_foreground_and_android_caps(self):
+        import io
+        # 1. _pipe_and_cache must register upstream response in epoch_conns so seeks force_abort it immediately
+        u = "https://pipe-abort.example.r2.cloudflarestorage.com/movie.mkv"
+        sess = app.StreamSession(u, seek_url=u)
+        sess.total_size = 10 * 1024 * 1024
+        aborted_flag = threading.Event()
+        read_entered = threading.Event()
+        seen_pf_epochs = []
+
+        class _FakeResp:
+            def __init__(self):
+                self.status = 206
+                self.headers = {"Content-Range": f"bytes 0-{sess.total_size - 1}/{sess.total_size}"}
+                self._sent = 0
+            def read1(self, n):
+                if self._sent == 0:
+                    self._sent += 1
+                    return b"A" * min(n, app.LRU_BLOCK_SIZE)
+                if self._sent <= 16:
+                    self._sent += 1
+                    return b"A" * n
+                read_entered.set()
+                aborted_flag.wait(timeout=2.0)
+                return b""
+            read = read1
+            def force_abort(self):
+                aborted_flag.set()
+            def close(self):
+                aborted_flag.set()
+
+        handler = object.__new__(app.RequestHandler)
+        handler.wfile = io.BytesIO()
+        handler.close_connection = False
+        ep0 = sess.note_foreground_seek(0)
+        fake_resp = _FakeResp()
+        with mock.patch.object(sess, "prefetch_ahead", side_effect=lambda *a, **kw: seen_pf_epochs.append(kw.get("epoch"))):
+            t_pipe = threading.Thread(
+                target=handler._pipe_and_cache,
+                args=(sess, u, fake_resp, 0, sess.total_size - 1),
+                kwargs={"check_abort": lambda: ep0 != sess.current_seek_epoch(), "allow_prefetch": True, "epoch": ep0, "is_foreground": True},
+                daemon=True,
+            )
+            t_pipe.start()
+            self.assertTrue(read_entered.wait(timeout=1.5), "pipe should enter read1")
+            sess.note_foreground_seek(6 * 1024 * 1024)
+            t_pipe.join(timeout=1.5)
+        self.assertFalse(t_pipe.is_alive(), "seek epoch bump must force_abort active _pipe_and_cache socket immediately")
+        self.assertTrue(aborted_flag.is_set())
+        self.assertTrue(seen_pf_epochs and all(e == ep0 for e in seen_pf_epochs))
+
+        # 2. _stream_subsplit_range must force_abort stalled zombie slice BEFORE calling _recover_subsplit_tail
+        u_sub = "https://subsplit-abort.example.com/movie.mkv"
+        sess_sub = app.StreamSession(u_sub, seek_url=u_sub)
+        sess_sub.total_size = 4 * 1024 * 1024
+        slice_aborted = []
+        rec_saw_aborted = []
+
+        class _FastPart0:
+            status = 206
+            headers = {}
+            def __init__(self, sz):
+                self._rem = sz
+            def read1(self, n):
+                if self._rem <= 0:
+                    return b""
+                take = min(n, self._rem)
+                self._rem -= take
+                return b"0" * take
+            read = read1
+            def force_abort(self):
+                pass
+            def close(self):
+                pass
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+
+        class _HungPart1:
+            status = 206
+            headers = {}
+            def __init__(self):
+                self._stop = threading.Event()
+            def read1(self, n):
+                self._stop.wait(timeout=3.0)
+                return b""
+            read = read1
+            def force_abort(self):
+                slice_aborted.append(True)
+                self._stop.set()
+            def close(self):
+                self._stop.set()
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                self._stop.set()
+                return False
+
+        def _fake_open_seek(primary, rng, cur_pos=0, **kw):
+            if cur_pos == 0:
+                return _FastPart0(512 * 1024), 206, u_sub
+            return _HungPart1(), 206, u_sub
+
+        def _fake_recover(primary_url, seg_start, seg_end, on_bytes, **kw):
+            rec_saw_aborted.append(bool(slice_aborted))
+            on_bytes(b"1" * (seg_end - seg_start + 1))
+            return seg_end - seg_start + 1
+
+        out_buf = []
+        with (
+            mock.patch.object(sess_sub, "open_seek_range", side_effect=_fake_open_seek),
+            mock.patch.object(sess_sub, "_recover_subsplit_tail", side_effect=_fake_recover),
+        ):
+            got = sess_sub._stream_subsplit_range(0, 1024 * 1024 - 1, u_sub, 2, out_buf.append, timeout=3.0, is_foreground=True)
+        self.assertEqual(got, 1024 * 1024)
+        self.assertEqual(rec_saw_aborted, [True], "zombie slice socket must be aborted before recovery starts")
+
+        # 3. Foreground open_upstream_range must respect retries=1 and cap 429 host-cooldown sleep
+        u_rl = "https://fg-rl-test.example.com/movie.mkv"
+        app._record_host_rate_limit(u_rl, 5.0)
+        sleeps = []
+        calls = []
+        err_429 = app.urllib.error.HTTPError(u_rl, 429, "Too Many Requests", {"Retry-After": "4"}, None)
+        with (
+            mock.patch.object(app.time, "sleep", side_effect=lambda s: sleeps.append(s)),
+            mock.patch.object(app._HTTP_POOL, "open", side_effect=lambda *a, **kw: (calls.append(1), (_ for _ in ()).throw(err_429))[1]),
+        ):
+            with self.assertRaises(app.urllib.error.HTTPError):
+                app.open_upstream_range(u_rl, range_hdr="bytes=0-100", retries=1, is_foreground=True)
+        self.assertEqual(len(calls), 1, "foreground multi-mirror failover with retries=1 must fail fast after 1 attempt")
+        self.assertTrue(all(s <= 0.25 for s in sleeps), f"foreground cooldown sleep must be <=0.25s, got {sleeps}")
+
+        # 4. use_continuous_pipe must honor bounded Range end_byte (>=4MB, < total_sz-1)
+        u_bnd = "https://bounded-r2.example.r2.cloudflarestorage.com/movie.mkv"
+        sess_b = app.StreamSession(u_bnd, seek_url=u_bnd)
+        sess_b.total_size = 50 * 1024 * 1024
+        sess_b.head_buf = b"H" * 256
+        sess_b.initialized = True
+        sess_b.record_mirror_bw(u_bnd, 1_500_000.0)
+        req_start = 2 * 1024 * 1024
+        req_end = 7 * 1024 * 1024 - 1
+        seen_ranges = []
+        seen_hdrs = []
+
+        class _BoundedResp:
+            status = 206
+            headers = {}
+            def read1(self, n):
+                return b""
+            read = read1
+            def close(self):
+                pass
+
+        h_b = object.__new__(app.RequestHandler)
+        h_b.path = f"/api/stream?url={app.urllib.parse.quote(u_bnd, safe='')}"
+        h_b.headers = {"Range": f"bytes={req_start}-{req_end}"}
+        h_b.wfile = io.BytesIO()
+        h_b.connection = mock.Mock()
+        h_b.close_connection = False
+        h_b._send_stream_headers = lambda status, ctype, sb, eb, tot, has_r, accept_ranges='bytes': seen_hdrs.append((status, sb, eb, tot))
+        h_b._pipe_and_cache = lambda sess_x, url_x, resp_x, cp, eb, **kw: seen_ranges.append((cp, eb, kw.get("epoch"), kw.get("is_foreground"))) or True
+        with (
+            mock.patch.object(app, "get_stream_session", return_value=sess_b),
+            mock.patch.object(sess_b, "open_seek_range", side_effect=lambda p, rng, **kw: (seen_ranges.append(("open", rng)), (_BoundedResp(), 206, u_bnd))[1]),
+        ):
+            h_b._serve_direct_stream((u_bnd, u_bnd, 0, None, 0, []))
+        self.assertEqual(seen_hdrs[0][2], req_end, "continuous pipe must honor bounded Range end_byte")
+        self.assertEqual(seen_ranges[0], ("open", f"bytes={req_start}-{req_end}"))
+        self.assertEqual(seen_ranges[1][1], req_end)
+        self.assertTrue(seen_ranges[1][3])
+
+        # 5. Android runtime caps prevent Chaquopy thread/socket storm across ultra-4K & standard movies
+        u_and = "https://android-cap.example.com/ultra4k.mkv"
+        sess_a = app.StreamSession(u_and, seek_url=u_and)
+        sess_a.total_size = 60 * 1024 * 1024 * 1024
+        sess_a.record_mirror_bw(u_and, 900_000.0)
+        with mock.patch.object(app, "_ON_ANDROID_RUNTIME", True):
+            self.assertLessEqual(sess_a._prefetch_slots_limit(), 6)
+            self.assertLessEqual(sess_a.lookahead_blocks(), 10)
+            self.assertEqual(sess_a._background_split_parts(u_and, 0), 1)
+            self.assertLessEqual(sess_a.compute_parallel_parts(1024 * 1024, max_parts=6, primary_seek=u_and), 3)
+            sess_a.total_size = 2 * 1024 * 1024 * 1024
+            self.assertEqual(sess_a._prefetch_slots_limit(), 3)
+            self.assertEqual(sess_a.lookahead_blocks(), 4)
 
 
 if __name__ == "__main__":
