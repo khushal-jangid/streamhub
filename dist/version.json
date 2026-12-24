@@ -1,15 +1,15 @@
 {
-    "version":  "4.0.10",
-    "apk_version":  "4.0.10",
+    "version":  "4.0.11",
+    "apk_version":  "4.0.11",
     "exe_version":  "3.2.0",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256":  "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes":  88144520,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.10/StreamHub.apk",
-    "apk_sha256":  "fd8ec798f5f59afa1b6f6f565a0dc5311cc47cfb2598682ea1b2c9178dc397c6",
-    "apk_size_bytes":  82344923,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.10/streamhub_app.py",
-    "py_sha256":  "c4257f0717e77ea34819fe78cfdae0d7839e2254933c1d010594aaa34170e3e1",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.11/StreamHub.apk",
+    "apk_sha256":  "d6fc2998065909c3da56d09c3e1b70798a6e62dad3038a6057bca840a8a37a03",
+    "apk_size_bytes":  82353427,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.11/streamhub_app.py",
+    "py_sha256":  "874991f028bafb54417b93e58b5d16411441442d70b70947260d4c8ad96d8931",
     "min_apk_version_code":  56,
-    "notes":  "v4.0.10: Fixed Cloudflare R2 jitter across King 27.4GB, 1080p \u0026 720p movies (capped misleading 64KB burst probes at 350KB/s so PixelDrain/OVH mirrors stay ranked, switched Android R2 from throttled 1-socket continuous pipe [0.24-0.36 MB/s] to clean 1MB/socket parallel striping [16 slots heavy/4K, 8 mid, 5 standard] hitting 2.97-4.01 MB/s / 24.9-33.7 Mbps with zero 429s and 450ms seek TTFB, removed premature 2/4/6-block startup/seek prefetch caps). Instant OTA enabled for v4.0.9+."
+    "notes":  "v4.0.11: Netflix-speed free streaming upgrades — Adaptive Socket Auto-Tuner (dynamic step-up to 20 sockets when bitrate lags, instant half step-down on 429), Weighted Multi-Mirror Striping with Content-Range same-size verification, Async 500MB Disk Ring-Buffer Cache (0ms-cost rewinds/seeks, auto-cleaned on close), Instant 2-socket Seek Burst, and Smart HEVC/x265 bitrate scoring (\u003c=16GB preferred over bloated remuxes). Instant OTA enabled for v4.0.9+."
 }

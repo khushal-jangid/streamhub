@@ -26,7 +26,7 @@ import webbrowser
 import time
 import threading
 import concurrent.futures
-from collections import OrderedDict
+from collections import OrderedDict, deque
 
 try:
     import certifi as _certifi
@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.10"
+APP_VERSION = "4.0.11"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1615,6 +1615,136 @@ class _StreamBlockSlot:
         self.abort_fns = []
 
 
+class _DiskRingCache:
+    """Bounded async 500MB temp disk ring-buffer for evicted 1MB stream blocks (0ms-cost rewinds/seeks)."""
+
+    def __init__(self, key_seed, max_blocks=500):
+        self._max_blocks = max(0, int(max_blocks or 0))
+        self._lock = threading.Lock()
+        self._index = OrderedDict()  # {blk_idx: (path, size)}
+        self._pending = {}           # {blk_idx: bytes}
+        self._queue = deque()
+        self._writer_running = False
+        self._closed = False
+        self._dir = ""
+        self._key = hashlib.sha1(str(key_seed or "").encode("utf-8", "ignore")).hexdigest()[:14]
+
+    def _ensure_dir(self):
+        if self._dir:
+            return self._dir
+        base = os.path.join(_APP_DATA_DIR, "stream_ring_cache")
+        d = os.path.join(base, self._key)
+        try:
+            os.makedirs(d, exist_ok=True)
+            # Prune abandoned cache folders older than 6 hours
+            now = time.time()
+            for name in os.listdir(base):
+                if name == self._key:
+                    continue
+                p = os.path.join(base, name)
+                if os.path.isdir(p) and (now - os.path.getmtime(p)) > 21600:
+                    shutil.rmtree(p, ignore_errors=True)
+            self._dir = d
+        except Exception:
+            self._dir = ""
+        return self._dir
+
+    def put_async(self, blk_idx, data):
+        if self._max_blocks <= 0 or not data:
+            return
+        with self._lock:
+            if self._closed or blk_idx in self._index or blk_idx in self._pending:
+                return
+            if len(self._queue) >= 64:
+                return  # Drop gracefully under heavy I/O pressure so RAM stays bounded
+            self._pending[blk_idx] = bytes(data)
+            self._queue.append(blk_idx)
+            if not self._writer_running:
+                self._writer_running = True
+                threading.Thread(target=self._drain_loop, daemon=True).start()
+
+    def _drain_loop(self):
+        while True:
+            with self._lock:
+                if self._closed or not self._queue:
+                    self._writer_running = False
+                    return
+                blk_idx = self._queue.popleft()
+                data = self._pending.pop(blk_idx, None)
+            if not data:
+                continue
+            d = self._ensure_dir()
+            if not d:
+                with self._lock:
+                    self._writer_running = False
+                    self._queue.clear()
+                    self._pending.clear()
+                return
+            path = os.path.join(d, f"{blk_idx}.blk")
+            tmp = path + ".tmp"
+            try:
+                with open(tmp, "wb") as fp:
+                    fp.write(data)
+                os.replace(tmp, path)
+            except Exception:
+                try:
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
+                except Exception:
+                    pass
+                continue
+            evicted_paths = []
+            with self._lock:
+                if self._closed:
+                    evicted_paths.append(path)
+                else:
+                    self._index[blk_idx] = (path, len(data))
+                    self._index.move_to_end(blk_idx)
+                    while len(self._index) > self._max_blocks:
+                        _, (old_p, _) = self._index.popitem(last=False)
+                        evicted_paths.append(old_p)
+            for ep in evicted_paths:
+                try:
+                    os.remove(ep)
+                except Exception:
+                    pass
+
+    def get(self, blk_idx):
+        with self._lock:
+            if self._closed:
+                return None
+            pend = self._pending.get(blk_idx)
+            if pend is not None:
+                return pend
+            ent = self._index.get(blk_idx)
+            if not ent:
+                return None
+            path, _ = ent
+            self._index.move_to_end(blk_idx)
+        try:
+            with open(path, "rb") as fp:
+                return fp.read()
+        except Exception:
+            with self._lock:
+                self._index.pop(blk_idx, None)
+            return None
+
+    def has(self, blk_idx):
+        with self._lock:
+            return (not self._closed) and (blk_idx in self._pending or blk_idx in self._index)
+
+    def clear(self):
+        with self._lock:
+            self._closed = True
+            self._queue.clear()
+            self._pending.clear()
+            self._index.clear()
+            d = self._dir
+            self._dir = ""
+        if d:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 class StreamSession:
     """Caches MKV header/tail probes, recent/ahead byte blocks, and live CDN handoffs."""
     def __init__(self, stream_url, seek_url='', base_offset=0, sub_size=None, compress_method=0, backup_urls=None):
@@ -1645,8 +1775,21 @@ class StreamSession:
         self._handoff_ts = 0.0
         self._prefetch_inflight = set()
         self._active_slots = {}
+        self._bg_cond = threading.Condition()
+        self._bg_active_count = 0
+        self._tuned_slots = None
+        self._tuner_lock = threading.Lock()
+        self._tuner_win_bytes = 0
+        self._tuner_win_blocks = 0
+        self._tuner_win_t0 = time.monotonic()
+        self._tuner_prev_bps = 0.0
+        self._tuner_last_adjust = 0.0
+        self._tuner_stale_steps = 0
+        self._tuner_last_429 = 0.0
         self._prefetch_sem_cap = 5
         self._prefetch_sem = threading.Semaphore(self._prefetch_sem_cap)
+        self._disk_ring = _DiskRingCache(f"{stream_url}|{base_offset}|{sub_size}", max_blocks=500)
+        self._mirror_verified_size = {}
         self._pf_roll_lock = threading.Lock()
         self._pf_roll_target = None
         self._mirror_bw_lock = threading.Lock()
@@ -1821,7 +1964,7 @@ class StreamSession:
             or (not self._is_ultra_4k() and top_bps >= 1_100_000.0)
         )
 
-    def _prefetch_slots_limit(self):
+    def _base_prefetch_slots_limit(self):
         if self._is_worker_only(self.seek_url or self.stream_url):
             return 2
         with self._mirror_bw_lock:
@@ -1829,7 +1972,7 @@ class StreamSession:
             top_bps = max(known) if known else 0.0
         if _ON_ANDROID_RUNTIME:
             # 1 socket per 1MB block (no sub-split storm): 16 sockets sustains ~2.8-4.5 MB/s on throttled R2
-            # so 27GB HQ 1080p (~2.42MB/s) & 4K remuxes play smoothly without 429s; smaller movies use 6-8 sockets.
+            # so 27GB HQ 1080p (~2.42MB/s) & 4K remuxes play smoothly without 429s; smaller movies use 5-8 sockets.
             if self._is_ultra_4k() or self.is_heavy_4k():
                 return 16
             if self.total_size and self.total_size >= 3 * 1024 * 1024 * 1024:
@@ -1843,11 +1986,76 @@ class StreamSession:
             return 6
         return 4
 
+    def _prefetch_slots_limit(self):
+        if self._is_worker_only(self.seek_url or self.stream_url):
+            return 2
+        with self._tuner_lock:
+            if self._tuned_slots is not None:
+                return int(self._tuned_slots)
+        return self._base_prefetch_slots_limit()
+
+    def _record_tuner_sample(self, n_bytes, is_429=False):
+        if self._is_worker_only(self.seek_url or self.stream_url):
+            return
+        now_m = time.monotonic()
+        base = self._base_prefetch_slots_limit()
+        min_cap = 2
+        max_cap = 20 if (self._is_ultra_4k() or self.is_heavy_4k()) else (12 if _ON_ANDROID_RUNTIME else 10)
+        with self._tuner_lock:
+            cur = int(self._tuned_slots if self._tuned_slots is not None else base)
+            if is_429:
+                self._tuner_last_429 = now_m
+                nxt = max(min_cap, cur // 2)
+                self._tuned_slots = nxt
+                self._tuner_prev_bps = 0.0
+                self._tuner_stale_steps = 0
+                self._tuner_win_bytes = 0
+                self._tuner_win_blocks = 0
+                self._tuner_win_t0 = now_m
+                self._tuner_last_adjust = now_m
+                return
+            self._tuner_win_bytes += max(0, int(n_bytes or 0))
+            self._tuner_win_blocks += 1
+            dt = now_m - self._tuner_win_t0
+            if self._tuner_win_blocks < 4 or dt < 3.0 or (now_m - self._tuner_last_adjust) < 3.0:
+                return
+            agg_bps = float(self._tuner_win_bytes) / max(0.05, dt)
+            prev = self._tuner_prev_bps
+            self._tuner_win_bytes = 0
+            self._tuner_win_blocks = 0
+            self._tuner_win_t0 = now_m
+            self._tuner_last_adjust = now_m
+            dur = float((self.media_info or {}).get("duration_sec") or 0)
+            req_bps = (float(self.total_size) / dur) if (self.total_size and dur > 0) else 0.0
+            if (now_m - self._tuner_last_429) < 10.0:
+                self._tuner_prev_bps = agg_bps
+                return
+            if prev <= 0.0:
+                self._tuner_prev_bps = agg_bps
+                if req_bps > 0 and agg_bps < req_bps * 1.35 and cur < max_cap:
+                    self._tuned_slots = min(max_cap, cur + 2)
+                return
+            if agg_bps >= prev * 1.08 or (req_bps > 0 and agg_bps < req_bps * 1.35 and cur < max_cap):
+                self._tuned_slots = min(max_cap, cur + 2)
+                self._tuner_stale_steps = 0
+                self._tuner_prev_bps = max(prev, agg_bps)
+            elif agg_bps < prev * 1.02:
+                self._tuner_stale_steps += 1
+                if self._tuner_stale_steps >= 2 and cur > max(min_cap, base // 2):
+                    self._tuned_slots = max(min_cap, cur - 2)
+                    self._tuner_stale_steps = 0
+                    self._tuner_prev_bps = agg_bps
+            else:
+                self._tuner_stale_steps = 0
+                self._tuner_prev_bps = max(prev, agg_bps)
+
     def _refresh_4k_concurrency(self):
         target = self._prefetch_slots_limit()
         if target != getattr(self, '_prefetch_sem_cap', 5):
             self._prefetch_sem_cap = target
             self._prefetch_sem = threading.Semaphore(target)
+        with self._bg_cond:
+            self._bg_cond.notify_all()
 
     def lookahead_blocks(self):
         if _ON_ANDROID_RUNTIME:
@@ -1911,6 +2119,12 @@ class StreamSession:
             self._block_cond.notify_all()
         self.head_buf = b''
         self.tail_buf = b''
+        try:
+            self._disk_ring.clear()
+        except Exception:
+            pass
+        with self._bg_cond:
+            self._bg_cond.notify_all()
 
     def record_mirror_bw(self, url, bps_val):
         u = str(url or '').strip()
@@ -1939,6 +2153,9 @@ class StreamSession:
             if host:
                 self._rate_limit_until[host] = max(self._rate_limit_until.get(host, 0.0), until)
         _record_host_rate_limit(u, sec)
+        self._record_tuner_sample(0, is_429=True)
+        with self._bg_cond:
+            self._bg_cond.notify_all()
 
     def is_rate_limited(self, url=''):
         now_m = time.monotonic()
@@ -2074,6 +2291,20 @@ class StreamSession:
                             pass
                         last_err = RuntimeError(f"Mismatched Content-Range {cr_chk} for offset {cur_pos}")
                         continue
+                    if not self.is_sub and cr_chk:
+                        m_tot = re.search(r'/(\d+)$', cr_chk.strip())
+                        if m_tot:
+                            v_tot = int(m_tot.group(1))
+                            with self._mirror_bw_lock:
+                                self._mirror_verified_size[cand_url] = v_tot
+                            if self.total_size and v_tot != self.total_size:
+                                try:
+                                    resp.close()
+                                except Exception:
+                                    pass
+                                self.mark_mirror_failed(cand_url)
+                                last_err = RuntimeError(f"Mirror size mismatch ({v_tot} != {self.total_size})")
+                                continue
                 if st == 416:
                     if last_416 is None:
                         last_416 = (resp, st, cand_url)
@@ -2406,20 +2637,42 @@ class StreamSession:
             self._tail_done.set()
 
     def healthy_seek_candidates(self, primary_seek=''):
-        """Filters out severely lagging mirrors (<45% of fastest mirror) when multiple range mirrors exist."""
+        """Filters out severely lagging or size-mismatched mirrors when multiple range mirrors exist."""
         cands = self.seek_candidates(primary_seek)
         if len(cands) <= 1:
             return cands
         with self._mirror_bw_lock:
             bps_snap = dict(self._mirror_bps)
+            sz_snap = dict(self._mirror_verified_size)
+        if self.total_size:
+            same_sz = [u for u in cands if (u not in sz_snap) or (sz_snap[u] == self.total_size)]
+            if same_sz:
+                cands = same_sz
+        if len(cands) <= 1:
+            return cands
         top_bps = max((bps_snap.get(u, 0.0) for u in cands), default=0.0)
         if top_bps <= 0.0:
             return cands
-        # Once a healthy (>=80 KB/s) mirror is measured, keep unmeasured backup mirrors for
-        # open_seek_range failover only instead of letting slow backups throttle parallel striping.
+        # Keep any healthy mirror (>=25% of fastest mirror) for weighted multi-mirror striping
         fallback_bps = 0.0 if top_bps >= 80_000.0 else top_bps
-        healthy = [u for u in cands if bps_snap.get(u, fallback_bps) >= top_bps * 0.45]
+        healthy = [u for u in cands if bps_snap.get(u, fallback_bps) >= top_bps * 0.25]
         return healthy or cands[:1]
+
+    def _weighted_mirror_schedule(self, stripe_cands, count):
+        """Builds a proportional round-robin mirror schedule weighted by measured sustained BPS."""
+        if not stripe_cands or count <= 0:
+            return []
+        if len(stripe_cands) == 1:
+            return [stripe_cands[0]] * count
+        with self._mirror_bw_lock:
+            bps_snap = dict(self._mirror_bps)
+        weights = [max(1, min(6, int(round(max(100_000.0, float(bps_snap.get(u, 300_000.0) or 300_000.0)) / 250_000.0)))) for u in stripe_cands]
+        ring = []
+        for u, w in zip(stripe_cands, weights):
+            ring.extend([u] * w)
+        if not ring:
+            ring = list(stripe_cands)
+        return [ring[i % len(ring)] for i in range(count)]
 
     def _is_worker_only(self, primary_seek=''):
         cands = self.healthy_seek_candidates(primary_seek)
@@ -2753,10 +3006,19 @@ class StreamSession:
             if not is_foreground:
                 if _should_abort():
                     return
-                sem_used = self._prefetch_sem
-                acquired = sem_used.acquire(timeout=12.0)
-                if not acquired or _should_abort():
-                    return
+                deadline_bg = time.monotonic() + 12.0
+                with self._bg_cond:
+                    while self._bg_active_count >= self._prefetch_slots_limit():
+                        if _should_abort():
+                            return
+                        rem_bg = deadline_bg - time.monotonic()
+                        if rem_bg <= 0:
+                            return
+                        self._bg_cond.wait(timeout=min(0.25, rem_bg))
+                    if _should_abort():
+                        return
+                    self._bg_active_count += 1
+                    acquired = True
                 if self.is_rate_limited(primary_seek):
                     rl_rem = _host_rate_limit_remaining(primary_seek)
                     if rl_rem > 0.5:
@@ -2821,12 +3083,15 @@ class StreamSession:
                 full_data = b''.join(slot.chunks)[:expected_len]
                 self.put_lru_bytes(blk_start, full_data)
                 blk_completed = True
+                self._record_tuner_sample(len(full_data), is_429=False)
         except Exception as exc:
             with slot.cond:
                 slot.err = exc
         finally:
-            if acquired and sem_used is not None:
-                sem_used.release()
+            if acquired:
+                with self._bg_cond:
+                    self._bg_active_count = max(0, self._bg_active_count - 1)
+                    self._bg_cond.notify_all()
             with self.lru_lock:
                 if self._active_slots.get(blk_idx) is slot:
                     self._active_slots.pop(blk_idx, None)
@@ -2862,6 +3127,17 @@ class StreamSession:
             if cached is not None:
                 self.lru.move_to_end(blk_idx)
                 return cached, None
+        disk_hit = self._disk_ring.get(blk_idx)
+        if disk_hit is not None:
+            with self.lru_lock:
+                self.lru[blk_idx] = disk_hit
+                self.lru.move_to_end(blk_idx)
+                while len(self.lru) > MAX_LRU_BLOCKS:
+                    ev_idx, ev_b = self.lru.popitem(last=False)
+                    if self.total_size and self.total_size >= 16 * 1024 * 1024:
+                        self._disk_ring.put_async(ev_idx, ev_b)
+            return disk_hit, None
+        with self.lru_lock:
             slot = self._active_slots.get(blk_idx)
             if slot is not None:
                 stale_epoch = (slot.epoch != cur_epoch)
@@ -2913,7 +3189,7 @@ class StreamSession:
         elif rate_limited:
             eff_blocks = min(max(1, req_blocks), 2)
         else:
-            eff_blocks = min(max(1, req_blocks), 20 if self._is_ultra_4k() else (16 if heavy_4k else 10))
+            eff_blocks = min(max(1, req_blocks), max(self._prefetch_slots_limit(), 20 if self._is_ultra_4k() else (16 if heavy_4k else 10)))
         cur_epoch = self.current_seek_epoch() if epoch is None else epoch
         base_idx = max(0, int(start_offset) // LRU_BLOCK_SIZE)
         to_fetch = []
@@ -2925,7 +3201,7 @@ class StreamSession:
                     break
                 if max_end is not None and b_start > max_end:
                     break
-                if b_idx in self.lru or b_idx in self._active_slots or b_idx in self._prefetch_inflight:
+                if b_idx in self.lru or b_idx in self._active_slots or b_idx in self._prefetch_inflight or self._disk_ring.has(b_idx):
                     continue
                 slot = _StreamBlockSlot()
                 slot.epoch = cur_epoch
@@ -2934,8 +3210,9 @@ class StreamSession:
                 to_fetch.append((b_idx, b_start, slot))
         with self._pf_roll_lock:
             self._pf_roll_target = (cur_epoch, primary_seek, max_end)
+        mirror_sched = self._weighted_mirror_schedule(stripe_cands, len(to_fetch))
         for idx_i, (b_idx, b_start, slot) in enumerate(to_fetch):
-            pref_u = stripe_cands[idx_i % len(stripe_cands)]
+            pref_u = mirror_sched[idx_i] if idx_i < len(mirror_sched) else stripe_cands[idx_i % len(stripe_cands)]
             near_split = self._background_split_parts(pref_u, idx_i)
             threading.Thread(
                 target=self._run_block_slot,
@@ -2989,10 +3266,13 @@ class StreamSession:
                 blk_off = cur % LRU_BLOCK_SIZE
                 take = min(LRU_BLOCK_SIZE - blk_off, end_pos - cur)
                 if blk_off == 0 and (take == LRU_BLOCK_SIZE or (self.total_size and cur + take >= self.total_size)):
-                    self.lru[blk_idx] = data[pos:pos + take]
+                    b_data = data[pos:pos + take]
+                    self.lru[blk_idx] = b_data
                     self.lru.move_to_end(blk_idx)
                     while len(self.lru) > MAX_LRU_BLOCKS:
-                        self.lru.popitem(last=False)
+                        ev_idx, ev_b = self.lru.popitem(last=False)
+                        if self.total_size and self.total_size >= 16 * 1024 * 1024:
+                            self._disk_ring.put_async(ev_idx, ev_b)
                 cur += take
                 pos += take
             self._block_cond.notify_all()
@@ -3005,6 +3285,16 @@ class StreamSession:
             if blk and blk_off < len(blk):
                 self.lru.move_to_end(blk_idx)
                 return blk[blk_off:blk_off + max_len]
+        disk_blk = self._disk_ring.get(blk_idx)
+        if disk_blk and blk_off < len(disk_blk):
+            with self.lru_lock:
+                self.lru[blk_idx] = disk_blk
+                self.lru.move_to_end(blk_idx)
+                while len(self.lru) > MAX_LRU_BLOCKS:
+                    ev_idx, ev_b = self.lru.popitem(last=False)
+                    if self.total_size and self.total_size >= 16 * 1024 * 1024:
+                        self._disk_ring.put_async(ev_idx, ev_b)
+            return disk_blk[blk_off:blk_off + max_len]
         return None
 
 
@@ -23010,6 +23300,10 @@ def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', l
         elif pl == 'english' and ('dual' in tl or 'english' in tl or 'eng' in tl):
             score += 65
 
+    if is_remux:
+        score -= 10
+    if re.search(r'\b(hevc|x265|h\.?265|10bit)\b', tl) and size_gb <= 16.0:
+        score += 14
     if re.search(r'\b(hdts|cam|camrip|predvd|telesync)\b', tl):
         score -= 100
     if re.search(r'\bsample\b', tl):

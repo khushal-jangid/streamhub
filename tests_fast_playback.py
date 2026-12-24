@@ -5806,6 +5806,70 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
             self.assertTrue(sess_r2.should_use_continuous_pipe(u_r2))
             self.assertTrue(sess_c.should_use_continuous_pipe(u1))
 
+    def test_v4011_tuner_weighted_striping_disk_ring_and_hevc_bitrate_scoring(self):
+        # 1. Adaptive Socket Auto-Tuner scales up when throughput grows & halves immediately on 429
+        u_t = "https://tuner.example.r2.cloudflarestorage.com/movie_27gb.mkv"
+        sess = app.StreamSession(u_t, seek_url=u_t)
+        sess.total_size = 27 * 1024 * 1024 * 1024
+        sess.media_info = {"duration_sec": 11000}
+        with mock.patch.object(app, "_ON_ANDROID_RUNTIME", True):
+            self.assertEqual(sess._prefetch_slots_limit(), 16)
+            # First window: 4MB in 3.5s (~1.14MB/s < req 2.5MB/s * 1.35) -> should step up to 18
+            sess._tuner_win_t0 = time.monotonic() - 3.5
+            sess._tuner_last_429 = 0.0
+            for _ in range(4):
+                sess._record_tuner_sample(1024 * 1024, is_429=False)
+            self.assertEqual(sess._prefetch_slots_limit(), 18)
+            # 429 must immediately step down by half (18 -> 9)
+            sess._record_tuner_sample(0, is_429=True)
+            self.assertEqual(sess._prefetch_slots_limit(), 9)
+
+        # 2. Multi-mirror weighted striping excludes size-mismatched mirrors & weights faster mirrors higher
+        u_r2 = "https://m1.r2.cloudflarestorage.com/a.mkv"
+        u_pd = "https://pixeldrain.dev/api/file/abc"
+        u_bad = "https://mismatch.example.com/a.mkv"
+        sess_m = app.StreamSession(u_r2, seek_url=u_r2, backup_urls=[u_pd, u_bad])
+        sess_m.total_size = 2_000_000_000
+        sess_m.record_mirror_bw(u_r2, 300_000.0)
+        sess_m.record_mirror_bw(u_pd, 800_000.0)
+        sess_m.record_mirror_bw(u_bad, 1_500_000.0)
+        sess_m._mirror_verified_size[u_r2] = 2_000_000_000
+        sess_m._mirror_verified_size[u_pd] = 2_000_000_000
+        sess_m._mirror_verified_size[u_bad] = 1_500_000_000  # wrong file!
+        healthy = sess_m.healthy_seek_candidates(u_r2)
+        self.assertIn(u_pd, healthy)
+        self.assertIn(u_r2, healthy)
+        self.assertNotIn(u_bad, healthy)
+        sched = sess_m._weighted_mirror_schedule([u_pd, u_r2], 8)
+        self.assertGreater(sched.count(u_pd), sched.count(u_r2))
+
+        # 3. Async 500MB Disk Ring-Buffer persists evicted 1MB blocks and serves rewinds cleanly
+        ring = app._DiskRingCache("unit_ring_test_key", max_blocks=2)
+        try:
+            b0 = b"0" * 16384
+            b1 = b"1" * 16384
+            b2 = b"2" * 16384
+            ring.put_async(0, b0)
+            ring.put_async(1, b1)
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and not (ring.has(0) and ring.has(1) and not ring._writer_running):
+                time.sleep(0.02)
+            self.assertEqual(ring.get(0), b0)
+            ring.put_async(2, b2)
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and (ring._writer_running or not ring.has(2)):
+                time.sleep(0.02)
+            self.assertEqual(ring.get(2), b2)
+            # Oldest accessed (block 1) should be evicted because max_blocks=2
+            self.assertIsNone(ring.get(1))
+        finally:
+            ring.clear()
+
+        # 4. Smart Bitrate Selection prefers streamable HEVC/x265 <=16GB over bloated remuxes
+        s_hevc = app._score_quality_candidate("Movie 2026 1080p x265 HEVC [2.4GB]", pref_quality="1080p")
+        s_remux = app._score_quality_candidate("Movie 2026 1080p Remux [28GB]", pref_quality="1080p")
+        self.assertGreater(s_hevc, s_remux)
+
 
 if __name__ == "__main__":
     unittest.main()
