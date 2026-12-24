@@ -1,15 +1,15 @@
 {
-    "version":  "4.0.6",
-    "apk_version":  "4.0.6",
+    "version":  "4.0.7",
+    "apk_version":  "4.0.7",
     "exe_version":  "3.2.0",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256":  "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes":  88144520,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.6/StreamHub.apk",
-    "apk_sha256":  "c50d7a4ce82793107a462aabd8d9f8ff11d990d32d392d40423644dda4d53f94",
-    "apk_size_bytes":  82333435,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.6/streamhub_app.py",
-    "py_sha256":  "9027ef2f0f93b03457a384e64a4b60fc67fafa0638db31791757d374ee2619bb",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.7/StreamHub.apk",
+    "apk_sha256":  "c13f24db8b7ff04f1ae575639138889823624eb506c0761c4db8a232a5697f42",
+    "apk_size_bytes":  82336607,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.7/streamhub_app.py",
+    "py_sha256":  "b86aeea064a242c7212fe89b27641b4efca584af6ffe9ce4bd67dba215b09c90",
     "min_apk_version_code":  51,
-    "notes":  "v4.0.6: Fixed slow movie startup \u0026 mid-playback jitter (removed blocking Firestore VIP checks from stream sockets \u0026 eliminated periodic config disk writes, tuned ExoPlayer buffer \u0026 wake lock, eliminated 300ms PlayerView relayout flicker, sped up startup mirror checks)."
+    "notes":  "v4.0.7: Fixed R2 multi-socket 429 jitter spikes (continuous keep-alive piping + probe head cache reuse), removed 12s mid-playback quality switch reloads, added HubCloud TBOX /drive/zd/ 4K extractor, updated live HDHub4u mirror, and preferred streamable 1080p x264 over 27GB remuxes."
 }

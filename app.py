@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.6"
+APP_VERSION = "4.0.7"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -439,7 +439,7 @@ _WINDOW_HWND = 0
 _APP_QUITTING = False
 _DESKTOP_MODE = False
 USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-HDHUB4U_BASE_URL = "https://new17.hdhub4u.cl"
+HDHUB4U_BASE_URL = "https://new19.hdhub4u.cl"
 HDHUB4U_SEARCH_API = "https://search.pingora.fyi/collections/post/documents/search"
 
 def _find(name, *fallbacks):
@@ -966,6 +966,34 @@ def _host_rate_limit_remaining(url):
     with _HOST_RL_LOCK:
         return max(0.0, _HOST_RATE_LIMIT_UNTIL.get(host, 0.0) - now_m)
 
+_PROBE_HEAD_LOCK = threading.Lock()
+_PROBE_HEAD_CACHE = OrderedDict()
+
+def _store_probe_head_cache(url, data, content_type, total_size, bps=0.0):
+    u = make_safe_url(str(url or '').strip())
+    if not u or not data or not total_size:
+        return
+    with _PROBE_HEAD_LOCK:
+        _PROBE_HEAD_CACHE[u] = (bytes(data), str(content_type or 'video/x-matroska'), int(total_size), float(bps or 0.0), time.monotonic())
+        _PROBE_HEAD_CACHE.move_to_end(u)
+        while len(_PROBE_HEAD_CACHE) > 16:
+            _PROBE_HEAD_CACHE.popitem(last=False)
+
+def _get_probe_head_cache(url, max_age=45.0):
+    u = make_safe_url(str(url or '').strip())
+    if not u:
+        return None
+    now_m = time.monotonic()
+    with _PROBE_HEAD_LOCK:
+        entry = _PROBE_HEAD_CACHE.get(u)
+        if not entry:
+            return None
+        data_b, ct_s, tot_i, bps_f, ts_m = entry
+        if (now_m - ts_m) > max_age:
+            _PROBE_HEAD_CACHE.pop(u, None)
+            return None
+        return data_b, ct_s, tot_i, bps_f
+
 _GOFILE_CACHE_LOCK = threading.Lock()
 _GOFILE_TOKEN_STATE = {'token': '', 'ts': 0.0, 'salt': ''}
 
@@ -1301,6 +1329,12 @@ def check_link_alive(url, referer=None):
                 _record_probe_bps(safe_url, bps)
                 if resp.url and resp.url != safe_url:
                     _record_probe_bps(resp.url, bps)
+            else:
+                bps = 0.0
+            if range_ok and ('.r2.cloudflarestorage.com' in safe_url or '.r2.dev/' in safe_url) and got >= 16384 and not _is_known_zip_url(safe_url):
+                cr_m = re.search(r'bytes\s+0-\d+/(\d+)', resp.headers.get('Content-Range', ''))
+                if cr_m:
+                    _store_probe_head_cache(safe_url, data, resp.headers.get('Content-Type', 'video/x-matroska'), int(cr_m.group(1)), bps)
             return True
     except Exception:
         return False
@@ -1736,10 +1770,40 @@ class StreamSession:
         s = str(u or '').lower()
         return ('.workers.dev/' in s) or ('.r2.dev/' in s)
 
+    def _is_r2_storage(self, u=''):
+        s = str(u or '').lower()
+        return ('.r2.cloudflarestorage.com/' in s) or ('.r2.dev/' in s)
+
+    def should_use_continuous_pipe(self, upstream_u, end_byte=None, start_byte=0):
+        if not self.total_size or not upstream_u or self._is_worker_only(upstream_u):
+            return False
+        # Open-ended requests in _serve_direct_stream initialize end_byte = total_sz - 1;
+        # only reject genuinely bounded short probes (< 4MB and ending before EOF).
+        if end_byte is not None and end_byte < (self.total_size - 1) and (end_byte - max(0, int(start_byte or 0)) + 1) < 4 * 1024 * 1024:
+            return False
+        healthy = self.healthy_seek_candidates(upstream_u)
+        if len(healthy) > 1:
+            with self._mirror_bw_lock:
+                extra_fast = any(
+                    c != upstream_u and not self._is_worker_only(c) and float(self._mirror_bps.get(c, 0.0) or 0.0) >= 600_000.0
+                    for c in healthy
+                )
+            if extra_fast or (not self._is_r2_storage(upstream_u) and not self.is_rate_limited(upstream_u)):
+                return False
+        if (self._is_r2_storage(upstream_u) or self.is_rate_limited(upstream_u)) and not self._is_ultra_4k():
+            with self._mirror_bw_lock:
+                top_bps = max((float(v) for v in self._mirror_bps.values() if v > 0), default=0.0)
+            if self.is_rate_limited(upstream_u) or top_bps == 0.0 or top_bps >= 250_000.0:
+                return True
+        with self._mirror_bw_lock:
+            top_bps = max((float(v) for v in self._mirror_bps.values() if v > 0), default=0.0)
+        return (
+            (not self.is_heavy_4k() and top_bps >= 500_000.0)
+            or (not self._is_ultra_4k() and top_bps >= 1_100_000.0)
+        )
+
     def _prefetch_slots_limit(self):
         if self._is_worker_only(self.seek_url or self.stream_url):
-            return 2
-        if self._is_rate_limited_host_only(self.seek_url or self.stream_url):
             return 2
         with self._mirror_bw_lock:
             known = [float(v) for v in self._mirror_bps.values() if v > 0]
@@ -1768,14 +1832,16 @@ class StreamSession:
     def _background_split_parts(self, pref_u, idx_in_batch):
         if self._is_worker_only(pref_u) or self._is_rate_limited_host_only(pref_u) or self.is_rate_limited(pref_u):
             return 1
-        # Ultra-4K remuxes (>40GB) scale wide at 1 socket per 1MB block; severely throttled (<250 KB/s) streams use 2-3 sockets per block
+        # Ultra-4K remuxes (>40GB) scale wide at 1 socket per 1MB block; severely throttled (<280 KB/s) streams use 2-3 sockets per block
         if self._is_ultra_4k():
             return 1
         with self._mirror_bw_lock:
             bps_snap = dict(self._mirror_bps)
         top_bps = max(bps_snap.values()) if bps_snap else 0.0
-        if 0.0 < top_bps < 250_000.0:
+        if 0.0 < top_bps < 280_000.0:
             return 3 if idx_in_batch < 2 else 2
+        if self._is_r2_storage(pref_u) and top_bps >= 280_000.0:
+            return 1
         if self.is_heavy_4k():
             return 1
         if (top_bps == 0.0 or top_bps < 1_200_000.0) and idx_in_batch < 3:
@@ -2051,6 +2117,19 @@ class StreamSession:
             def _fetch_head():
                 try:
                     t_st = time.time()
+                    if (not self.is_sub) and ('.r2.cloudflarestorage.com' in self.stream_url or '.r2.dev/' in self.stream_url):
+                        cached_hd = _get_probe_head_cache(self.stream_url)
+                        if cached_hd is not None:
+                            data_c, ct_c, tot_c, bps_c = cached_hd
+                            self.head_buf = data_c
+                            self.content_type = ct_c or 'video/x-matroska'
+                            self.total_size = tot_c
+                            self.record_error("none")
+                            if bps_c > 0:
+                                self.record_mirror_bw(self.stream_url, bps_c)
+                            if self.total_size:
+                                self._maybe_start_tail_async()
+                            return
                     head_len = min(HEAD_CACHE_BYTES, self.sub_size) if self.sub_size is not None else HEAD_CACHE_BYTES
                     range_ok = is_range_capable(self.stream_url)
                     used_u = self.stream_url
@@ -2083,12 +2162,13 @@ class StreamSession:
                                 self.total_size = int(cl)
                             if self.total_size:
                                 self._maybe_start_tail_async()
+                        t_rx = time.monotonic()
                         self.head_buf = self._read_exact(resp, head_len)
                         if self.head_buf:
                             self.record_error("none")
-                        hd_dt = time.time() - t_st
+                        hd_dt = max(0.05, time.monotonic() - t_rx)
                         _record_stream_bw(len(self.head_buf), hd_dt)
-                        if used_u and len(self.head_buf) > 0 and hd_dt > 0.001:
+                        if used_u and len(self.head_buf) > 0:
                             self.record_mirror_bw(used_u, len(self.head_buf) / hd_dt)
                         if (not range_ok) and (not self.is_sub) and st == 200 and len(self.head_buf) == head_len:
                             if self.total_size is None or len(self.head_buf) < self.total_size:
@@ -3680,10 +3760,39 @@ def _resolve_gofile_url(gf_url, referer=None):
                 return resolved
     return None
 
+def _resolve_hubcloud_tbox_url(tbox_url, referer=None):
+    """Resolves HubCloud /drive/zd/<token> TBOX Server page to direct ready download/stream URL."""
+    tu = make_safe_url(str(tbox_url or '').strip())
+    if not tu:
+        return None
+    try:
+        html, _ = fetch_html(tu, referer=referer, timeout=8)
+        m_obj = re.search(r'\bS\s*=\s*(\{.*?\})\s*(?:,|;|\n)', html, re.S)
+        if not m_obj:
+            return None
+        s_data = json.loads(m_obj.group(1))
+        if not isinstance(s_data, dict):
+            return None
+        state = str(s_data.get('state') or '').strip().lower()
+        if state != 'ready':
+            return None
+        raw_lnk = str(s_data.get('link') or '').strip()
+        if not raw_lnk and isinstance(s_data.get('links'), list) and s_data['links']:
+            raw_lnk = str(s_data['links'][0] or '').strip()
+        if not raw_lnk or not raw_lnk.startswith('http'):
+            return None
+        eff = make_safe_url(raw_lnk.replace('\\/', '/'))
+        if eff.lower().split('?')[0].endswith('.zip') or '.mkv.zip' in str(s_data.get('name') or '').lower():
+            _mark_known_zip_url(eff)
+        return eff
+    except Exception:
+        return None
+
 _MIRROR_RESOLVER_DISPATCH = {
     True: 'resolve_gpdl',
     'gpdl': 'resolve_gpdl',
     't3': '_resolve_t3dl_url',
+    'tbox': '_resolve_hubcloud_tbox_url',
     'buzzheavier': '_resolve_buzzheavier_url',
     'gofile': '_resolve_gofile_url',
 }
@@ -7478,10 +7587,12 @@ def resolve_hubcloud(input_url):
             pd_api = f"https://pixeldrain.dev/api/file/{pd_id}"
             _queue_spec('pixeldrain', pd_api, '⚡ [Full Seeking] PixelDrain High-Speed Server', None, False)
 
-        # I. Check for HubCloud T3 OVH S3 / Gofile / Buzzheavier direct mirrors (also rescue pre-HubCloud page)
+        # I. Check for HubCloud T3 OVH S3 / TBOX / Gofile / Buzzheavier direct mirrors (also rescue pre-HubCloud page)
         def _collect_extra_mirrors(src_html, ref_u):
             for m_t3 in re.finditer(r'href=["\'](https?://hubcloud\.[a-z]+/drive/t3dl\.php\?[^"\'\s<>]+)["\']', src_html, re.I):
                 _queue_spec('ovh_cdn', m_t3.group(1).replace('&amp;', '&'), '⚡ [Full Seeking] OVH Cloud S3 Server', ref_u, 't3')
+            for m_zd in re.finditer(r'href=["\'](https?://(?:[a-z0-9-]+\.)?hubcloud\.[a-z]+/drive/zd/[a-zA-Z0-9+/=_-]+)["\']', src_html, re.I):
+                _queue_spec('worker', m_zd.group(1).replace('&amp;', '&'), '⚡ [TBOX Server]', ref_u, 'tbox')
             for m_gf in re.finditer(r'href=["\'](https?://gofile\.io/d/[a-zA-Z0-9_-]+)["\']', src_html, re.I):
                 _queue_spec('gofile', m_gf.group(1), '⚡ [Full Seeking] Gofile Cloud Server', ref_u, 'gofile')
             for m_bh in re.finditer(r'href=["\'](https?://(?:buzzheavier\.com|bzzhr\.co)/[a-zA-Z0-9_-]+)["\']', src_html, re.I):
@@ -21123,7 +21234,24 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
             range_primary = active_url if is_range_capable(active_url) else seek_upstream
             is_worker_prim = bool(range_primary and ('.workers.dev/' in range_primary or sess._is_worker_only(range_primary)))
-            if not is_client_probe and range_primary and total_sz and total_sz >= 16 * 1024 * 1024 and (eff_end is None or (eff_end - cur_pos + 1) >= LRU_BLOCK_SIZE):
+            cont_s2 = (not is_client_probe) and bool(range_primary) and sess.should_use_continuous_pipe(range_primary, end_byte, cur_pos)
+            if cont_s2 and total_sz:
+                while cur_pos < total_sz:
+                    lru_chunk = sess.get_lru_slice(cur_pos, LRU_BLOCK_SIZE)
+                    if not lru_chunk:
+                        break
+                    try:
+                        self.wfile.write(lru_chunk)
+                        self.wfile.flush()
+                    except Exception:
+                        client_abort_evt.set()
+                        self.close_connection = True
+                        return
+                    cur_pos += len(lru_chunk)
+                    sess.note_foreground_progress(cur_pos)
+                if cur_pos >= total_sz:
+                    return
+            if (not cont_s2) and (not is_client_probe) and range_primary and total_sz and total_sz >= 16 * 1024 * 1024 and (eff_end is None or (eff_end - cur_pos + 1) >= LRU_BLOCK_SIZE):
                 if cur_pos < LRU_BLOCK_SIZE:
                     first_blk_end = min(eff_end, LRU_BLOCK_SIZE - 1) if eff_end is not None else (LRU_BLOCK_SIZE - 1)
                     if (eff_end is None or first_blk_end < eff_end) and not (start_byte == 0 and is_worker_prim):
@@ -21196,7 +21324,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                             return
                         if eff_end is not None and cur_pos > eff_end:
                             return
-                if cur_pos >= LRU_BLOCK_SIZE and (eff_end is None or (eff_end - cur_pos + 1) >= LRU_BLOCK_SIZE):
+                cont_s2 = (not is_client_probe) and sess.should_use_continuous_pipe(range_primary, end_byte, cur_pos)
+                if cur_pos >= LRU_BLOCK_SIZE and not cont_s2 and (eff_end is None or (eff_end - cur_pos + 1) >= LRU_BLOCK_SIZE):
                     next_pos = self._stream_parallel_blocks(
                         sess, range_primary, cur_pos, eff_end,
                         max_prefetch_end=max_pf_end, fg_epoch=fg_epoch,
@@ -21213,11 +21342,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self.close_connection = True
                 return
             stream_u = range_primary or active_url
+            cont_s2 = (not is_client_probe) and sess.should_use_continuous_pipe(range_primary, end_byte, cur_pos)
             try:
                 if range_primary:
                     try:
                         resp, st, stream_u = sess.open_seek_range(range_primary, sess.upstream_range(cur_pos, eff_end), cur_pos=cur_pos, timeout=6)
-                        if eff_end is None or (eff_end - cur_pos) > LRU_BLOCK_SIZE:
+                        if (not cont_s2) and (eff_end is None or (eff_end - cur_pos) > LRU_BLOCK_SIZE):
                             nxt_blk_start = ((cur_pos // LRU_BLOCK_SIZE) + 1) * LRU_BLOCK_SIZE
                             if not is_client_probe:
                                 pf_lim = 1 if is_worker_prim else min(6, sess.lookahead_blocks())
@@ -21247,7 +21377,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 sess.record_error("upstream", code_v, str(exc))
                 self.close_connection = True
                 return
-            self._pipe_and_cache(sess, stream_u, resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=not is_client_probe)
+            self._pipe_and_cache(sess, stream_u, resp, cur_pos, eff_end, max_prefetch_end=max_pf_end, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=(not is_client_probe) and (not cont_s2))
             return
 
         # 3. Mid-file / Seek Requests (>= head_buf): Check LRU Cache first, then Progressive Parallel Delivery
@@ -21296,6 +21426,37 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         cur_blk_off = cur_pos % LRU_BLOCK_SIZE
         with sess.lru_lock:
             cur_blk_ready_or_active = (cur_blk_idx in sess.lru) or (cur_blk_idx in sess._active_slots)
+
+        use_continuous_pipe = (not is_tail_probe) and (not is_client_probe) and sess.should_use_continuous_pipe(seek_upstream, end_byte, cur_pos)
+        if use_continuous_pipe:
+            while cur_pos < total_sz:
+                lru_chunk = sess.get_lru_slice(cur_pos, LRU_BLOCK_SIZE)
+                if not lru_chunk:
+                    break
+                if not headers_sent:
+                    self._send_stream_headers(out_status, sess.content_type, start_byte, total_sz - 1, total_sz, bool(range_hdr), accept_ranges=accept_rng)
+                    headers_sent = True
+                try:
+                    self.wfile.write(lru_chunk)
+                    self.wfile.flush()
+                except Exception:
+                    client_abort_evt.set()
+                    self.close_connection = True
+                    return
+                cur_pos += len(lru_chunk)
+                sess.note_foreground_progress(cur_pos)
+            if cur_pos < total_sz:
+                try:
+                    c_resp, c_st, c_url = sess.open_seek_range(seek_upstream, sess.upstream_range(cur_pos, total_sz - 1), cur_pos=cur_pos, timeout=6.0)
+                    if c_st in (200, 206):
+                        if not headers_sent:
+                            self._send_stream_headers(out_status, sess.content_type, start_byte, total_sz - 1, total_sz, bool(range_hdr), accept_ranges=accept_rng)
+                            headers_sent = True
+                        self._pipe_and_cache(sess, c_url, c_resp, cur_pos, total_sz - 1, max_prefetch_end=None, check_abort=_req_abort, client_abort_evt=client_abort_evt, allow_prefetch=False)
+                        return
+                    c_resp.close()
+                except Exception:
+                    pass
 
         if total_sz and not is_tail_probe and not is_client_probe and (end_byte is None or (end_byte - cur_pos + 1) >= LRU_BLOCK_SIZE):
             eff_end = end_byte if end_byte is not None else (total_sz - 1)
@@ -22634,6 +22795,8 @@ def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', l
                 score -= 15
             else:
                 score -= 60 if norm_pq != '4k' else 25
+        elif size_gb >= 14.0 and norm_pq in ('1080p', '720p', '480p'):
+            score -= 40
         elif size_gb >= 10.0 and pq in ('auto', 'ask', '480p', '720p', '') and not (is_4k_cinema and allow_4k and matched_tier == '4k'):
             score -= 28
         elif 0.1 < size_gb <= 3.5:
@@ -22656,6 +22819,8 @@ def _score_quality_candidate(title_str, pref_quality='auto', pref_lang='Auto', l
 
     if re.search(r'\b(hdts|cam|camrip|predvd|telesync)\b', tl):
         score -= 100
+    if re.search(r'\bsample\b', tl):
+        score -= 150
     if 'zip' in tl or 'pack' in tl:
         score -= 20
     return score

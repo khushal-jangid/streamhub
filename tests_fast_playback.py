@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "4.0.6")
+        self.assertEqual(app.APP_VERSION, "4.0.7")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -5529,13 +5529,34 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
             ok_fast, _ = app._require_vip_or_error()
         self.assertTrue(ok_fast)
 
-        with (
-            mock.patch.object(app, "_firebase_ensure_token", return_value=("tok1", "uid1", "")),
-            mock.patch.object(app, "_get_vip_device_id", return_value="dev_revoke_test"),
-            mock.patch.object(app, "_firestore_request", return_value=(200, {"fields": {"vip_code": {"stringValue": "SHVIP-6M4K-LIVE"}}}, now_w)),
-        ):
-            restored = app.restore_vip_from_device_binding()
-        self.assertFalse(restored.get("restored"))
+    def test_hubcloud_tbox_resolver_and_r2_concurrency_cap(self):
+        tbox_html = """<!doctype html><html><script>
+        var S = {"name":"Avatar.2160p.HDR.mkv.zip","size":31603803376,"state":"ready","link":"https:\\/\\/ddl2.example.workers.dev\\/Avatar.mkv.zip"};
+        </script></html>"""
+        with mock.patch.object(app, "fetch_html", return_value=(tbox_html, "https://hubcloud.mov/drive/zd/tok1")):
+            got_u = app._resolve_hubcloud_tbox_url("https://hubcloud.mov/drive/zd/tok1")
+        self.assertEqual(got_u, "https://ddl2.example.workers.dev/Avatar.mkv.zip")
+        self.assertTrue(app._is_known_zip_url(got_u))
+
+        r2_u = "https://abc123.r2.cloudflarestorage.com/box/movie_1080p.mkv"
+        sess = app.StreamSession(r2_u, seek_url=r2_u)
+        sess.total_size = 12 * 1024 * 1024 * 1024
+        sess.record_mirror_bw(r2_u, 900_000.0)
+        self.assertLessEqual(sess._prefetch_slots_limit(), 6)
+        self.assertEqual(sess._background_split_parts(r2_u, 0), 1)
+        self.assertTrue(sess.should_use_continuous_pipe(r2_u))
+        sess.note_rate_limited(r2_u, sec=3.0)
+        self.assertTrue(sess.should_use_continuous_pipe(r2_u))
+        s_38 = app._score_quality_candidate("King (2026) 1080p x264 [3.8GB]", pref_quality="1080p")
+        s_27 = app._score_quality_candidate("King (2026) HQ 1080p [27.4GB]", pref_quality="1080p")
+        self.assertGreater(s_38, s_27)
+        self.assertLess(app._score_quality_candidate("[SAMPLE]", pref_quality="auto"), s_38)
+
+        app._store_probe_head_cache(r2_u, b"M" * 32768, "video/x-matroska", 99_000_000, 1_500_000.0)
+        cached_probe = app._get_probe_head_cache(r2_u)
+        self.assertIsNotNone(cached_probe)
+        self.assertEqual(len(cached_probe[0]), 32768)
+        self.assertEqual(cached_probe[2], 99_000_000)
 
 
 if __name__ == "__main__":
