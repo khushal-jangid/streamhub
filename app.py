@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.4"
+APP_VERSION = "4.0.5"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -9485,6 +9485,48 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
     background: rgba(234, 179, 8, 0.1); border: 1px solid rgba(234, 179, 8, 0.36);
     border-radius: 14px; padding: 14px; color: #f8fafc;
 }
+.vip-active-pass-card {
+    background: linear-gradient(155deg, rgba(16, 185, 129, 0.16), rgba(10, 14, 24, 0.96) 58%) !important;
+    border: 1px solid rgba(34, 197, 94, 0.42) !important;
+    border-radius: 18px; padding: 18px 16px;
+}
+.vip-ap-badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+    background: rgba(34, 197, 94, 0.20); border: 1px solid rgba(34, 197, 94, 0.48);
+    color: #86efac; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.4px;
+}
+.vip-ap-box {
+    background: rgba(0, 0, 0, 0.34); border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px; padding: 14px; margin: 12px 0; display: flex; flex-direction: column; gap: 6px;
+}
+.vip-ap-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8rem;
+}
+.vip-ap-lbl { color: #94a3b8; font-weight: 600; }
+.vip-ap-val { color: #f8fafc; font-weight: 800; text-align: right; }
+.vip-owned-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    background: rgba(34, 197, 94, 0.11); border: 1px solid rgba(34, 197, 94, 0.34);
+    border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+}
+.vip-empty-upg-box {
+    width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(250, 204, 21, 0.3);
+    border-radius: 16px; padding: 18px 14px; text-align: center; color: #e2e8f0;
+}
+.sh-prof-plan-row {
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.sh-prof-plan-row.is-active {
+    background: rgba(34, 197, 94, 0.10); border-color: rgba(34, 197, 94, 0.38);
+}
+.sh-prof-status-badge {
+    font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    background: rgba(148, 163, 184, 0.18); color: #cbd5e1;
+}
+.sh-prof-status-badge.active { background: rgba(34, 197, 94, 0.22); color: #86efac; }
+.sh-prof-status-badge.removed, .sh-prof-status-badge.revoked { background: rgba(239, 68, 68, 0.20); color: #fca5a5; }
+.sh-prof-status-badge.expired { background: rgba(245, 158, 11, 0.20); color: #fcd34d; }
 .startup-update-card {
     width: 100%; max-width: 400px; text-align: left;
     background: var(--surface-solid); border: 1px solid var(--border-strong);
@@ -11762,6 +11804,18 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             </button>
         </div>
         <div class="settings-body">
+            <section class="settings-card" id="profileVipPlansCard">
+                <div class="settings-card-title">
+                    <span>My VIP Plans</span>
+                    <span id="profileVipHeaderPill" class="sh-vip-pill-badge">LOCKED</span>
+                </div>
+                <div id="profileVipSummaryBox" style="font-size:0.8rem;color:#e2e8f0;line-height:1.45;margin-bottom:10px;">No active VIP plan yet.</div>
+                <div id="profilePurchasedList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" id="btnProfileViewActivePass" class="btn-sm btn-indigo-sm" style="display:none;flex:1 1 130px;min-height:38px;" onclick="openActivePlanSummaryModal()">View Active Plan</button>
+                    <button type="button" id="btnProfileUpgradePlans" class="btn-sm btn-vlc-sm" style="flex:1 1 150px;min-height:38px;" onclick="openVipUnlockModal(false, false, { fromProfile: true })">Explore New Plans</button>
+                </div>
+            </section>
             <section class="settings-card">
                 <div class="settings-card-title"><span>Profile Icon</span></div>
                 <div class="avatar-grid" id="avatarPickerGrid">
@@ -12475,13 +12529,13 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     <div class="settings-dialog" style="max-width:980px !important;">
         <div class="settings-head">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-                <button type="button" class="btn-sm btn-copy-sm" onclick="closeVipUnlockModal()">Back</button>
+                <button type="button" class="btn-sm btn-copy-sm" onclick="handleVipModalBack()">Back</button>
                 <span class="startup-update-ico" style="width:36px;height:36px;background:rgba(234,179,8,0.16);border-color:rgba(234,179,8,0.45);color:#facc15;flex-shrink:0;">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
                 </span>
                 <div style="min-width:0;">
                     <div style="font-size:0.68rem;font-weight:700;color:#facc15;letter-spacing:0.7px;text-transform:uppercase;">StreamHub Membership</div>
-                    <h2 id="vipUnlockTitle" style="font-size:1.05rem;font-weight:800;color:#fff;line-height:1.2;">VIP Access Key &amp; Plans</h2>
+                    <h2 id="vipUnlockTitle" style="font-size:1.05rem;font-weight:800;color:#fff;line-height:1.2;">VIP 4K Ultra Pass &amp; Plans</h2>
                 </div>
             </div>
             <span id="vipOfferBadgePill" class="vip-offer-pill">&#9679; SAVE UP TO 30%</span>
@@ -12491,11 +12545,43 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         </div>
 
         <div class="settings-body">
+            <section class="settings-card vip-active-pass-card" id="vipActivePassWrap" style="display:none;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <span class="vip-ap-badge">&#10003; ACTIVE PLAN UNLOCKED</span>
+                    <span class="startup-ver-pill new" id="vipApKeyPill" style="font-family:ui-monospace,Consolas,monospace;">--</span>
+                </div>
+                <h3 class="vip-nf-heading" id="vipApHeading" style="margin-top:10px;color:#fff;">You have this plan</h3>
+                <div id="vipApSubline" style="font-size:0.8rem;color:#cbd5e1;margin-top:4px;line-height:1.45;">Your VIP Pass is active on this device. All unlocked features are ready!</div>
+                <div class="vip-ap-box">
+                    <div class="vip-ap-row"><span class="vip-ap-lbl">Active Plan</span><span class="vip-ap-val" id="vipApPlanName">--</span></div>
+                    <div class="vip-ap-row"><span class="vip-ap-lbl">Access Level</span><span class="vip-ap-val" id="vipApTierText">--</span></div>
+                    <div class="vip-ap-row"><span class="vip-ap-lbl">Device Limit</span><span class="vip-ap-val" id="vipApDevices">--</span></div>
+                    <div class="vip-ap-row"><span class="vip-ap-lbl">Time Remaining</span><span class="vip-ap-val" style="color:#86efac;" id="vipApRemaining">--</span></div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                    <button type="button" class="vip-nf-main-cta" style="background:#16a34a;box-shadow:0 8px 22px rgba(22,163,74,0.34);" onclick="finishVipPassConfirmation()">Start Watching Now</button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn-sm btn-vlc-sm" style="flex:1 1 150px;min-height:40px;" onclick="openOtherVipPlansStep()">Other Plans &amp; Prices</button>
+                        <button type="button" class="btn-sm btn-indigo-sm" style="flex:1 1 140px;min-height:40px;" onclick="openProfileFromVip()">My Plans in Profile</button>
+                    </div>
+                </div>
+            </section>
+
             <section class="settings-card" id="vipPlansStepWrap" style="background:#0a0a0d;border-color:rgba(255,255,255,0.12);">
+                <div id="vipOwnedStrip" class="vip-owned-strip" style="display:none;">
+                    <div style="min-width:0;flex:1;">
+                        <div style="font-size:0.78rem;font-weight:800;color:#86efac;" id="vipOwnedStripTitle">You have an active VIP plan</div>
+                        <div style="font-size:0.71rem;color:#cbd5e1;" id="vipOwnedStripSub">Showing new plans you have not taken yet</div>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" class="btn-sm btn-indigo-sm" style="min-height:32px;padding:0 10px;font-size:0.72rem;" onclick="openActivePassStep()">My Plan</button>
+                        <button type="button" class="btn-sm btn-copy-sm" style="min-height:32px;padding:0 10px;font-size:0.72rem;" onclick="openProfileFromVip()">Profile</button>
+                    </div>
+                </div>
                 <div class="vip-nf-hero">
                     <div class="vip-nf-step" id="vipPlansSectionTitle">STEP 1 OF 2 &bull; CHOOSE PLAN</div>
                     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                        <h3 class="vip-nf-heading">Choose the plan that's right for you</h3>
+                        <h3 class="vip-nf-heading" id="vipPlansHeading">Choose the plan that's right for you</h3>
                         <div style="display:flex;gap:6px;flex-wrap:wrap;">
                             <span class="startup-ver-pill" id="vipModalStatePill">Status: Locked</span>
                             <span class="startup-ver-pill" id="vipModalDevicePill">1 Key = 1 Device</span>
@@ -12885,24 +12971,32 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             setDockActive(document.getElementById('dockBtnHome'));
             return true;
         }
-        const modals = ['vipUnlockModal', 'startupUpdateModal', 'downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'movieDetailPageModal', 'hub4kPageModal', 'profilePageModal', 'themePageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay', 'settingsModalOverlay'];
-        for (const id of modals) {
+        const topOverlays = ['downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay'];
+        for (const id of topOverlays) {
             const el = document.getElementById(id);
-            if (el && el.classList.contains('open')) {
-                if (id === 'vipUnlockModal') closeVipUnlockModal();
-                else if (id === 'startupUpdateModal') closeStartupUpdateModal(true);
-                else if (id === 'movieDetailPageModal') { if (detailSheetOpen) collapseDetailSheet(); else closeMovieDetailPage(); }
-                else if (id === 'hub4kPageModal') closeHub4kModal();
-                else if (id === 'downloadPickerModal') closeDownloadPicker();
+            if (el && el.classList.contains('open') && !el.classList.contains('sh-modal-closing')) {
+                if (id === 'downloadPickerModal') closeDownloadPicker();
                 else if (id === 'inlineWebPlayerModal') closeInlinePlayer();
                 else if (id === 'trailerModalOverlay') closeTrailerModal();
                 else if (id === 'qrModalOverlay') closeQrModal();
-                else if (id === 'updateModalOverlay') closeUpdateModal();
-                else if (id === 'downloadsModalOverlay') closeDownloadsModal();
-                else if (id === 'settingsModalOverlay') closeSettingsModal();
-                else closeSubPage(id);
+                else if (id === 'remoteModalOverlay') closeRemoteModal();
                 return true;
             }
+        }
+        const topPageId = _getTopOpenFullPageId();
+        if (topPageId) {
+            if (topPageId === 'vipUnlockModal') {
+                handleVipModalBack();
+                return true;
+            }
+            if (topPageId === 'startupUpdateModal') closeStartupUpdateModal(true);
+            else if (topPageId === 'movieDetailPageModal') { if (detailSheetOpen) collapseDetailSheet(); else closeMovieDetailPage(); }
+            else if (topPageId === 'hub4kPageModal') closeHub4kModal();
+            else if (topPageId === 'updateModalOverlay') closeUpdateModal();
+            else if (topPageId === 'downloadsModalOverlay') closeDownloadsModal();
+            else if (topPageId === 'settingsModalOverlay') closeSettingsModal();
+            else closeSubPage(topPageId);
+            return true;
         }
         const sugOpen = ['desktopSuggestBox', 'mobileSuggestBox'].some(id => {
             const s = document.getElementById(id);
@@ -12934,10 +13028,6 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         const anySf = smartFilters.fourK || smartFilters.hindi || smartFilters.recent || smartFilters.imdb7;
         if (browseSearchQuery || browseCategory || catalogFilter !== 'all' || anySf) {
             returnToHomeBrowse();
-            return true;
-        }
-        if (window.scrollY > 360) {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
             return true;
         }
         const now = Date.now();
@@ -13272,7 +13362,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         let topSeq = -1;
         SH_FULL_PAGES.forEach(id => {
             const el = document.getElementById(id);
-            if (el && el.classList.contains('open')) {
+            if (el && el.classList.contains('open') && !el.classList.contains('sh-page-closing')) {
                 const seq = Number(el.dataset.shSeq || 0);
                 if (seq >= topSeq) {
                     topSeq = seq;
@@ -16726,6 +16816,76 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         document.querySelectorAll('#avatarPickerGrid .avatar-chip').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-av') === av);
         });
+        if (typeof renderProfileVipPlans === 'function') renderProfileVipPlans();
+    }
+
+    function _fmtShortDateEpoch(ep) {
+        const ms = Number(ep || 0) * 1000;
+        if (!ms || ms <= 0) return '';
+        try {
+            return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+        } catch (e) { return ''; }
+    }
+
+    function renderProfileVipPlans() {
+        const pill = document.getElementById('profileVipHeaderPill');
+        const sumBox = document.getElementById('profileVipSummaryBox');
+        const listEl = document.getElementById('profilePurchasedList');
+        const viewBtn = document.getElementById('btnProfileViewActivePass');
+        const upgBtn = document.getElementById('btnProfileUpgradePlans');
+        const rem = _vipRemainingNow();
+        const isActive = Boolean(vipState.active && rem > 0);
+        if (pill) {
+            pill.textContent = isActive ? 'ACTIVE' : 'LOCKED';
+            pill.classList.toggle('new', isActive);
+        }
+        if (sumBox) {
+            if (isActive) {
+                const tierTxt = vipState.allow_4k ? '4K UHD + Downloads' : (vipState.allow_download ? 'HD + Downloads' : 'HD Streaming');
+                const devLbl = (vipState.max_devices || 1) === 1 ? '1 Device' : `${vipState.max_devices} Devices`;
+                sumBox.innerHTML = `<strong style="color:#86efac;">You have this plan: ${esc(vipState.label || 'VIP Pass')}</strong><br>${esc(tierTxt)} &bull; ${esc(devLbl)} &bull; ${_fmtVipRem(rem)} left`;
+            } else {
+                sumBox.textContent = vipState.reason || 'No active VIP plan right now. Unlock a pass to watch.';
+            }
+        }
+        if (viewBtn) viewBtn.style.display = isActive ? 'inline-flex' : 'none';
+        if (upgBtn) upgBtn.textContent = isActive ? 'Upgrade / New Plans' : 'View Plans & Prices';
+        if (!listEl) return;
+        const plans = Array.isArray(vipState.purchased_plans) ? vipState.purchased_plans : [];
+        listEl.innerHTML = '';
+        if (!plans.length) {
+            listEl.innerHTML = '<div style="font-size:0.75rem;color:#94a3b8;padding:4px 2px;">No purchased plans recorded on this device yet.</div>';
+            return;
+        }
+        plans.forEach(item => {
+            if (!item) return;
+            const rawSt = String(item.status || '').toLowerCase();
+            const isCur = isActive && item.code && item.code === vipState.code;
+            const expEp = Number(item.expires_epoch || 0);
+            const isExp = !isCur && ((rawSt === 'expired') || (expEp > 0 && expEp * 1000 <= Date.now()));
+            let stCls = 'expired';
+            let stLabel = 'Expired';
+            if (isCur || (rawSt === 'active' && !isExp && item.code === vipState.code)) {
+                stCls = 'active';
+                stLabel = 'Active';
+            } else if (rawSt === 'removed' || rawSt === 'revoked' || rawSt === 'device_removed') {
+                stCls = rawSt === 'device_removed' ? 'removed' : rawSt;
+                stLabel = rawSt === 'revoked' ? 'Blocked' : 'Removed';
+            }
+            const devTxt = (Number(item.max_devices || 1) === 1) ? '1 Device' : `${item.max_devices} Devices`;
+            const tierTag = item.allow_4k ? '4K UHD' : (item.allow_download ? 'Offline DL' : 'HD');
+            const expStr = _fmtShortDateEpoch(item.expires_epoch);
+            const row = document.createElement('div');
+            row.className = 'sh-prof-plan-row' + (stCls === 'active' ? ' is-active' : '');
+            row.innerHTML = `
+                <div style="min-width:0;flex:1;">
+                    <div style="font-size:0.82rem;font-weight:800;color:#fff;">${esc(item.label || item.plan_id || 'VIP Pass')}</div>
+                    <div style="font-size:0.71rem;color:#94a3b8;margin-top:2px;">${esc(tierTag)} &bull; ${esc(devTxt)}${expStr ? ' &bull; Till ' + esc(expStr) : ''}${item.code ? ' &bull; ' + esc(item.code) : ''}</div>
+                </div>
+                <span class="sh-prof-status-badge ${esc(stCls)}">${esc(stLabel)}</span>
+            `;
+            listEl.appendChild(row);
+        });
     }
 
     function renderStorageSummaryUi(st, prefs) {
@@ -16836,9 +16996,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     ];
 
     let vipState = {
-        active: false, remaining_sec: 0, expires_epoch: 0, code: '', label: '',
+        active: false, remaining_sec: 0, expires_epoch: 0, code: '', label: '', duration_seconds: 0,
         max_devices: 1, allow_4k: false, allow_download: false, price_inr: null, device_id: '', reason: '',
-        pending_order: null, checkout_config: null,
+        pending_order: null, checkout_config: null, purchased_plans: [],
         plans: [
             { id: '15d', name: '15 Days', validity: '15 Days', sub: 'HD / 1080p Streaming', duration_seconds: 1296000, price_inr: 29, allow_4k: false, allow_download: false, badge: 'Streaming Only' },
             { id: '30d', name: '1 Month', validity: '30 Days', sub: 'HD / 1080p Streaming', duration_seconds: 2592000, price_inr: 49, allow_4k: false, allow_download: false, badge: 'Streaming Only' },
@@ -16851,6 +17011,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     let pendingVipAction = null;
     let vipTickerTimer = null;
     let vipOrderPollTimer = null;
+    let vipRemoteWatchTimer = null;
     let selectedPlanIdUi = '6m';
     let selectedMaxDevicesUi = 1;
     let vipModalStep = 'plans';
@@ -16924,16 +17085,25 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function _renderUpiCheckoutView() {
+        const activePassWrap = document.getElementById('vipActivePassWrap');
         const plansWrap = document.getElementById('vipPlansStepWrap');
         const chkWrap = document.getElementById('vipCheckoutStepWrap');
         const pendingWrap = document.getElementById('vipOrderPendingWrap');
         const formWrap = document.getElementById('vipOrderFormWrap');
         const redeemWrap = document.getElementById('vipKeyRedeemSection');
         const pending = vipState.pending_order && vipState.pending_order.order_id ? vipState.pending_order : null;
-        const showChk = (vipModalStep === 'checkout') || Boolean(pending && !vipState.active);
-        if (plansWrap) plansWrap.style.display = showChk ? 'none' : 'block';
+        const isActive = Boolean(vipState.active && _vipRemainingNow() > 0);
+        if (vipModalStep === 'active_pass' && !isActive) vipModalStep = 'plans';
+        const showActivePass = isActive && vipModalStep === 'active_pass';
+        const showChk = !showActivePass && ((vipModalStep === 'checkout') || Boolean(pending && !isActive));
+        if (activePassWrap) activePassWrap.style.display = showActivePass ? 'block' : 'none';
+        if (plansWrap) plansWrap.style.display = (showActivePass || showChk) ? 'none' : 'block';
         if (chkWrap) chkWrap.style.display = showChk ? 'block' : 'none';
-        if (redeemWrap) redeemWrap.style.display = showChk ? 'none' : 'block';
+        if (redeemWrap) redeemWrap.style.display = (showActivePass || showChk) ? 'none' : 'block';
+        if (showActivePass) {
+            _syncActivePassCard();
+            return;
+        }
         if (!showChk) return;
 
         if (pending && !vipState.active) {
@@ -16981,16 +17151,88 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         validateCheckoutFormInputs();
     }
 
+    function _syncActivePassCard() {
+        const rem = _vipRemainingNow();
+        const kPill = document.getElementById('vipApKeyPill');
+        const pName = document.getElementById('vipApPlanName');
+        const pTier = document.getElementById('vipApTierText');
+        const pDevs = document.getElementById('vipApDevices');
+        const pRem = document.getElementById('vipApRemaining');
+        if (kPill) kPill.textContent = vipState.code || 'ACTIVE';
+        if (pName) pName.textContent = vipState.label || 'VIP Pass';
+        if (pTier) {
+            pTier.textContent = vipState.allow_4k
+                ? 'All 4K HDR + Offline + HD'
+                : (vipState.allow_download ? 'Offline Downloads + HD' : 'Full HD 1080p Streaming');
+        }
+        if (pDevs) {
+            const md = Number(vipState.max_devices || 1);
+            pDevs.textContent = md === 1 ? '1 Device' : `${md} Devices Family Pack`;
+        }
+        if (pRem) pRem.textContent = `${_fmtVipRem(rem)} remaining`;
+    }
+
+    function _scrollVipModalTop() {
+        const ov = document.getElementById('vipUnlockModal');
+        if (ov) ov.scrollTop = 0;
+        try { window.scrollTo(0, 0); } catch (e) {}
+    }
+
+    function openOtherVipPlansStep() {
+        vipModalStep = 'plans';
+        applyVipUiState(currentVipUpgradeMode, true);
+        _scrollVipModalTop();
+    }
+
+    function openActivePassStep() {
+        if (!vipState.active || _vipRemainingNow() <= 0) return;
+        vipModalStep = 'active_pass';
+        _renderUpiCheckoutView();
+        _scrollVipModalTop();
+    }
+
+    function openActivePlanSummaryModal() {
+        window.openVipUnlockModal(false, false, { step: 'active_pass' });
+    }
+
+    function openProfileFromVip() {
+        pendingVipAction = null;
+        currentVipUpgradeMode = false;
+        vipModalStep = 'plans';
+        _stopOrderStatusPolling();
+        const vipOv = document.getElementById('vipUnlockModal');
+        if (vipOv) vipOv.classList.remove('open', 'sh-page-visible', 'sh-page-closing');
+        openSettingsSubPage('profilePageModal');
+        renderProfileVipPlans();
+    }
+
+    function finishVipPassConfirmation() {
+        const cb = pendingVipAction;
+        closeVipUnlockModal();
+        if (typeof cb === 'function') setTimeout(() => cb(), 120);
+    }
+
+    function handleVipModalBack() {
+        const pendingLocked = Boolean(vipState.pending_order && vipState.pending_order.order_id && !vipState.active);
+        if (vipModalStep === 'checkout' && !pendingLocked) {
+            backToVipPlansStep();
+            return;
+        }
+        closeVipUnlockModal();
+    }
+
     function openUpiCheckoutStep() {
         vipModalStep = 'checkout';
         const err = document.getElementById('vipOrderErr');
         if (err) { err.style.display = 'none'; err.textContent = ''; }
         _renderUpiCheckoutView();
+        _scrollVipModalTop();
     }
 
     function backToVipPlansStep() {
         vipModalStep = 'plans';
         _renderUpiCheckoutView();
+        _scrollVipModalTop();
     }
 
     function openUpiPaymentApp(pkgName) {
@@ -17101,17 +17343,16 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (d.status === 'approved' && d.activated) {
                 _stopOrderStatusPolling();
                 vipState.pending_order = null;
-                vipModalStep = 'plans';
                 if (d.vip) _syncVipPayload(d.vip);
                 else await refreshVipStatus(false);
                 _trySaveCredentialManager(d.buyer_name || d.buyer_email || 'StreamHub VIP', d.issued_key || vipState.code);
+                vipModalStep = 'active_pass';
                 const ov = document.getElementById('vipUnlockModal');
-                if (ov) ov.classList.remove('open');
+                _markModalOpened(ov);
+                applyVipUiState(false, true);
                 _syncFullPageView();
-                showToast('VIP Unlocked! Auto-activated & saved for reinstall', 'ok');
-                const cb = pendingVipAction;
-                pendingVipAction = null;
-                if (typeof cb === 'function') setTimeout(() => cb(), 150);
+                _scrollVipModalTop();
+                showToast('VIP Unlocked! You have an active plan', 'ok');
                 return;
             }
             if (d.status === 'rejected') {
@@ -17352,15 +17593,37 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
     }
 
+    function _isVipPlanOwnedOrCovered(p, devCount) {
+        if (!p || !vipState.active || _vipRemainingNow() <= 0) return false;
+        const dev = Number(devCount || selectedMaxDevicesUi || 1);
+        const curDev = Number(vipState.max_devices || 1);
+        const curDur = Number(vipState.duration_seconds || 0);
+        if (curDur > 0 && Number(p.duration_seconds || 0) <= curDur && dev <= curDev) {
+            return true;
+        }
+        const hist = Array.isArray(vipState.purchased_plans) ? vipState.purchased_plans : [];
+        return hist.some(h => {
+            if (!h || h.status !== 'active') return false;
+            const hExp = Number(h.expires_epoch || 0);
+            if (hExp > 0 && hExp * 1000 <= Date.now()) return false;
+            return (h.plan_id === p.id || Number(h.duration_seconds || 0) >= Number(p.duration_seconds || 0))
+                && Number(h.max_devices || 1) >= dev;
+        });
+    }
+
     function _renderVipPlansGrid(upgradeMode, scrollSelected) {
         const grid = document.getElementById('vipPlansGrid');
         const tabs = document.getElementById('vipTierTabs');
+        const ctaBtn = document.getElementById('btnVipBuySelectedCta');
+        const noteEl = document.getElementById('vipSelectedPlanNote');
         if (!grid) return;
         const mode = _vipNormalizeUpgradeMode(upgradeMode);
+        const isActive = Boolean(vipState.active && _vipRemainingNow() > 0);
         const orderMap = { '1y': 0, '6m': 1, '3m': 2, '30d': 3, '15d': 4 };
         const rawPlans = (vipState.plans || []).filter(p => {
-            if (mode === '4k' && vipState.active && !vipState.allow_4k && !p.allow_4k) return false;
-            if (mode === 'download' && vipState.active && !vipState.allow_download && !p.allow_download) return false;
+            if (isActive && _isVipPlanOwnedOrCovered(p, selectedMaxDevicesUi)) return false;
+            if (mode === '4k' && isActive && !vipState.allow_4k && !p.allow_4k) return false;
+            if (mode === 'download' && isActive && !vipState.allow_download && !p.allow_download) return false;
             return true;
         });
         const plans = [...rawPlans].sort((a, b) => (orderMap[a.id] ?? 9) - (orderMap[b.id] ?? 9));
@@ -17371,6 +17634,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
         if (tabs) {
             tabs.innerHTML = '';
+            tabs.style.display = plans.length ? 'flex' : 'none';
             plans.forEach(p => {
                 const tb = document.createElement('button');
                 tb.type = 'button';
@@ -17390,6 +17654,25 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
 
         grid.innerHTML = '';
+        if (!plans.length) {
+            if (ctaBtn) ctaBtn.style.display = 'none';
+            if (noteEl) noteEl.style.display = 'none';
+            const nextDev = selectedMaxDevicesUi < 3 ? 3 : (selectedMaxDevicesUi < 5 ? 5 : 0);
+            const switchBtn = nextDev
+                ? `<button type="button" class="vip-nf-main-cta" style="margin-top:12px;" onclick="selectVipDeviceCount(${nextDev})">Switch to ${nextDev} Devices Family Pack</button>`
+                : `<button type="button" class="vip-nf-main-cta" style="margin-top:12px;background:#16a34a;" onclick="closeVipUnlockModal()">All Features Unlocked &bull; Start Watching</button>`;
+            grid.innerHTML = `
+                <div class="vip-empty-upg-box">
+                    <div style="font-size:0.95rem;font-weight:800;color:#fde047;">You already have the top ${selectedMaxDevicesUi}-Device plan!</div>
+                    <div style="font-size:0.78rem;color:#cbd5e1;margin-top:6px;line-height:1.45;">
+                        ${nextDev ? `Select ${nextDev} Devices above to see multi-device upgrade plans you haven't taken yet.` : 'Every tier & maximum device pack is already unlocked on your active key.'}
+                    </div>
+                    ${switchBtn}
+                </div>
+            `;
+            return;
+        }
+        if (ctaBtn) ctaBtn.style.display = 'flex';
         let selectedCardEl = null;
         const tierQualityMeta = {
             '1y': { qual: 'Best', pill: 'All 4K + Offline • Best Value', subLabel: '365 Days', titleLabel: '1 Year VIP' },
@@ -17412,6 +17695,15 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             const effPrice = _effectivePlanPrice(p, selectedMaxDevicesUi);
             const effMrp = _effectivePlanMrp(p, selectedMaxDevicesUi);
             const mrpBadgeHtml = effMrp > effPrice ? `<span class="vip-plan-mrp">&#8377;${effMrp}</span>` : '';
+            const featRes = is4k
+                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>4K Ultra HD + HDR &amp; Cinema Vault</span></li>'
+                : '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>1080p Full HD Streaming</span></li>';
+            const featAudio = is4k
+                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Dolby Atmos &amp; Dual Audio</span></li>'
+                : '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Dual Audio (Hindi + English)</span></li>';
+            const featDl = isDl
+                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Private Offline Downloads Included</span></li>'
+                : '<li class="vip-feat-no"><span class="vip-feat-ico">&#10005;</span><span>Offline Downloads (Needs 3M+)</span></li>';
             const devLineText = selectedMaxDevicesUi === 1
                 ? 'Phone, PC &amp; Tablet (1 Key = 1 Device)'
                 : `Shareable Family Pack (${selectedMaxDevicesUi} Devices)`;
@@ -17608,7 +17900,18 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (secSub) {
                 if (is4kLocked && upgMode === '4k') secSub.textContent = 'Showing 4K-eligible plans (6M+)';
                 else if (isDlLocked && upgMode === 'download') secSub.textContent = 'Showing Offline Download plans (3M+)';
-                else secSub.textContent = '1 Key = 1 Device • Instant Email Request';
+                else if (isActive) secSub.textContent = 'Showing new & upgrade plans you have not taken yet';
+                else secSub.textContent = 'Swipe or tap any plan card • Instant UPI auto-unlock';
+            }
+            const plansHeading = document.getElementById('vipPlansHeading');
+            if (plansHeading) {
+                plansHeading.textContent = isActive ? 'New & Upgrade Plans Available' : "Choose the plan that's right for you";
+            }
+            const ownedStrip = document.getElementById('vipOwnedStrip');
+            if (ownedStrip) {
+                ownedStrip.style.display = isActive ? 'flex' : 'none';
+                const ownedTitle = document.getElementById('vipOwnedStripTitle');
+                if (ownedTitle && isActive) ownedTitle.textContent = `You have: ${vipState.label || 'VIP Pass'} (${_fmtVipRem(rem)} left)`;
             }
             const supMail = document.getElementById('vipSupportMailLink');
             if (supMail) supMail.href = _vipPlanMailtoUrl();
@@ -17616,15 +17919,15 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
         const menuSub = document.getElementById('menuSubVip');
         if (menuSub) {
-            if (!isActive) menuSub.textContent = 'Locked • Plans from Rs 29 (15 Days)';
-            else if (vipState.allow_4k) menuSub.textContent = `${_fmtVipRem(rem)} left • Key ${vipState.code}`;
-            else if (vipState.allow_download) menuSub.textContent = `HD + Downloads • ${_fmtVipRem(rem)} left (${vipState.code})`;
-            else menuSub.textContent = `HD Streaming • ${_fmtVipRem(rem)} left (${vipState.code})`;
+            if (!isActive) menuSub.textContent = 'Locked • Tap to View Plans & Prices';
+            else if (vipState.allow_4k) menuSub.textContent = `${vipState.label || '4K VIP'} • ${_fmtVipRem(rem)} left`;
+            else if (vipState.allow_download) menuSub.textContent = `HD + Downloads • ${_fmtVipRem(rem)} left`;
+            else menuSub.textContent = `HD Streaming • ${_fmtVipRem(rem)} left`;
         }
         const vipCard = document.getElementById('settingsVipCard');
         const vipPill = document.getElementById('settingsVipPillBadge');
         if (vipCard) vipCard.classList.toggle('locked', !isActive);
-        if (vipPill) vipPill.textContent = isActive ? 'ACTIVE' : 'LOCKED';
+        if (vipPill) vipPill.textContent = isActive ? 'UPGRADE' : 'LOCKED';
 
         const offerPill = document.getElementById('vipOfferBadgePill');
         if (offerPill) {
@@ -17640,16 +17943,33 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
         _syncExpiryRenewalBanner();
         _tickVipCountdownUi();
+        if (typeof renderProfileVipPlans === 'function') renderProfileVipPlans();
 
         const vipOv = document.getElementById('vipUnlockModal');
         const vipModalOpen = Boolean(vipOv && vipOv.classList.contains('open'));
         const cCfg = _getCheckoutCfg();
-        const gridKey = `${bodyKey}|${selectedPlanIdUi}|${selectedMaxDevicesUi}|${cCfg.offer_enabled ? 1 : 0}|${cCfg.family_3_pct}|${cCfg.family_5_pct}|${(vipState.plans || []).length}`;
+        const histSig = (vipState.purchased_plans || []).length + ':' + ((vipState.purchased_plans || [])[0]?.status || '');
+        const gridKey = `${bodyKey}|${selectedPlanIdUi}|${selectedMaxDevicesUi}|${cCfg.offer_enabled ? 1 : 0}|${cCfg.family_3_pct}|${cCfg.family_5_pct}|${(vipState.plans || []).length}|${histSig}`;
         if (forceRenderGrid || (vipModalOpen && gridKey !== _lastVipGridKey) || !_lastVipGridKey) {
             _lastVipGridKey = gridKey;
             _renderVipPlansGrid(upgMode);
         }
         if (vipModalOpen) _renderUpiCheckoutView();
+    }
+
+    function _restartVipRemoteWatchdog() {
+        if (vipRemoteWatchTimer) { clearInterval(vipRemoteWatchTimer); vipRemoteWatchTimer = null; }
+        if (!vipState.active) return;
+        vipRemoteWatchTimer = setInterval(() => {
+            if (!vipState.active) {
+                clearInterval(vipRemoteWatchTimer);
+                vipRemoteWatchTimer = null;
+                return;
+            }
+            if (document.visibilityState === 'visible') {
+                refreshVipStatus(true);
+            }
+        }, 8000);
     }
 
     function _restartVipTicker() {
@@ -17690,6 +18010,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         vipState.allow_download = Boolean(vipState.active && d.allow_download);
         vipState.price_inr = d.price_inr !== undefined ? d.price_inr : vipState.price_inr;
         if (Array.isArray(d.plans) && d.plans.length) vipState.plans = d.plans;
+        vipState.purchased_plans = Array.isArray(d.purchased_plans) ? d.purchased_plans : (vipState.purchased_plans || []);
         vipState.pending_order = (d.pending_order && typeof d.pending_order === 'object') ? d.pending_order : null;
         vipState.checkout_config = (d.checkout_config && typeof d.checkout_config === 'object') ? d.checkout_config : vipState.checkout_config;
         vipState.remaining_sec = rem;
@@ -17697,13 +18018,29 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         vipState.unlockUntilPerfMs = vipState.active ? (performance.now() + rem * 1000) : 0;
         vipState.code = String(d.code || '');
         vipState.label = String(d.label || '');
+        vipState.duration_seconds = Number(d.duration_seconds || 0);
         vipState.max_devices = Number(d.max_devices || 1);
         vipState.device_id = String(d.device_id || '');
         vipState.reason = String(d.reason || '');
-        applyVipUiState(currentVipUpgradeMode);
+        applyVipUiState(currentVipUpgradeMode, wasActive !== vipState.active);
         _restartVipTicker();
+        _restartVipRemoteWatchdog();
+        if (vipState.pending_order && vipState.pending_order.order_id && !vipState.active) {
+            _startOrderStatusPolling();
+        }
         if (wasActive && !vipState.active) {
-            showToast(vipState.reason || 'VIP Key has expired', 'err');
+            vipModalStep = 'plans';
+            try {
+                const iw = document.getElementById('inlineWebPlayerModal');
+                if (iw && iw.classList.contains('open')) closeInlinePlayer();
+                const dp = document.getElementById('downloadPickerModal');
+                if (dp && dp.classList.contains('open')) closeDownloadPicker();
+                if (_isDetailPageOpen()) _closeFullPageAnimated('movieDetailPageModal');
+                const h4 = document.getElementById('hub4kPageModal');
+                if (h4 && h4.classList.contains('open')) closeHub4kModal();
+            } catch (e) {}
+            applyVipUiState(false, true);
+            showToast(vipState.reason || 'VIP Key removed or expired', 'err');
         }
     }
 
@@ -17719,7 +18056,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
     }
 
-    window.openVipUnlockModal = function(fromPlayer, upgradeModeArg) {
+    window.openVipUnlockModal = function(fromPlayer, upgradeModeArg, opts) {
         dismissIntro();
         const errBox = document.getElementById('vipModalErr');
         const noteBox = document.getElementById('vipSelectedPlanNote');
@@ -17734,14 +18071,18 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         } else if (upgMode === '4k' && (!selectedPlanIdUi || (selectedPlanIdUi !== '6m' && selectedPlanIdUi !== '1y'))) {
             selectedPlanIdUi = '1y';
         }
+        vipModalStep = (opts && opts.step) ? opts.step : 'plans';
         const ov = document.getElementById('vipUnlockModal');
         _markModalOpened(ov);
         applyVipUiState(upgMode, true);
         _syncFullPageView();
-        if (!upgMode) refreshVipStatus(Boolean(fromPlayer));
-        if (!vipState.active || upgMode) {
+        _scrollVipModalTop();
+        if (!upgMode) refreshVipStatus(true);
+        if (vipModalStep === 'plans') {
             const curPlanObj = (vipState.plans || []).find(x => x.id === selectedPlanIdUi) || (vipState.plans || [])[0];
-            if (curPlanObj) _updateSelectedPlanNote(curPlanObj);
+            if (curPlanObj && !(_isVipPlanOwnedOrCovered(curPlanObj, selectedMaxDevicesUi))) {
+                _updateSelectedPlanNote(curPlanObj);
+            }
         }
     };
 
@@ -17781,18 +18122,17 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             }
             if (inp) inp.value = '';
             currentVipUpgradeMode = false;
-            vipModalStep = 'plans';
+            vipModalStep = 'active_pass';
             _stopOrderStatusPolling();
             _syncVipPayload(d);
             const devSuffix = vipState.device_id ? ` (${String(vipState.device_id).slice(0, 6)})` : '';
             _trySaveCredentialManager(`StreamHub VIP${devSuffix}`, d.code || raw);
-            const cb = pendingVipAction;
-            pendingVipAction = null;
             const ov = document.getElementById('vipUnlockModal');
-            if (ov) ov.classList.remove('open');
+            _markModalOpened(ov);
+            applyVipUiState(false, true);
             _syncFullPageView();
-            showToast(d.message || 'VIP Unlocked!', 'ok');
-            if (typeof cb === 'function') setTimeout(() => cb(), 120);
+            _scrollVipModalTop();
+            showToast(d.message || 'VIP Unlocked! You have an active plan', 'ok');
         } catch (e) {
             if (btn) { btn.disabled = false; btn.textContent = 'Unlock with Key'; }
             if (errBox) { errBox.textContent = 'Network error: ' + e.message; errBox.style.display = 'block'; }
@@ -18235,6 +18575,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         const ov = document.getElementById(id);
         _markModalOpened(ov);
         _syncFullPageView();
+        if (id === 'profilePageModal') {
+            renderProfileVipPlans();
+            refreshVipStatus(true);
+        }
     }
 
     let comingSoonState = {
@@ -19778,6 +20122,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     window.__shOnAppResume = function() {
         if (_isDetailPageOpen() && activeTrailerUrl) _syncDetailMediaLayers();
+        refreshVipStatus(true);
         if (Date.now() - lastRemoteConfigFetchMs >= 60000) loadRemoteAppConfig(true);
         if (vipState.pending_order && vipState.pending_order.order_id && !vipState.active) pollPendingOrderOnce(false);
         if (deferredUpdatePopupData) _flushDeferredUpdatePopup();
@@ -21283,6 +21628,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         if path == '/api/vip/status':
             force_chk = qp.get('refresh', ['0'])[0] in ('1', 'true', 'yes')
+            if not force_chk:
+                _vip_verify_remote_if_stale()
             self._json(get_vip_status(verify_remote=force_chk))
             return
 
@@ -23652,6 +23999,8 @@ def _is_4k_marker(txt):
 
 _VIP_INIT_LOCK = threading.Lock()
 _VIP_LOCK = threading.Lock()
+_VIP_REMOTE_CHECK_LOCK = threading.Lock()
+_VIP_REMOTE_MIN_INTERVAL_SEC = 4.0
 _VIP_RUNTIME = {
     "loaded": False,
     "active": False,
@@ -23771,7 +24120,7 @@ def _firebase_ensure_token(force_refresh=False):
     except Exception as e:
         return "", "", f"Firebase connection failed: {e}"
 
-def _firestore_request(method, url, payload=None, id_token=None):
+def _firestore_request(method, url, payload=None, id_token=None, timeout=10):
     hdrs = {"Accept": "application/json", "User-Agent": "StreamHub/2.6"}
     if id_tok := str(id_token or "").strip():
         hdrs["Authorization"] = f"Bearer {id_tok}"
@@ -23781,7 +24130,7 @@ def _firestore_request(method, url, payload=None, id_token=None):
         data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             srv_now = _parse_http_date_utc(r.headers)
             raw = r.read().decode("utf-8", "ignore")
             return r.status, (json.loads(raw) if raw.strip() else {}), srv_now
@@ -24181,6 +24530,73 @@ def _vip_load_persisted_once():
             if not already_tried:
                 threading.Thread(target=restore_vip_from_device_binding, daemon=True).start()
 
+def _infer_vip_plan_id(duration_seconds=0, code=""):
+    dur = int(duration_seconds or 0)
+    exact = next((p["id"] for p in VIP_PLANS_META if int(p["duration_seconds"]) == dur), "")
+    if exact:
+        return exact
+    up = str(code or "").upper()
+    if "1Y" in up or dur >= 30000000:
+        return "1y"
+    if "6M" in up or dur >= 14000000:
+        return "6m"
+    if "3M" in up or dur >= 7000000:
+        return "3m"
+    if "30D" in up or "1M" in up or dur >= 2000000:
+        return "30d"
+    if "15D" in up or dur >= 1000000:
+        return "15d"
+    return "custom"
+
+def _record_purchased_vip_plan(code, label="", duration_seconds=0, max_devices=1, allow_4k=False, allow_download=False, price_inr=None, activated_epoch=0.0, expires_epoch=0.0, status="active", reason=""):
+    clean_code = str(code or "").strip().upper()
+    if not clean_code:
+        return
+    cfg = _load_app_config()
+    items = list(cfg.get("purchased_vip_plans") or []) if isinstance(cfg.get("purchased_vip_plans"), list) else []
+    pid = _infer_vip_plan_id(duration_seconds, clean_code)
+    meta = next((p for p in VIP_PLANS_META if p["id"] == pid), None)
+    rec = {
+        "code": clean_code,
+        "plan_id": pid,
+        "label": str(label or (meta["name"] if meta else "VIP Pass"))[:64],
+        "duration_seconds": int(duration_seconds or 0),
+        "max_devices": int(max_devices or 1),
+        "allow_4k": bool(allow_4k),
+        "allow_download": bool(allow_download),
+        "price_inr": int(price_inr) if price_inr is not None else (int(meta["price_inr"]) if meta else None),
+        "activated_epoch": float(activated_epoch or 0.0),
+        "expires_epoch": float(expires_epoch or 0.0),
+        "status": str(status or "active")[:24],
+        "revoked_reason": str(reason or "")[:120],
+        "recorded_at_epoch": time.time(),
+    }
+    filtered = [x for x in items if isinstance(x, dict) and str(x.get("code") or "").strip().upper() != clean_code]
+    filtered.insert(0, rec)
+    _save_app_config({"purchased_vip_plans": filtered[:25], "revoked_vip_code": ""})
+
+def _mark_purchased_vip_plan_revoked(code, status_name="removed", reason=""):
+    clean_code = str(code or "").strip().upper()
+    if not clean_code:
+        return
+    cfg = _load_app_config()
+    items = list(cfg.get("purchased_vip_plans") or []) if isinstance(cfg.get("purchased_vip_plans"), list) else []
+    updated = []
+    found = False
+    for x in items:
+        if isinstance(x, dict) and str(x.get("code") or "").strip().upper() == clean_code:
+            y = dict(x)
+            y["status"] = str(status_name or "removed")[:24]
+            y["revoked_reason"] = str(reason or "")[:120]
+            updated.append(y)
+            found = True
+        elif isinstance(x, dict):
+            updated.append(x)
+    patch = {"revoked_vip_code": clean_code}
+    if found:
+        patch["purchased_vip_plans"] = updated[:25]
+    _save_app_config(patch)
+
 def _vip_verify_remote_sync():
     with _VIP_LOCK:
         code = _VIP_RUNTIME.get("code", "")
@@ -24191,28 +24607,36 @@ def _vip_verify_remote_sync():
     if not id_tok:
         return
     url = f"{FIREBASE_FIRESTORE_BASE}/vip_keys/{urllib.parse.quote(code, safe='')}"
-    status, data, srv_now = _firestore_request("GET", url, id_token=id_tok)
+    status, data, srv_now = _firestore_request("GET", url, id_token=id_tok, timeout=4)
     if status == 401:
         id_tok, _, _ = _firebase_ensure_token(force_refresh=True)
         if id_tok:
-            status, data, srv_now = _firestore_request("GET", url, id_token=id_tok)
+            status, data, srv_now = _firestore_request("GET", url, id_token=id_tok, timeout=4)
     if status == 404:
-        _vip_persist_session(reason="This VIP Key has been removed")
+        msg = "This VIP Key has been removed"
+        _vip_persist_session(reason=msg)
+        _mark_purchased_vip_plan_revoked(code, "removed", msg)
         return
     if status != 200 or not isinstance(data, dict) or not data.get("fields"):
         return
     parsed = _fs_decode_vip_doc(data)
     if parsed["revoked"]:
-        _vip_persist_session(reason="This VIP Key has been blocked by the administrator")
+        msg = "This VIP Key has been blocked by the administrator"
+        _vip_persist_session(reason=msg)
+        _mark_purchased_vip_plan_revoked(code, "revoked", msg)
         return
     if dev_id not in parsed["device_ids"]:
-        _vip_persist_session(reason="Device lock was reset or changed — please re-enter your key")
+        msg = "Device lock was reset or removed — please re-enter your key"
+        _vip_persist_session(reason=msg)
+        _mark_purchased_vip_plan_revoked(code, "device_removed", msg)
         return
     if parsed["activated_epoch"] > 0 and parsed["duration_seconds"] > 0:
         exp_ep = parsed["activated_epoch"] + parsed["duration_seconds"]
         rem = exp_ep - srv_now
         if rem <= 0:
-            _vip_persist_session(reason="VIP Key has expired — please enter a new key")
+            msg = "VIP Key has expired — please enter a new key"
+            _vip_persist_session(reason=msg)
+            _mark_purchased_vip_plan_revoked(code, "expired", msg)
         else:
             _vip_persist_session(
                 code=code, label=parsed["label"],
@@ -24221,6 +24645,36 @@ def _vip_verify_remote_sync():
                 device_id=dev_id, activated_epoch=parsed["activated_epoch"],
                 expires_epoch=exp_ep, remaining_sec=rem, reason="VIP Active",
             )
+            _record_purchased_vip_plan(
+                code=code, label=parsed["label"],
+                duration_seconds=parsed["duration_seconds"], max_devices=parsed["max_devices"],
+                allow_4k=parsed["allow_4k"], allow_download=parsed["allow_download"], price_inr=parsed["price_inr"],
+                activated_epoch=parsed["activated_epoch"], expires_epoch=exp_ep, status="active",
+            )
+
+def _vip_verify_remote_if_stale(max_age_sec=_VIP_REMOTE_MIN_INTERVAL_SEC):
+    _vip_load_persisted_once()
+    mono_now = time.monotonic()
+    with _VIP_LOCK:
+        act = bool(_VIP_RUNTIME["active"])
+        code = str(_VIP_RUNTIME.get("code") or "")
+        last_chk = float(_VIP_RUNTIME.get("last_remote_check_mono") or 0.0)
+    if not act or not code or (mono_now - last_chk) < max_age_sec:
+        return
+    if not _VIP_REMOTE_CHECK_LOCK.acquire(blocking=False):
+        return
+    try:
+        mono_in = time.monotonic()
+        with _VIP_LOCK:
+            act2 = bool(_VIP_RUNTIME["active"])
+            code2 = str(_VIP_RUNTIME.get("code") or "")
+            last2 = float(_VIP_RUNTIME.get("last_remote_check_mono") or 0.0)
+            if not act2 or not code2 or (mono_in - last2) < max_age_sec:
+                return
+            _VIP_RUNTIME["last_remote_check_mono"] = mono_in
+        _vip_verify_remote_sync()
+    finally:
+        _VIP_REMOTE_CHECK_LOCK.release()
 
 def activate_vip_key(raw_key):
     code = re.sub(r'[^A-Z0-9_-]', '', str(raw_key or '').strip().upper())
@@ -24321,12 +24775,19 @@ def activate_vip_key(raw_key):
         _vip_persist_session(reason="VIP Key expired immediately upon activation")
         return {"success": False, "expired": True, "error": "This VIP Key has already expired"}
 
+    eff_label = parsed["label"] or (f"{dur}s Test" if dur < 120 else "VIP Pass")
     _vip_persist_session(
-        code=code, label=parsed["label"] or (f"{dur}s Test" if dur < 120 else "VIP Pass"),
+        code=code, label=eff_label,
         duration_seconds=dur, max_devices=max_dev,
         allow_4k=parsed["allow_4k"], allow_download=parsed["allow_download"], price_inr=parsed["price_inr"],
         device_id=dev_id, activated_epoch=act_ep, expires_epoch=exp_ep, remaining_sec=rem,
         reason="VIP Unlocked!",
+    )
+    _record_purchased_vip_plan(
+        code=code, label=eff_label,
+        duration_seconds=dur, max_devices=max_dev,
+        allow_4k=parsed["allow_4k"], allow_download=parsed["allow_download"], price_inr=parsed["price_inr"],
+        activated_epoch=act_ep, expires_epoch=exp_ep, status="active",
     )
     _upsert_device_binding(code, dev_id, id_tok, uid)
     st = get_vip_status(verify_remote=False)
@@ -24390,6 +24851,9 @@ def restore_vip_from_device_binding():
     vip_code = str(((flds.get("vip_code") or {}).get("stringValue")) or "").strip()
     if not re.match(r'^[A-Za-z0-9_-]{6,40}$', vip_code):
         return {"success": True, "restored": False}
+    revoked_code = str((_load_app_config().get("revoked_vip_code") or "")).strip().upper()
+    if revoked_code and vip_code.upper() == revoked_code:
+        return {"success": True, "restored": False, "reason": "Previously removed VIP key"}
     act = activate_vip_key(vip_code)
     if act.get("success") and act.get("active"):
         act["restored"] = True
@@ -24630,6 +25094,7 @@ def get_vip_status(verify_remote=False):
     remote_cfg = _get_cached_or_default_remote_config()
     local_cfg = _load_app_config()
     pending_order = local_cfg.get("pending_vip_order") if isinstance(local_cfg.get("pending_vip_order"), dict) else None
+    purchased_plans = list(local_cfg.get("purchased_vip_plans") or []) if isinstance(local_cfg.get("purchased_vip_plans"), list) else []
     mono_now = time.monotonic()
     need_bg_sync = False
     with _VIP_LOCK:
@@ -24648,7 +25113,7 @@ def get_vip_status(verify_remote=False):
             should_clear_disk = True
         else:
             should_clear_disk = False
-            if act and (mono_now - _VIP_RUNTIME["last_remote_check_mono"]) > 20.0:
+            if act and (mono_now - _VIP_RUNTIME["last_remote_check_mono"]) > _VIP_REMOTE_MIN_INTERVAL_SEC:
                 _VIP_RUNTIME["last_remote_check_mono"] = mono_now
                 need_bg_sync = True
         res = {
@@ -24666,6 +25131,7 @@ def get_vip_status(verify_remote=False):
             "device_id": _VIP_RUNTIME["device_id"] or _get_vip_device_id(),
             "reason": _VIP_RUNTIME["last_reason"],
             "plans": VIP_PLANS_META,
+            "purchased_plans": purchased_plans,
             "pending_order": pending_order,
             "checkout_config": build_vip_checkout_config(remote_cfg),
         }
@@ -24687,6 +25153,7 @@ def is_download_unlocked():
     return bool(st.get("active") and st.get("allow_download"))
 
 def _require_vip_or_error():
+    _vip_verify_remote_if_stale()
     st = get_vip_status(verify_remote=False)
     if st.get("active"):
         return True, None

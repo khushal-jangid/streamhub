@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "4.0.4")
+        self.assertEqual(app.APP_VERSION, "4.0.5")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -5446,8 +5446,73 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
             "__shOnSavedVipCredential",
             "10-digit Phone",
             "12-digit UTR",
+            "const featRes =",
+            "const featAudio =",
+            "const featDl =",
+            "vipActivePassWrap",
+            "You have this plan",
+            "Other Plans &amp; Prices",
+            "profileVipPlansCard",
+            "My VIP Plans",
+            "_isVipPlanOwnedOrCovered",
+            "handleVipModalBack",
+            "!el.classList.contains('sh-page-closing')",
         ):
             self.assertIn(token, app.HTML_PAGE)
+        self.assertNotIn("if (window.scrollY > 360)", app.HTML_PAGE)
+
+    def test_vip_revocation_sync_drops_access_immediately_and_preserves_history(self):
+        now_w = time.time()
+        app._record_purchased_vip_plan(
+            code="SHVIP-6M4K-LIVE",
+            label="6 Months VIP",
+            duration_seconds=15552000,
+            max_devices=1,
+            allow_4k=True,
+            allow_download=True,
+            price_inr=199,
+            activated_epoch=now_w - 60.0,
+            expires_epoch=now_w + 15551940.0,
+            status="active",
+        )
+        app._vip_persist_session(
+            code="SHVIP-6M4K-LIVE",
+            label="6 Months VIP",
+            duration_seconds=15552000,
+            max_devices=1,
+            allow_4k=True,
+            allow_download=True,
+            price_inr=199,
+            device_id="dev_revoke_test",
+            activated_epoch=now_w - 60.0,
+            expires_epoch=now_w + 15551940.0,
+            remaining_sec=15551940.0,
+            reason="VIP Active",
+        )
+        with app._VIP_LOCK:
+            app._VIP_RUNTIME["last_remote_check_mono"] = 0.0
+
+        with (
+            mock.patch.object(app, "_firebase_ensure_token", return_value=("tok1", "uid1", "")),
+            mock.patch.object(app, "_get_vip_device_id", return_value="dev_revoke_test"),
+            mock.patch.object(app, "_firestore_request", return_value=(404, {"error": {"status": "NOT_FOUND"}}, now_w)),
+        ):
+            ok, err = app._require_vip_or_error()
+
+        self.assertFalse(ok)
+        self.assertTrue(err.get("vip_required"))
+        st = app.get_vip_status(verify_remote=False)
+        self.assertFalse(st["active"])
+        self.assertEqual(len(st.get("purchased_plans") or []), 1)
+        self.assertEqual(st["purchased_plans"][0]["status"], "removed")
+
+        with (
+            mock.patch.object(app, "_firebase_ensure_token", return_value=("tok1", "uid1", "")),
+            mock.patch.object(app, "_get_vip_device_id", return_value="dev_revoke_test"),
+            mock.patch.object(app, "_firestore_request", return_value=(200, {"fields": {"vip_code": {"stringValue": "SHVIP-6M4K-LIVE"}}}, now_w)),
+        ):
+            restored = app.restore_vip_from_device_binding()
+        self.assertFalse(restored.get("restored"))
 
 
 if __name__ == "__main__":

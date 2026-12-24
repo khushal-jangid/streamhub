@@ -1,15 +1,15 @@
 {
-    "version": "4.0.4",
-    "apk_version": "4.0.4",
-    "exe_version": "3.2.0",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
-    "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
-    "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.4/StreamHub.apk",
-    "apk_sha256": "68245b5e31ee6e04e549e25c0e0cbdc96f6435e63f1f3f4a88bdc0dae786076d",
-    "apk_size_bytes": 82325187,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.4/streamhub_app.py",
-    "py_sha256": "89fc6df046d41a63b529f3d58d056aafd406e3502915371d7218595924089ee9",
-    "min_apk_version_code": 51,
-    "notes": "v4.0.4 (Instant UPI Checkout, Family Plans & Reinstall Auto-Restore): Added in-app Instant UPI QR & GPay/PhonePe/Paytm checkout with strict 4-field validation & automatic key activation, 1/3/5-Device Family Plans, remote pricing/offer/UPI controls, <3-day expiry renewal banner, and zero-tap ANDROID_ID + 1-tap Google Password Manager VIP restore on reinstall."
+    "version":  "4.0.5",
+    "apk_version":  "4.0.5",
+    "exe_version":  "3.2.0",
+    "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
+    "sha256":  "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
+    "size_bytes":  88144520,
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.5/StreamHub.apk",
+    "apk_sha256":  "fca3f8db4b0ba1e2e203c3fec8ca45c595ec616050314867061f1e76147b31e8",
+    "apk_size_bytes":  82332495,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.5/streamhub_app.py",
+    "py_sha256":  "805bb572364dd04a1f6895e2e1066f17bbab188e72c5570d25b1817365501495",
+    "min_apk_version_code":  51,
+    "notes":  "v4.0.5: Fixed lock/VIP 4K Ultra Pass navigation directly to priced plans, direct hardware/UI Back handling, post-approval \u0027You have this plan\u0027 confirmation screen separate from unpurchased plans \u0026 Profile plan history, and instant server-synced VIP revocation."
 }
