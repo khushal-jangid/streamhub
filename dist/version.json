@@ -1,15 +1,15 @@
 {
-    "version":  "4.0.5",
-    "apk_version":  "4.0.5",
+    "version":  "4.0.6",
+    "apk_version":  "4.0.6",
     "exe_version":  "3.2.0",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256":  "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes":  88144520,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.5/StreamHub.apk",
-    "apk_sha256":  "fca3f8db4b0ba1e2e203c3fec8ca45c595ec616050314867061f1e76147b31e8",
-    "apk_size_bytes":  82332495,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.5/streamhub_app.py",
-    "py_sha256":  "805bb572364dd04a1f6895e2e1066f17bbab188e72c5570d25b1817365501495",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.6/StreamHub.apk",
+    "apk_sha256":  "c50d7a4ce82793107a462aabd8d9f8ff11d990d32d392d40423644dda4d53f94",
+    "apk_size_bytes":  82333435,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.6/streamhub_app.py",
+    "py_sha256":  "9027ef2f0f93b03457a384e64a4b60fc67fafa0638db31791757d374ee2619bb",
     "min_apk_version_code":  51,
-    "notes":  "v4.0.5: Fixed lock/VIP 4K Ultra Pass navigation directly to priced plans, direct hardware/UI Back handling, post-approval \u0027You have this plan\u0027 confirmation screen separate from unpurchased plans \u0026 Profile plan history, and instant server-synced VIP revocation."
+    "notes":  "v4.0.6: Fixed slow movie startup \u0026 mid-playback jitter (removed blocking Firestore VIP checks from stream sockets \u0026 eliminated periodic config disk writes, tuned ExoPlayer buffer \u0026 wake lock, eliminated 300ms PlayerView relayout flicker, sped up startup mirror checks)."
 }

@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "4.0.5")
+        self.assertEqual(app.APP_VERSION, "4.0.6")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -5497,14 +5497,37 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
             mock.patch.object(app, "_get_vip_device_id", return_value="dev_revoke_test"),
             mock.patch.object(app, "_firestore_request", return_value=(404, {"error": {"status": "NOT_FOUND"}}, now_w)),
         ):
+            st_live = app.get_vip_status(verify_remote=True)
             ok, err = app._require_vip_or_error()
 
+        self.assertFalse(st_live["active"])
         self.assertFalse(ok)
         self.assertTrue(err.get("vip_required"))
         st = app.get_vip_status(verify_remote=False)
         self.assertFalse(st["active"])
         self.assertEqual(len(st.get("purchased_plans") or []), 1)
         self.assertEqual(st["purchased_plans"][0]["status"], "removed")
+
+        # Verify _require_vip_or_error itself NEVER performs blocking remote HTTP during active streaming
+        app._vip_persist_session(
+            code="SHVIP-6M4K-LIVE",
+            label="6 Months VIP",
+            duration_seconds=15552000,
+            max_devices=1,
+            allow_4k=True,
+            allow_download=True,
+            price_inr=199,
+            device_id="dev_revoke_test",
+            activated_epoch=now_w - 10.0,
+            expires_epoch=now_w + 15551990.0,
+            remaining_sec=15551990.0,
+            reason="VIP Active",
+        )
+        with app._VIP_LOCK:
+            app._VIP_RUNTIME["last_remote_check_mono"] = time.monotonic()
+        with mock.patch.object(app, "_firestore_request", side_effect=AssertionError("Must not block stream thread on Firestore")):
+            ok_fast, _ = app._require_vip_or_error()
+        self.assertTrue(ok_fast)
 
         with (
             mock.patch.object(app, "_firebase_ensure_token", return_value=("tok1", "uid1", "")),

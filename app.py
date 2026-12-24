@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.5"
+APP_VERSION = "4.0.6"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1684,7 +1684,8 @@ class StreamSession:
         with self._epoch_lock:
             if is_probe:
                 return self._seek_epoch
-            if self._last_fg_pos >= 0 and (abs(p - self._last_fg_pos) > LRU_BLOCK_SIZE or p < self._last_fg_pos - 262_144):
+            same_startup_window = (self._last_fg_pos >= 0 and self._last_fg_pos < 2 * LRU_BLOCK_SIZE and p < 2 * LRU_BLOCK_SIZE)
+            if not same_startup_window and self._last_fg_pos >= 0 and (abs(p - self._last_fg_pos) > LRU_BLOCK_SIZE or p < self._last_fg_pos - 262_144):
                 self._seek_epoch += 1
                 new_ep = self._seek_epoch
             self._last_fg_pos = p
@@ -2336,7 +2337,7 @@ class StreamSession:
                 return 2
             return 1
         lim_4x = 250_000.0
-        lim_2x = 2_500_000.0
+        lim_2x = 1_200_000.0
         if 0.0 < top_bps < lim_4x:
             for cnt in (6, 4, 3):
                 if max_parts >= cnt and (byte_len // cnt) >= min_chunk:
@@ -21628,8 +21629,6 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         if path == '/api/vip/status':
             force_chk = qp.get('refresh', ['0'])[0] in ('1', 'true', 'yes')
-            if not force_chk:
-                _vip_verify_remote_if_stale()
             self._json(get_vip_status(verify_remote=force_chk))
             return
 
@@ -23404,18 +23403,10 @@ def _prepare_play_target(body, srv_port=None):
             )
             is_worker_primary = ('.workers.dev/' in cand_url)
             if cand_cm == 0 and '.m3u8' not in cand_url and len(cand_links) > 1 and (not mirrors_verified_alive or (is_worker_primary and not has_non_worker_alive)):
-                sess_chk = get_stream_session(
-                    cand_url, cand_seek,
-                    int(r_try.get('base_offset', 0) or 0),
-                    r_try.get('sub_size', None),
-                    cand_cm,
-                    backup_urls=cand_rem_backups
-                )
-                sess_chk.ensure_init()
                 worker_mid_ok = True
                 if is_worker_primary:
                     try:
-                        w_resp, w_st = open_upstream_range(cand_url, range_hdr='bytes=262144-278527', hedges=(1,), timeout=3.5)
+                        w_resp, w_st = open_upstream_range(cand_url, range_hdr='bytes=262144-278527', hedges=(1,), timeout=2.2)
                         try:
                             worker_mid_ok = (w_st in (200, 206))
                             if worker_mid_ok and hasattr(w_resp, 'read'):
@@ -23429,11 +23420,25 @@ def _prepare_play_target(body, srv_port=None):
                                 pass
                     except Exception:
                         worker_mid_ok = False
-                if (not sess_chk.head_buf and not sess_chk.total_size) or (not worker_mid_ok):
-                    if fallback_first is None:
-                        fallback_first = (r_try, idx_q, c_link)
-                    last_err = 'Server returned 403 / timeout — trying alternate mirror'
-                    continue
+                    if not worker_mid_ok:
+                        if fallback_first is None:
+                            fallback_first = (r_try, idx_q, c_link)
+                        last_err = 'Server returned 403 / timeout — trying alternate mirror'
+                        continue
+                else:
+                    sess_chk = get_stream_session(
+                        cand_url, cand_seek,
+                        int(r_try.get('base_offset', 0) or 0),
+                        r_try.get('sub_size', None),
+                        cand_cm,
+                        backup_urls=cand_rem_backups
+                    )
+                    sess_chk.ensure_init(expand_head=False)
+                    if not sess_chk.head_buf and not sess_chk.total_size:
+                        if fallback_first is None:
+                            fallback_first = (r_try, idx_q, c_link)
+                        last_err = 'Server returned 403 / timeout — trying alternate mirror'
+                        continue
             if cand_cm == 8 and is_auto_mode and len(cand_links) > 1:
                 if fallback_first is None:
                     fallback_first = (r_try, idx_q, c_link)
@@ -24000,7 +24005,7 @@ def _is_4k_marker(txt):
 _VIP_INIT_LOCK = threading.Lock()
 _VIP_LOCK = threading.Lock()
 _VIP_REMOTE_CHECK_LOCK = threading.Lock()
-_VIP_REMOTE_MIN_INTERVAL_SEC = 4.0
+_VIP_REMOTE_MIN_INTERVAL_SEC = 8.0
 _VIP_RUNTIME = {
     "loaded": False,
     "active": False,
@@ -24638,19 +24643,36 @@ def _vip_verify_remote_sync():
             _vip_persist_session(reason=msg)
             _mark_purchased_vip_plan_revoked(code, "expired", msg)
         else:
-            _vip_persist_session(
-                code=code, label=parsed["label"],
-                duration_seconds=parsed["duration_seconds"], max_devices=parsed["max_devices"],
-                allow_4k=parsed["allow_4k"], allow_download=parsed["allow_download"], price_inr=parsed["price_inr"],
-                device_id=dev_id, activated_epoch=parsed["activated_epoch"],
-                expires_epoch=exp_ep, remaining_sec=rem, reason="VIP Active",
-            )
-            _record_purchased_vip_plan(
-                code=code, label=parsed["label"],
-                duration_seconds=parsed["duration_seconds"], max_devices=parsed["max_devices"],
-                allow_4k=parsed["allow_4k"], allow_download=parsed["allow_download"], price_inr=parsed["price_inr"],
-                activated_epoch=parsed["activated_epoch"], expires_epoch=exp_ep, status="active",
-            )
+            with _VIP_LOCK:
+                same_active = (
+                    bool(_VIP_RUNTIME["active"])
+                    and _VIP_RUNTIME["code"] == code
+                    and _VIP_RUNTIME["label"] == parsed["label"]
+                    and _VIP_RUNTIME["duration_seconds"] == parsed["duration_seconds"]
+                    and _VIP_RUNTIME["max_devices"] == parsed["max_devices"]
+                    and bool(_VIP_RUNTIME["allow_4k"]) == bool(parsed["allow_4k"])
+                    and bool(_VIP_RUNTIME["allow_download"]) == bool(parsed["allow_download"])
+                    and abs(float(_VIP_RUNTIME["expires_epoch"] or 0.0) - float(exp_ep or 0.0)) < 5.0
+                )
+                if same_active:
+                    mono_now = time.monotonic()
+                    _VIP_RUNTIME["unlock_until_mono"] = mono_now + rem
+                    _VIP_RUNTIME["last_remote_check_mono"] = mono_now
+                    _VIP_RUNTIME["last_reason"] = "VIP Active"
+            if not same_active:
+                _vip_persist_session(
+                    code=code, label=parsed["label"],
+                    duration_seconds=parsed["duration_seconds"], max_devices=parsed["max_devices"],
+                    allow_4k=parsed["allow_4k"], allow_download=parsed["allow_download"], price_inr=parsed["price_inr"],
+                    device_id=dev_id, activated_epoch=parsed["activated_epoch"],
+                    expires_epoch=exp_ep, remaining_sec=rem, reason="VIP Active",
+                )
+                _record_purchased_vip_plan(
+                    code=code, label=parsed["label"],
+                    duration_seconds=parsed["duration_seconds"], max_devices=parsed["max_devices"],
+                    allow_4k=parsed["allow_4k"], allow_download=parsed["allow_download"], price_inr=parsed["price_inr"],
+                    activated_epoch=parsed["activated_epoch"], expires_epoch=exp_ep, status="active",
+                )
 
 def _vip_verify_remote_if_stale(max_age_sec=_VIP_REMOTE_MIN_INTERVAL_SEC):
     _vip_load_persisted_once()
@@ -25089,8 +25111,6 @@ def get_vip_status(verify_remote=False):
     _vip_load_persisted_once()
     if verify_remote:
         _vip_verify_remote_sync()
-    if verify_remote:
-        get_remote_app_config(force_refresh=True)
     remote_cfg = _get_cached_or_default_remote_config()
     local_cfg = _load_app_config()
     pending_order = local_cfg.get("pending_vip_order") if isinstance(local_cfg.get("pending_vip_order"), dict) else None
@@ -25153,7 +25173,6 @@ def is_download_unlocked():
     return bool(st.get("active") and st.get("allow_download"))
 
 def _require_vip_or_error():
-    _vip_verify_remote_if_stale()
     st = get_vip_status(verify_remote=False)
     if st.get("active"):
         return True, None
