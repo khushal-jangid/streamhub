@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "3.2.3")
+        self.assertEqual(app.APP_VERSION, "3.2.4")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -2813,6 +2813,150 @@ class BugfixRegressionTests(unittest.TestCase):
         self.assertGreater(py_start_idx, mig_idx, "Offline migration must run BEFORE Chaquopy Python.start() can rmtree AssetFinder/app")
         self.assertGreater(ota_del_idx, mig_idx, "Offline migration must run BEFORE otaDir.deleteRecursively()")
         self.assertIn("STREAMHUB_DATA_DIR", kt_src)
+
+
+    def test_remote_app_config_decodes_and_sanitizes_urls_and_emails(self):
+        doc = {
+            "name": "projects/streamhub-vip/databases/(default)/documents/app_config/streamhub",
+            "updateTime": "2026-12-24T08:00:00Z",
+            "fields": {
+                "maintenance_enabled": {"booleanValue": True},
+                "maintenance_title": {"stringValue": "  Server Mirror Shift  "},
+                "maintenance_message": {"stringValue": "Back online in 15 mins"},
+                "force_update": {"booleanValue": True},
+                "min_version": {"stringValue": "3.2.5"},
+                "min_apk_version_code": {"integerValue": "48"},
+                "force_update_message": {"stringValue": "Please install v3.2.5"},
+                "update_url_override": {"stringValue": "javascript:alert(1)"},
+                "banner_enabled": {"booleanValue": True},
+                "banner_title": {"stringValue": "4K Drop Tonight"},
+                "banner_message": {"stringValue": "New releases added"},
+                "banner_url": {"stringValue": "https://t.me/streamhub_news"},
+                "support_email": {"stringValue": "vip@streamhub.in"},
+                "telegram_url": {"stringValue": "intent://evil/#Intent;end"},
+                "support_label": {"stringValue": "Telegram VIP Desk"},
+            },
+        }
+        with app._REMOTE_CFG_LOCK:
+            app._REMOTE_CFG_CACHE["data"] = None
+            app._REMOTE_CFG_CACHE["fetched_at"] = 0.0
+        try:
+            with (
+                mock.patch.object(app, "_firebase_ensure_token", return_value=("tok-1", "uid-1", "")),
+                mock.patch.object(app, "_firestore_request", return_value=(200, doc, 1700000000.0)),
+            ):
+                cfg = app.get_remote_app_config(force_refresh=True)
+            self.assertEqual(cfg["source"], "firestore")
+            self.assertTrue(cfg["maintenance_enabled"])
+            self.assertEqual(cfg["maintenance_title"], "Server Mirror Shift")
+            self.assertTrue(cfg["force_update"])
+            self.assertEqual(cfg["min_version"], "3.2.5")
+            self.assertEqual(cfg["min_apk_version_code"], 48)
+            self.assertEqual(cfg["update_url_override"], "")
+            self.assertTrue(cfg["banner_enabled"])
+            self.assertEqual(cfg["banner_url"], "https://t.me/streamhub_news")
+            self.assertEqual(cfg["support_email"], "vip@streamhub.in")
+            self.assertEqual(cfg["telegram_url"], "")
+            self.assertEqual(cfg["support_label"], "Telegram VIP Desk")
+        finally:
+            with app._REMOTE_CFG_LOCK:
+                app._REMOTE_CFG_CACHE["data"] = None
+                app._REMOTE_CFG_CACHE["fetched_at"] = 0.0
+
+    def test_remote_app_config_fails_open_on_403_404_and_exception(self):
+        with app._REMOTE_CFG_LOCK:
+            app._REMOTE_CFG_CACHE["data"] = None
+            app._REMOTE_CFG_CACHE["fetched_at"] = 0.0
+        try:
+            for outcome in (
+                (403, {"error": {"message": "PERMISSION_DENIED"}}, 0.0),
+                (404, {"error": {"message": "NOT_FOUND"}}, 0.0),
+                TimeoutError("timed out"),
+            ):
+                with mock.patch.object(app, "_firebase_ensure_token", return_value=("tok-1", "uid-1", "")):
+                    if isinstance(outcome, Exception):
+                        cm = mock.patch.object(app, "_firestore_request", side_effect=outcome)
+                    else:
+                        cm = mock.patch.object(app, "_firestore_request", return_value=outcome)
+                    with cm:
+                        cfg = app.get_remote_app_config(force_refresh=True)
+                self.assertEqual(cfg["source"], "fallback")
+                self.assertFalse(cfg["maintenance_enabled"])
+                self.assertFalse(cfg["force_update"])
+                self.assertFalse(cfg["banner_enabled"])
+                self.assertEqual(cfg["support_email"], app.DEFAULT_SUPPORT_EMAIL)
+        finally:
+            with app._REMOTE_CFG_LOCK:
+                app._REMOTE_CFG_CACHE["data"] = None
+                app._REMOTE_CFG_CACHE["fetched_at"] = 0.0
+
+    def test_remote_app_config_60s_cache_and_http_endpoint(self):
+        import http.server
+        import threading
+        import urllib.request
+
+        doc = {
+            "fields": {
+                "banner_enabled": {"booleanValue": True},
+                "banner_title": {"stringValue": "Live Alert"},
+                "telegram_url": {"stringValue": "https://t.me/streamhub_support"},
+            }
+        }
+        calls = {"n": 0}
+
+        def _fake_req(method, url, payload=None, id_token=None):
+            calls["n"] += 1
+            return (200, doc, 1700000000.0)
+
+        with app._REMOTE_CFG_LOCK:
+            app._REMOTE_CFG_CACHE["data"] = None
+            app._REMOTE_CFG_CACHE["fetched_at"] = 0.0
+        try:
+            with (
+                mock.patch.object(app, "_firebase_ensure_token", return_value=("tok-1", "uid-1", "")),
+                mock.patch.object(app, "_firestore_request", side_effect=_fake_req),
+            ):
+                c1 = app.get_remote_app_config(force_refresh=False)
+                c2 = app.get_remote_app_config(force_refresh=False)
+                self.assertEqual(calls["n"], 1)
+                self.assertTrue(c1["banner_enabled"])
+                self.assertTrue(c2["banner_enabled"])
+
+                srv = http.server.HTTPServer(("127.0.0.1", 0), app.RequestHandler)
+                port = srv.server_address[1]
+                t = threading.Thread(target=srv.handle_request, daemon=True)
+                t.start()
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/remote_config?refresh=1", timeout=5) as r:
+                        payload = json.loads(r.read().decode("utf-8"))
+                finally:
+                    t.join(timeout=2)
+                    srv.server_close()
+
+                self.assertEqual(calls["n"], 2)
+                self.assertEqual(payload.get("telegram_url"), "https://t.me/streamhub_support")
+                self.assertEqual(payload.get("app_version"), app.APP_VERSION)
+        finally:
+            with app._REMOTE_CFG_LOCK:
+                app._REMOTE_CFG_CACHE["data"] = None
+                app._REMOTE_CFG_CACHE["fetched_at"] = 0.0
+
+    def test_remote_app_config_ui_and_force_update_guards_present(self):
+        with open(os.path.join(os.path.dirname(app.__file__), "app.py"), "r", encoding="utf-8") as fh:
+            src = fh.read()
+        for token in (
+            'id="remoteAnnouncementBanner"',
+            'id="remoteMaintenanceOverlay"',
+            'id="remoteForceUpdateOverlay"',
+            'id="vipTelegramSupportBtn"',
+            'function _safeRemoteHttpUrl(',
+            'function _applyRemoteAppConfig(',
+            'function loadRemoteAppConfig(',
+            'const needsApkReinstall = (minApkCode > 0 && curApkCode < minApkCode);',
+            'const hasDesktopPkg = Boolean(deskUpd && deskUpd.update_available && _safeRemoteHttpUrl(deskUpd.download_url));',
+            "'remoteMaintenanceOverlay', 'remoteForceUpdateOverlay'",
+        ):
+            self.assertIn(token, src, f"Missing expected remote config token: {token}")
 
 
 class ComingSoonTests(unittest.TestCase):

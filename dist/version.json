@@ -1,15 +1,15 @@
 {
-    "version": "3.2.3",
-    "apk_version": "3.2.3",
+    "version": "3.2.4",
+    "apk_version": "3.2.4",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.3/StreamHub.apk",
-    "apk_sha256": "7da29879529eacdb2f8bb5050ba090da7e5fff408ffb7dfcd0642af4d61a4acc",
-    "apk_size_bytes": 81149500,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.3/streamhub_app.py",
-    "py_sha256": "78a3ed12f4e873cc775572ae61834ccc46bb794ceda5ad3476b3193d86d30429",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.4/StreamHub.apk",
+    "apk_sha256": "00dca3cf4ea75efe3f2895783253b22d032248bff6f7ffa7bc33b5e154a9007b",
+    "apk_size_bytes": 81156260,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.4/streamhub_app.py",
+    "py_sha256": "230778d24c47d6538028a7d5b5849782dac163f1a8ab8841dcb79d6ab4691e9c",
     "min_apk_version_code": 44,
-    "notes": "v3.2.3 (Offline Downloads Persistence Fix): Fixed downloaded movies & offline queue disappearing/deleting on OTA or APK updates by pinning offline_movies and offline_downloads.json to persistent app filesDir, setting STREAMHUB_DATA_DIR, and safely migrating any existing downloads from ota/ and Chaquopy AssetFinder folders before update cleanup."
+    "notes": "v3.2.4 (Remote App Control & Live Notices): Added live Maintenance Mode notice overlay, Force Update Gate, dismissible Home Announcement Banner, and Dynamic Support & Telegram Link managed remotely from VIP Admin via Firestore, with fail-open safety + all v3.2.3 offline download persistence fixes."
 }

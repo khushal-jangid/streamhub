@@ -15,11 +15,13 @@ service cloud.firestore {
     //   - code: string (required, immutable, 6-40 chars, must equal keyCode)
     //   - duration_seconds: int (required, immutable, 1..315360000;
     //       supports 1s/2s/5s/10s test keys up to 10-year plans)
-    //   - max_devices: int (required, immutable, 1..5)
+    //   - max_devices: int (required, immutable, 1..100000; Admin writes
+    //       99999 for Unlimited device plans)
     //   - revoked: bool (required, immutable by clients; must be false)
     //   - device_ids: list<string> (required; initialized to [] by admin;
-    //       clients may append 1 distinct non-empty string [1-128 chars] per
-    //       update, up to max_devices total entries)
+    //       clients may strictly append 1 distinct non-empty string
+    //       [1-128 chars] at the tail per update while preserving existing
+    //       order, up to min(max_devices, 100000) total entries)
     //   - activated_at: timestamp | null (required; null until first
     //       activation, set to request.time on first activation, immutable
     //       thereafter)
@@ -34,6 +36,33 @@ service cloud.firestore {
     //       immutable by clients; plan price in INR, e.g. 29, 49, 119, 199,
     //       349)
     //
+    // Collection: app_config
+    // Document ID: streamhub (single admin-managed remote config document)
+    // Fields:
+    //   - maintenance_enabled: bool (optional, default false; toggles
+    //       maintenance lockout overlay)
+    //   - maintenance_title: string (optional, max 120 chars)
+    //   - maintenance_message: string (optional, max 600 chars)
+    //   - force_update: bool (optional, default false; enables mandatory
+    //       version gate)
+    //   - min_version: string (optional, max 24 chars, e.g. "3.2.4")
+    //   - min_apk_version_code: int (optional, >= 0; 0 disables check)
+    //   - force_update_message: string (optional, max 500 chars)
+    //   - update_url_override: string (optional, https:// or http:// URL,
+    //       max 500 chars)
+    //   - banner_enabled: bool (optional, default false; toggles Home
+    //       announcement banner)
+    //   - banner_title: string (optional, max 100 chars)
+    //   - banner_message: string (optional, max 300 chars)
+    //   - banner_url: string (optional, https:// or http:// URL,
+    //       max 500 chars)
+    //   - support_email: string (optional, public support email,
+    //       max 120 chars)
+    //   - telegram_url: string (optional, https:// or http:// URL,
+    //       max 300 chars)
+    //   - support_label: string (optional, support CTA label, max 80 chars)
+    //   - updated_at: timestamp (optional; server write time set by Admin)
+    //
     // Security & Access Model Notes:
     //   - Database: streamhub-vip / (default) Standard edition.
     //   - Auth: Firebase Anonymous Auth enabled (request.auth != null).
@@ -42,6 +71,10 @@ service cloud.firestore {
     //   - Anti-enumeration: `list` is denied; possessing an exact keyCode
     //     grants `get` for status checks and monotonic, append-only `update`
     //     to activate and bind one device at a time.
+    //   - App config: `app_config/streamhub` is managed exclusively via
+    //     Admin SDK / Service Account / Firebase Console (list, create,
+    //     update, and delete denied to clients). Authenticated clients may
+    //     only `get` the single `streamhub` document (no user PII stored).
     //
     // ===============================================================
 
@@ -98,18 +131,15 @@ service cloud.firestore {
       return deviceIds.toSet().size() == deviceIds.size();
     }
 
-    // Deep-validate device_ids list type, bounds (1..maxDevices, capped at 5),
-    // element types/lengths, and uniqueness
+    // Validate device_ids list type, bounds (1..min(maxDevices, 100000)),
+    // and uniqueness. Element validity and append-only prefix integrity are
+    // enforced on update by isValidDeviceListAppend() (tail validation +
+    // exact prefix preservation via concat), avoiding unrolled index caps.
     function isValidDeviceIdList(deviceIds, maxDevices) {
       return deviceIds is list &&
              deviceIds.size() >= 1 &&
              deviceIds.size() <= maxDevices &&
-             deviceIds.size() <= 5 &&
-             isValidDeviceId(deviceIds[0]) &&
-             (deviceIds.size() < 2 || isValidDeviceId(deviceIds[1])) &&
-             (deviceIds.size() < 3 || isValidDeviceId(deviceIds[2])) &&
-             (deviceIds.size() < 4 || isValidDeviceId(deviceIds[3])) &&
-             (deviceIds.size() < 5 || isValidDeviceId(deviceIds[4])) &&
+             deviceIds.size() <= 100000 &&
              hasUniqueDeviceIds(deviceIds);
     }
 
@@ -151,7 +181,7 @@ service cloud.firestore {
              data.duration_seconds <= 315360000 &&
              data.max_devices is int &&
              data.max_devices >= 1 &&
-             data.max_devices <= 5 &&
+             data.max_devices <= 100000 &&
              data.revoked is bool &&
              data.revoked == false &&
              data.activated_at is timestamp &&
@@ -189,17 +219,24 @@ service cloud.firestore {
              resource.data.duration_seconds <= 315360000 &&
              resource.data.max_devices is int &&
              resource.data.max_devices >= 1 &&
-             resource.data.max_devices <= 5 &&
+             resource.data.max_devices <= 100000 &&
              resource.data.device_ids is list;
     }
 
-    // Ensure device_ids strictly appends 1 device without exceeding max_devices
+    // Ensure device_ids strictly appends 1 valid device at the tail, preserves
+    // existing elements in exact order (preventing reorder/index-0 injection),
+    // and does not exceed max_devices or the 100000 global ceiling
     function isValidDeviceListAppend() {
       return resource.data.device_ids is list &&
              request.resource.data.device_ids is list &&
              request.resource.data.device_ids.size() == resource.data.device_ids.size() + 1 &&
              request.resource.data.device_ids.size() <= resource.data.max_devices &&
-             request.resource.data.device_ids.hasAll(resource.data.device_ids);
+             request.resource.data.device_ids.size() <= 100000 &&
+             request.resource.data.device_ids.hasAll(resource.data.device_ids) &&
+             isValidDeviceId(request.resource.data.device_ids[request.resource.data.device_ids.size() - 1]) &&
+             request.resource.data.device_ids == resource.data.device_ids.concat([
+               request.resource.data.device_ids[request.resource.data.device_ids.size() - 1]
+             ]);
     }
 
     // Transition A: First activation (activated_at transitions from null to request.time)
@@ -256,6 +293,15 @@ service cloud.firestore {
       // Clients may only activate an unactivated key or bind one additional device
       // within the active non-expired, non-revoked window
       allow update: if isValidVipKeyUpdate(keyCode);
+    }
+
+    match /app_config/{docId} {
+      // Authenticated clients may only get the single 'streamhub' remote config document
+      allow get: if isAuthenticated() && docId == 'streamhub';
+
+      // Clients must not list, create, update, or delete any app_config documents;
+      // writes happen exclusively via Admin SDK / Service Account / Firebase Console
+      allow list, create, update, delete: if false;
     }
 
     // ===============================================================

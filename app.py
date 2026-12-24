@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "3.2.3"
+APP_VERSION = "3.2.4"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -10568,6 +10568,57 @@ body[data-sh-subview="1"]::before {
     transform: scale(0.955) !important;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.26), 0 8px 24px rgba(0, 0, 0, 0.45) !important;
 }
+.sh-remote-banner {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 14px 0;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(250, 204, 21, 0.14), rgba(245, 158, 11, 0.08));
+    border: 1px solid rgba(250, 204, 21, 0.34);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.sh-remote-banner.open { display: flex; }
+.sh-remote-banner-icon { font-size: 1.25rem; flex: 0 0 auto; line-height: 1; }
+.sh-remote-banner-body { flex: 1 1 auto; min-width: 0; }
+.sh-remote-banner-title { font-size: 0.86rem; font-weight: 800; color: #fde047; line-height: 1.25; }
+.sh-remote-banner-msg { font-size: 0.78rem; color: #e2e8f0; margin-top: 2px; line-height: 1.4; word-break: break-word; }
+.sh-remote-banner-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.sh-remote-gate {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10005;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(6, 7, 11, 0.94);
+}
+.sh-remote-gate.open { display: flex; }
+.sh-remote-gate-card {
+    width: 100%;
+    max-width: 440px;
+    background: linear-gradient(180deg, rgba(24, 25, 34, 0.98), rgba(14, 15, 22, 0.98));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 20px;
+    padding: 22px 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+.sh-remote-gate-badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+}
+.sh-remote-gate-title { font-size: 1.15rem; font-weight: 800; color: #fff; line-height: 1.25; }
+.sh-remote-gate-msg { font-size: 0.85rem; color: #cbd5e1; margin-top: 8px; line-height: 1.5; white-space: pre-line; word-break: break-word; }
+.sh-remote-gate-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.sh-remote-gate-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 </style>
 </head>
@@ -10737,6 +10788,17 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 </section>
 
 <main class="app-shell">
+    <div id="remoteAnnouncementBanner" class="sh-remote-banner" role="region" aria-label="Announcement">
+        <div class="sh-remote-banner-icon" aria-hidden="true">&#128226;</div>
+        <div class="sh-remote-banner-body">
+            <div id="remoteBannerTitle" class="sh-remote-banner-title"></div>
+            <div id="remoteBannerMsg" class="sh-remote-banner-msg"></div>
+        </div>
+        <div class="sh-remote-banner-actions">
+            <button type="button" id="remoteBannerActionBtn" class="btn-sm btn-indigo-sm" style="display:none;min-height:32px;padding:0 12px;" onclick="openRemoteBannerUrl()">Open</button>
+            <button type="button" class="btn-close-card" onclick="dismissRemoteBanner()" aria-label="Dismiss announcement" style="width:32px;height:32px;font-size:0.9rem;">&times;</button>
+        </div>
+    </div>
     <!-- Top Compact Command Strip: Direct Link Resolver + Phone QR -->
     <section class="command-grid" id="linkSection">
         <div class="glass-card hero-link-card">
@@ -12099,7 +12161,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                     </button>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                         <a id="vipSupportMailLink" href="mailto:streamhub842@gmail.com?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '1y', event)" class="btn-sm btn-copy-sm" style="flex:1 1 160px;min-height:36px;text-decoration:none;">Email Support (streamhub842@gmail.com)</a>
-                        <button type="button" class="btn-sm btn-copy-sm" style="min-height:36px;padding:0 12px;" onclick="copyTextFallback('streamhub842@gmail.com', 'Support email copied to clipboard')">Copy Email</button>
+                        <button type="button" id="vipCopyEmailBtn" class="btn-sm btn-copy-sm" style="min-height:36px;padding:0 12px;" onclick="copyTextFallback(VIP_PURCHASE_EMAIL, 'Support email copied to clipboard')">Copy Email</button>
+                        <button type="button" id="vipTelegramSupportBtn" class="btn-sm btn-indigo-sm" style="display:none;flex:1 1 150px;min-height:36px;" onclick="openRemoteSupportUrl()">Telegram / Support</button>
                     </div>
                 </div>
             </section>
@@ -12129,7 +12192,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 </div>
 
                 <div style="font-size:0.76rem;color:var(--text-muted);line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
-                    1. Select any plan card above and tap <strong style="color:#fff;">Continue / Buy via Email</strong> — your email app opens with <strong style="color:#fde047;">streamhub842@gmail.com</strong>, plan details, and Device ID.<br>
+                    1. Select any plan card above and tap <strong style="color:#fff;">Continue / Buy via Email</strong> — your email app opens with <strong id="vipStepEmailText" style="color:#fde047;">streamhub842@gmail.com</strong>, plan details, and Device ID.<br>
                     2. Receive your key, paste it above, and tap <strong style="color:#fff;">Unlock with Key</strong>.
                 </div>
             </section>
@@ -12180,6 +12243,39 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         <div style="display:flex;gap:6px;">
             <button type="button" id="liveDlToggleBtn" class="btn-sm btn-indigo-sm" style="padding:4px 9px;font-size:0.7rem;" onclick="toggleLiveDownloadPause()">Pause</button>
             <button type="button" class="btn-sm btn-vlc-sm" style="padding:4px 9px;font-size:0.7rem;" onclick="openDownloadsModal()">View</button>
+        </div>
+    </div>
+</div>
+
+<!-- Remote Maintenance Overlay -->
+<div id="remoteMaintenanceOverlay" class="sh-remote-gate" role="dialog" aria-modal="true" aria-labelledby="remoteMaintTitle">
+    <div class="sh-remote-gate-card">
+        <span class="sh-remote-gate-badge" style="background:rgba(245,158,11,0.16);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">Maintenance Notice</span>
+        <h2 id="remoteMaintTitle" class="sh-remote-gate-title">Scheduled Maintenance</h2>
+        <div id="remoteMaintMsg" class="sh-remote-gate-msg">StreamHub is temporarily under maintenance. Please check back shortly.</div>
+        <div class="sh-remote-gate-actions">
+            <button type="button" class="btn-sm btn-vlc-sm" style="width:100%;min-height:42px;font-size:0.86rem;" onclick="retryRemoteConfig()">Retry Connection</button>
+            <button type="button" id="remoteMaintSupportBtn" class="btn-sm btn-indigo-sm" style="display:none;width:100%;min-height:40px;font-size:0.84rem;" onclick="openRemoteSupportUrl()">Telegram / Support</button>
+            <button type="button" id="remoteMaintEmailBtn" class="btn-sm btn-copy-sm" style="width:100%;min-height:38px;font-size:0.82rem;" onclick="openRemoteSupportEmail()">Email Support</button>
+        </div>
+    </div>
+</div>
+
+<!-- Remote Force Update Overlay -->
+<div id="remoteForceUpdateOverlay" class="sh-remote-gate" role="dialog" aria-modal="true" aria-labelledby="remoteForceTitle">
+    <div class="sh-remote-gate-card">
+        <span class="sh-remote-gate-badge" style="background:rgba(239,68,68,0.18);color:#fca5a5;border:1px solid rgba(239,68,68,0.38);">Update Required</span>
+        <h2 id="remoteForceTitle" class="sh-remote-gate-title">Required App Update</h2>
+        <div id="remoteForceUpdMsg" class="sh-remote-gate-msg">A newer version of StreamHub is required to continue.</div>
+        <div class="sh-remote-gate-meta">
+            <span class="startup-ver-pill" id="remoteForceCurVer">Current: --</span>
+            <span class="startup-ver-pill" id="remoteForceMinVer" style="color:#86efac;border-color:rgba(34,197,94,0.35);">Required: --</span>
+        </div>
+        <div id="remoteForceProgWrap" class="prog-wrap" style="display:none;margin-top:12px;"><div id="remoteForceProgFill" class="prog-fill"></div></div>
+        <div id="remoteForceStatus" style="display:none;font-size:0.78rem;color:#cbd5e1;margin-top:8px;line-height:1.4;"></div>
+        <div class="sh-remote-gate-actions">
+            <button type="button" id="remoteForceUpdateBtn" class="btn-sm btn-vlc-sm" style="width:100%;min-height:44px;font-size:0.88rem;" onclick="triggerForceUpdateNow()">Update StreamHub Now</button>
+            <button type="button" id="remoteForceSupportBtn" class="btn-sm btn-indigo-sm" style="display:none;width:100%;min-height:40px;font-size:0.84rem;" onclick="openRemoteSupportUrl()">Telegram / Support</button>
         </div>
     </div>
 </div>
@@ -12934,6 +13030,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         initSettingsAndDownloads();
         checkAppUpdate(false);
         setTimeout(() => checkAppUpdate(true, false, true), 700);
+        loadRemoteAppConfig(false);
         loadLanQr();
         loadHomeHub();
         const urlParams = new URLSearchParams(window.location.search);
@@ -16275,7 +16372,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             { id: '1y', name: '1 Year', validity: '365 Days (1 Year)', sub: 'All 4K + Downloads', duration_seconds: 31536000, price_inr: 349, allow_4k: true, allow_download: true, badge: 'Best Value • 4K' }
         ]
     };
-    const VIP_PURCHASE_EMAIL = 'streamhub842@gmail.com';
+    let VIP_PURCHASE_EMAIL = 'streamhub842@gmail.com';
     let pendingVipAction = null;
     let vipTickerTimer = null;
     let selectedPlanIdUi = '1y';
@@ -18123,7 +18220,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     let pendingUpdateInfo = null;
     let updatePollTimer = null;
-    const SH_OVERLAY_MODALS = ['downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay'];
+    const SH_OVERLAY_MODALS = ['downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'remoteMaintenanceOverlay', 'remoteForceUpdateOverlay'];
 
     function _hasBlockingModalOpen() {
         const fullOpen = SH_FULL_PAGES.some(id => {
@@ -18370,10 +18467,20 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         const wrap = document.getElementById(fromPopup ? 'startupUpdProgWrap' : 'updateProgWrap');
         const fill = document.getElementById(fromPopup ? 'startupUpdProgFill' : 'updateProgFill');
         const box = document.getElementById(fromPopup ? 'startupUpdStatus' : 'updateStatusBox');
+        const fOv = document.getElementById('remoteForceUpdateOverlay');
+        const forceOpen = Boolean(fOv && fOv.classList.contains('open'));
+        const fBtn = forceOpen ? document.getElementById('remoteForceUpdateBtn') : null;
+        const fWrap = forceOpen ? document.getElementById('remoteForceProgWrap') : null;
+        const fFill = forceOpen ? document.getElementById('remoteForceProgFill') : null;
+        const fStatus = forceOpen ? document.getElementById('remoteForceStatus') : null;
         if (btn) { btn.disabled = true; btn.textContent = 'Installing update...'; }
         if (wrap) wrap.style.display = 'block';
         if (box && fromPopup) box.style.display = 'block';
         if (fill) fill.style.width = '45%';
+        if (fBtn) { fBtn.disabled = true; fBtn.textContent = 'Installing update...'; }
+        if (fWrap) fWrap.style.display = 'block';
+        if (fFill) fFill.style.width = '45%';
+        if (fStatus) { fStatus.style.display = 'block'; fStatus.style.color = '#cbd5e1'; fStatus.textContent = 'Downloading & applying update...'; }
         try {
             const resp = await fetch('/api/apply_ota_py', {
                 method: 'POST',
@@ -18389,12 +18496,18 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 if (fill) fill.style.width = '0%';
                 if (box) { box.style.color = '#fca5a5'; box.textContent = st.error || 'Instant update failed'; }
                 if (btn) { btn.disabled = false; btn.textContent = `Instant Update v${pendingUpdateInfo.latest_version || ''}`; }
+                if (fFill) fFill.style.width = '0%';
+                if (fStatus) { fStatus.style.color = '#fca5a5'; fStatus.textContent = st.error || 'Instant update failed'; }
+                if (fBtn) { fBtn.disabled = false; fBtn.textContent = 'Update StreamHub Now'; }
                 showToast(st.error || 'Instant update failed', 'err');
                 return;
             }
             if (fill) fill.style.width = '100%';
             if (box) { box.style.color = '#86efac'; box.textContent = st.message || 'Restarting app...'; }
             if (btn) btn.textContent = 'Restarting app...';
+            if (fFill) fFill.style.width = '100%';
+            if (fStatus) { fStatus.style.color = '#86efac'; fStatus.textContent = st.message || 'Restarting app...'; }
+            if (fBtn) fBtn.textContent = 'Restarting app...';
             showToast('Update ready! Restarting app...', 'ok');
             setTimeout(() => {
                 if (window.StreamHubAndroid && typeof window.StreamHubAndroid.restartApp === 'function') {
@@ -18405,6 +18518,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             }, 900);
         } catch (e) {
             if (btn) btn.disabled = false;
+            if (fBtn) { fBtn.disabled = false; fBtn.textContent = 'Update StreamHub Now'; }
+            if (fStatus) { fStatus.style.color = '#fca5a5'; fStatus.textContent = 'Instant update error: ' + e.message; }
             showToast('Instant update error: ' + e.message, 'err');
         }
     }
@@ -18459,6 +18574,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 clearTimeout(startupUpdRetryTimer);
             }
             if (data && data.version) {
+                lastUpdateCheckPayload = data;
+                if (remoteAppConfigState) _applyRemoteAppConfig(remoteAppConfigState);
                 const hasUpd = !!data.update_available;
                 if (navDot) navDot.style.display = hasUpd ? 'block' : 'none';
                 if (dockDot) dockDot.style.display = hasUpd ? 'block' : 'none';
@@ -18526,8 +18643,258 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
     }
 
+    const DEFAULT_SUPPORT_EMAIL = 'streamhub842@gmail.com';
+    let remoteAppConfigState = null;
+    let lastRemoteConfigFetchMs = 0;
+    let lastUpdateCheckPayload = null;
+
+    function _safeRemoteHttpUrl(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return '';
+        try {
+            const u = new URL(s);
+            if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+        } catch (e) {}
+        return '';
+    }
+
+    function _compareSemver(a, b) {
+        const pa = String(a || '').replace(/^v/i, '').match(/\d+/g);
+        const pb = String(b || '').replace(/^v/i, '').match(/\d+/g);
+        if (!pa || !pb) return 0;
+        const n = Math.max(pa.length, pb.length, 3);
+        for (let i = 0; i < n; i++) {
+            const va = parseInt(pa[i] || '0', 10) || 0;
+            const vb = parseInt(pb[i] || '0', 10) || 0;
+            if (va < vb) return -1;
+            if (va > vb) return 1;
+        }
+        return 0;
+    }
+
+    function _remoteBannerSignature(cfg) {
+        return [
+            String((cfg && cfg.banner_title) || '').trim(),
+            String((cfg && cfg.banner_message) || '').trim(),
+            _safeRemoteHttpUrl(cfg && cfg.banner_url)
+        ].join('|');
+    }
+
+    function openExternalRemoteLink(url) {
+        const safe = _safeRemoteHttpUrl(url);
+        if (!safe) return;
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openExternalUrl === 'function') {
+            window.StreamHubAndroid.openExternalUrl(safe);
+        } else {
+            window.open(safe, '_blank', 'noopener');
+        }
+    }
+
+    function openRemoteSupportUrl() {
+        openExternalRemoteLink(remoteAppConfigState && remoteAppConfigState.telegram_url);
+    }
+
+    function openRemoteBannerUrl() {
+        openExternalRemoteLink(remoteAppConfigState && remoteAppConfigState.banner_url);
+    }
+
+    function openRemoteSupportEmail() {
+        const email = String(VIP_PURCHASE_EMAIL || DEFAULT_SUPPORT_EMAIL).trim() || DEFAULT_SUPPORT_EMAIL;
+        const mailto = `mailto:${email}?subject=${encodeURIComponent('StreamHub Support')}`;
+        if (window.StreamHubAndroid) {
+            try {
+                if (typeof window.StreamHubAndroid.openEmailComposer === 'function') {
+                    window.StreamHubAndroid.openEmailComposer(mailto);
+                    return;
+                }
+                if (typeof window.StreamHubAndroid.openExternalUrl === 'function') {
+                    window.StreamHubAndroid.openExternalUrl(mailto);
+                    return;
+                }
+            } catch (e) {}
+        }
+        window.location.href = mailto;
+    }
+
+    function dismissRemoteBanner() {
+        const banner = document.getElementById('remoteAnnouncementBanner');
+        if (banner) banner.classList.remove('open');
+        if (remoteAppConfigState) {
+            try {
+                localStorage.setItem('sh_dismissed_banner_sig', _remoteBannerSignature(remoteAppConfigState));
+            } catch (e) {}
+        }
+    }
+
+    async function retryRemoteConfig() {
+        const cfg = await loadRemoteAppConfig(true);
+        if (cfg && !cfg.maintenance_enabled) {
+            showToast('Service restored!', 'ok');
+        }
+    }
+
+    async function triggerForceUpdateNow() {
+        const cfg = remoteAppConfigState || {};
+        const overrideUrl = _safeRemoteHttpUrl(cfg.update_url_override);
+        if (overrideUrl) {
+            openExternalRemoteLink(overrideUrl);
+            return;
+        }
+        const fBtn = document.getElementById('remoteForceUpdateBtn');
+        const fStatus = document.getElementById('remoteForceStatus');
+        if (fStatus) { fStatus.style.display = 'block'; fStatus.style.color = '#cbd5e1'; fStatus.textContent = 'Checking latest release...'; }
+        if (fBtn) { fBtn.disabled = true; fBtn.textContent = 'Checking update...'; }
+        let upd = lastUpdateCheckPayload || pendingUpdateInfo;
+        if (!upd || !upd.latest_version) {
+            try {
+                const resp = await fetch('/api/check_update?_t=' + Date.now(), { cache: 'no-store' });
+                upd = await resp.json();
+                if (upd && upd.version) lastUpdateCheckPayload = upd;
+            } catch (e) {
+                upd = null;
+            }
+        }
+        if (upd && upd.update_available) pendingUpdateInfo = upd;
+        const onAndroid = isAndroidApp();
+        const curApkCode = Number(cfg.apk_version_code || (upd && upd.apk_version_code) || 0);
+        const minApkCode = Number(cfg.min_apk_version_code || 0);
+        const needsApkReinstall = (minApkCode > 0 && curApkCode < minApkCode);
+        if (onAndroid) {
+            if (!needsApkReinstall && upd && upd.ota_supported && _safeRemoteHttpUrl(upd.py_download_url)) {
+                pendingUpdateInfo = upd;
+                await applyOtaPyUpdateNow(false);
+                return;
+            }
+            if (fBtn) { fBtn.disabled = false; fBtn.textContent = 'Update StreamHub Now'; }
+            if (fStatus) fStatus.style.display = 'none';
+            if (upd && _safeRemoteHttpUrl(upd.apk_download_url)) {
+                pendingUpdateInfo = upd;
+                applyAndroidApkUpdateNow();
+                return;
+            }
+            openExternalRemoteLink('https://github.com/khushal-jangid/streamhub/releases/latest');
+            return;
+        }
+        if (fBtn) { fBtn.disabled = false; fBtn.textContent = 'Update StreamHub Now'; }
+        if (fStatus) fStatus.style.display = 'none';
+        if (upd && upd.update_available && _safeRemoteHttpUrl(upd.download_url)) {
+            pendingUpdateInfo = upd;
+            await applyAppUpdateNow();
+            return;
+        }
+        openExternalRemoteLink('https://github.com/khushal-jangid/streamhub/releases/latest');
+    }
+
+    function _applyRemoteAppConfig(cfg) {
+        if (!cfg || typeof cfg !== 'object') return;
+        remoteAppConfigState = cfg;
+
+        const email = String(cfg.support_email || '').trim() || DEFAULT_SUPPORT_EMAIL;
+        VIP_PURCHASE_EMAIL = email;
+        const tgUrl = _safeRemoteHttpUrl(cfg.telegram_url);
+        const supportLabel = String(cfg.support_label || '').trim();
+        const btnLabel = supportLabel || 'Telegram / Support';
+
+        const mailLink = document.getElementById('vipSupportMailLink');
+        if (mailLink) {
+            mailLink.href = `mailto:${email}?subject=${encodeURIComponent('StreamHub VIP Access Key Request')}`;
+            mailLink.textContent = (!tgUrl && supportLabel) ? `${supportLabel} (${email})` : `Email Support (${email})`;
+        }
+        const stepEmail = document.getElementById('vipStepEmailText');
+        if (stepEmail) stepEmail.textContent = email;
+        const tgBtn = document.getElementById('vipTelegramSupportBtn');
+        if (tgBtn) {
+            tgBtn.style.display = tgUrl ? 'inline-flex' : 'none';
+            tgBtn.textContent = btnLabel;
+        }
+
+        const maintOv = document.getElementById('remoteMaintenanceOverlay');
+        const maintOpen = Boolean(cfg.maintenance_enabled);
+        if (maintOv) {
+            const mt = document.getElementById('remoteMaintTitle');
+            const mm = document.getElementById('remoteMaintMsg');
+            const msBtn = document.getElementById('remoteMaintSupportBtn');
+            const meBtn = document.getElementById('remoteMaintEmailBtn');
+            if (mt) mt.textContent = String(cfg.maintenance_title || '').trim() || 'Scheduled Maintenance';
+            if (mm) mm.textContent = String(cfg.maintenance_message || '').trim() || 'StreamHub is temporarily under maintenance. Please check back shortly.';
+            if (msBtn) {
+                msBtn.style.display = tgUrl ? 'inline-flex' : 'none';
+                msBtn.textContent = btnLabel;
+            }
+            if (meBtn) meBtn.textContent = `Email Support (${email})`;
+            maintOv.classList.toggle('open', maintOpen);
+        }
+
+        const onAndroid = isAndroidApp();
+        const curVer = String(cfg.app_version || (lastUpdateCheckPayload && lastUpdateCheckPayload.version) || '').trim();
+        const curApkCode = Number(cfg.apk_version_code || (lastUpdateCheckPayload && lastUpdateCheckPayload.apk_version_code) || 0);
+        const minVer = String(cfg.min_version || '').trim();
+        const minApkCode = Number(cfg.min_apk_version_code || 0);
+        const overrideUrl = _safeRemoteHttpUrl(cfg.update_url_override);
+        const verTooOld = Boolean(minVer && curVer && _compareSemver(curVer, minVer) < 0);
+        const apkCodeTooOld = Boolean(onAndroid && minApkCode > 0 && curApkCode < minApkCode);
+        let needsForceUpdate = Boolean(cfg.force_update) && !maintOpen;
+        if (needsForceUpdate) {
+            if (onAndroid) {
+                needsForceUpdate = verTooOld || apkCodeTooOld;
+            } else {
+                const deskUpd = lastUpdateCheckPayload || pendingUpdateInfo;
+                const hasDesktopPkg = Boolean(deskUpd && deskUpd.update_available && _safeRemoteHttpUrl(deskUpd.download_url));
+                needsForceUpdate = verTooOld && Boolean(overrideUrl || hasDesktopPkg);
+            }
+        }
+        const forceOv = document.getElementById('remoteForceUpdateOverlay');
+        if (forceOv) {
+            const fm = document.getElementById('remoteForceUpdMsg');
+            const fc = document.getElementById('remoteForceCurVer');
+            const fr = document.getElementById('remoteForceMinVer');
+            const fsBtn = document.getElementById('remoteForceSupportBtn');
+            if (fm) fm.textContent = String(cfg.force_update_message || '').trim() || 'A newer version of StreamHub is required to continue.';
+            if (fc) fc.textContent = curVer ? `Current: v${curVer}` : 'Current: --';
+            if (fr) fr.textContent = minVer ? `Required: v${minVer}` : (minApkCode > 0 ? `Required Build: ${minApkCode}` : 'Required: Latest');
+            if (fsBtn) {
+                fsBtn.style.display = tgUrl ? 'inline-flex' : 'none';
+                fsBtn.textContent = btnLabel;
+            }
+            forceOv.classList.toggle('open', needsForceUpdate);
+        }
+
+        const banner = document.getElementById('remoteAnnouncementBanner');
+        if (banner) {
+            const bTitle = String(cfg.banner_title || '').trim();
+            const bMsg = String(cfg.banner_message || '').trim();
+            const bUrl = _safeRemoteHttpUrl(cfg.banner_url);
+            let dismissed = false;
+            try {
+                dismissed = (localStorage.getItem('sh_dismissed_banner_sig') === _remoteBannerSignature(cfg));
+            } catch (e) {}
+            const showBanner = Boolean(cfg.banner_enabled) && !maintOpen && !needsForceUpdate && Boolean(bTitle || bMsg) && !dismissed;
+            const btEl = document.getElementById('remoteBannerTitle');
+            const bmEl = document.getElementById('remoteBannerMsg');
+            const baBtn = document.getElementById('remoteBannerActionBtn');
+            if (btEl) { btEl.textContent = bTitle; btEl.style.display = bTitle ? 'block' : 'none'; }
+            if (bmEl) { bmEl.textContent = bMsg; bmEl.style.display = bMsg ? 'block' : 'none'; }
+            if (baBtn) baBtn.style.display = bUrl ? 'inline-flex' : 'none';
+            banner.classList.toggle('open', showBanner);
+        }
+    }
+
+    async function loadRemoteAppConfig(forceRefresh) {
+        try {
+            const q = (forceRefresh ? 'refresh=1&' : '') + '_t=' + Date.now();
+            const resp = await fetch('/api/remote_config?' + q, { cache: 'no-store' });
+            const cfg = await resp.json();
+            lastRemoteConfigFetchMs = Date.now();
+            _applyRemoteAppConfig(cfg);
+            return cfg;
+        } catch (e) {
+            return null;
+        }
+    }
+
     window.__shOnAppResume = function() {
         if (_isDetailPageOpen() && activeTrailerUrl) _syncDetailMediaLayers();
+        if (Date.now() - lastRemoteConfigFetchMs >= 60000) loadRemoteAppConfig(true);
         if (deferredUpdatePopupData) _flushDeferredUpdatePopup();
         if (updateCheckInFlight) return;
         const stale = !lastUpdateCheckSuccessMs || (Date.now() - lastUpdateCheckSuccessMs > 300000);
@@ -20027,6 +20394,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._json(get_vip_status(verify_remote=force_chk))
             return
 
+        if path == '/api/remote_config':
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            force_ref = str((qs.get('refresh') or ['0'])[0]).strip() in ('1', 'true', 'yes')
+            self._json(get_remote_app_config(force_refresh=force_ref))
+            return
         if path == '/api/check_update':
             self._json(check_app_update())
             return
@@ -22487,6 +22859,142 @@ def _fs_decode_vip_doc(doc):
         "activated_epoch": _parse_rfc3339_utc(act_raw) if act_raw else 0.0,
         "label": str(_val(flds.get("label")) or ""),
     }
+
+DEFAULT_SUPPORT_EMAIL = "streamhub842@gmail.com"
+_REMOTE_CFG_CACHE = {"fetched_at": 0.0, "data": None}
+_REMOTE_CFG_LOCK = threading.Lock()
+_REMOTE_CFG_TTL_SEC = 60.0
+
+def _sanitize_remote_http_url(raw):
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    try:
+        parsed = urllib.parse.urlsplit(s)
+        if parsed.scheme.lower() in ("http", "https") and parsed.netloc:
+            return urllib.parse.urlunsplit((parsed.scheme.lower(), parsed.netloc, parsed.path, parsed.query, parsed.fragment))
+    except Exception:
+        pass
+    return ""
+
+def _sanitize_remote_email(raw):
+    s = str(raw or "").strip()[:120]
+    if s and re.match(r'^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$', s):
+        return s
+    return DEFAULT_SUPPORT_EMAIL
+
+def _default_remote_app_config(source="fallback"):
+    try:
+        cur_apk_code = int(os.environ.get("STREAMHUB_APK_VERSION_CODE", "0") or 0)
+    except Exception:
+        cur_apk_code = 0
+    return {
+        "maintenance_enabled": False,
+        "maintenance_title": "Scheduled Maintenance",
+        "maintenance_message": "",
+        "force_update": False,
+        "min_version": "",
+        "min_apk_version_code": 0,
+        "force_update_message": "",
+        "update_url_override": "",
+        "banner_enabled": False,
+        "banner_title": "",
+        "banner_message": "",
+        "banner_url": "",
+        "support_email": DEFAULT_SUPPORT_EMAIL,
+        "telegram_url": "",
+        "support_label": "",
+        "updated_at": "",
+        "source": source,
+        "app_version": APP_VERSION,
+        "apk_version_code": cur_apk_code,
+        "is_android": cur_apk_code > 0,
+    }
+
+def _decode_remote_app_config_doc(doc):
+    cfg = _default_remote_app_config(source="firestore")
+    flds = (doc or {}).get("fields") or {}
+    if not isinstance(flds, dict):
+        return cfg
+
+    def _rval(v):
+        if not isinstance(v, dict):
+            return None
+        if "booleanValue" in v:
+            return bool(v["booleanValue"])
+        if "stringValue" in v:
+            return str(v["stringValue"])
+        if "integerValue" in v:
+            try:
+                return int(v["integerValue"])
+            except Exception:
+                return 0
+        if "doubleValue" in v:
+            try:
+                return int(float(v["doubleValue"]))
+            except Exception:
+                return 0
+        if "timestampValue" in v:
+            return str(v["timestampValue"])
+        return None
+
+    cfg["maintenance_enabled"] = bool(_rval(flds.get("maintenance_enabled")) or False)
+    m_title = str(_rval(flds.get("maintenance_title")) or "").strip()[:120]
+    cfg["maintenance_title"] = m_title or "Scheduled Maintenance"
+    cfg["maintenance_message"] = str(_rval(flds.get("maintenance_message")) or "").strip()[:600]
+    cfg["force_update"] = bool(_rval(flds.get("force_update")) or False)
+    cfg["min_version"] = str(_rval(flds.get("min_version")) or "").strip()[:24]
+    try:
+        cfg["min_apk_version_code"] = max(0, int(_rval(flds.get("min_apk_version_code")) or 0))
+    except Exception:
+        cfg["min_apk_version_code"] = 0
+    cfg["force_update_message"] = str(_rval(flds.get("force_update_message")) or "").strip()[:500]
+    cfg["update_url_override"] = _sanitize_remote_http_url(_rval(flds.get("update_url_override")))[:500]
+    cfg["banner_enabled"] = bool(_rval(flds.get("banner_enabled")) or False)
+    cfg["banner_title"] = str(_rval(flds.get("banner_title")) or "").strip()[:100]
+    cfg["banner_message"] = str(_rval(flds.get("banner_message")) or "").strip()[:300]
+    cfg["banner_url"] = _sanitize_remote_http_url(_rval(flds.get("banner_url")))[:500]
+    cfg["support_email"] = _sanitize_remote_email(_rval(flds.get("support_email")))
+    cfg["telegram_url"] = _sanitize_remote_http_url(_rval(flds.get("telegram_url")))[:300]
+    cfg["support_label"] = str(_rval(flds.get("support_label")) or "").strip()[:80]
+    cfg["updated_at"] = str(_rval(flds.get("updated_at")) or (doc or {}).get("updateTime") or "").strip()[:64]
+    return cfg
+
+def get_remote_app_config(force_refresh=False):
+    now_mono = time.monotonic()
+    with _REMOTE_CFG_LOCK:
+        cached = _REMOTE_CFG_CACHE.get("data")
+        fetched_at = float(_REMOTE_CFG_CACHE.get("fetched_at") or 0.0)
+        if not force_refresh and isinstance(cached, dict) and (now_mono - fetched_at) < _REMOTE_CFG_TTL_SEC:
+            out = dict(cached)
+            try:
+                cur_apk_code = int(os.environ.get("STREAMHUB_APK_VERSION_CODE", "0") or 0)
+            except Exception:
+                cur_apk_code = 0
+            out["app_version"] = APP_VERSION
+            out["apk_version_code"] = cur_apk_code
+            out["is_android"] = cur_apk_code > 0
+            return out
+
+    res = _default_remote_app_config(source="fallback")
+    try:
+        id_tok, _, _ = _firebase_ensure_token()
+        if id_tok:
+            url = f"{FIREBASE_FIRESTORE_BASE}/app_config/streamhub"
+            status, data, _ = _firestore_request("GET", url, id_token=id_tok)
+            if status == 401:
+                id_tok, _, _ = _firebase_ensure_token(force_refresh=True)
+                if id_tok:
+                    status, data, _ = _firestore_request("GET", url, id_token=id_tok)
+            if status == 200 and isinstance(data, dict) and isinstance(data.get("fields"), dict):
+                res = _decode_remote_app_config_doc(data)
+    except Exception:
+        res = _default_remote_app_config(source="fallback")
+
+    with _REMOTE_CFG_LOCK:
+        _REMOTE_CFG_CACHE["data"] = dict(res)
+        _REMOTE_CFG_CACHE["fetched_at"] = time.monotonic()
+    return dict(res)
 
 def _vip_persist_session(code="", label="", duration_seconds=0, max_devices=1, allow_4k=None, allow_download=None, price_inr=None, device_id="", activated_epoch=0.0, expires_epoch=0.0, remaining_sec=0.0, reason=""):
     mono_now = time.monotonic()
