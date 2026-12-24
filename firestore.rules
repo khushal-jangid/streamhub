@@ -62,6 +62,64 @@ service cloud.firestore {
     //       max 300 chars)
     //   - support_label: string (optional, support CTA label, max 80 chars)
     //   - updated_at: timestamp (optional; server write time set by Admin)
+    //   - upi_id: string (optional, max 120 chars; dynamic payee VPA for QR & upi://pay)
+    //   - upi_payee_name: string (optional, max 80 chars; payee display name in UPI URI)
+    //   - offer_enabled: bool (optional, default false; toggles offer pill & strike-through pricing)
+    //   - offer_badge: string (optional, max 40 chars; offer pill text on VIP Access screen)
+    //   - price_15d_inr: int (optional, 1..100000; active 1-device INR price for 15d)
+    //   - price_30d_inr: int (optional, 1..100000; active 1-device INR price for 30d)
+    //   - price_3m_inr: int (optional, 1..100000; active 1-device INR price for 3m)
+    //   - price_6m_inr: int (optional, 1..100000; active 1-device INR price for 6m)
+    //   - price_1y_inr: int (optional, 1..100000; active 1-device INR price for 1y)
+    //   - mrp_15d_inr: int (optional, 0..100000; optional 1-device strike-through MRP; 0 hides)
+    //   - mrp_30d_inr: int (optional, 0..100000; optional 1-device strike-through MRP; 0 hides)
+    //   - mrp_3m_inr: int (optional, 0..100000; optional 1-device strike-through MRP; 0 hides)
+    //   - mrp_6m_inr: int (optional, 0..100000; optional 1-device strike-through MRP; 0 hides)
+    //   - mrp_1y_inr: int (optional, 0..100000; optional 1-device strike-through MRP; 0 hides)
+    //   - family_3_pct: int (optional, 100..500; 3-device multiplier %, default 150)
+    //   - family_5_pct: int (optional, 100..800; 5-device multiplier %, default 200)
+    //
+    // Collection: payment_requests
+    // Document ID: {orderId} (string matching ^[A-Za-z0-9_-]{12,48}$)
+    // Fields (all required on create, exact schema enforced):
+    //   - order_id: string (required, immutable, must equal orderId)
+    //   - uid: string (required, immutable, must equal request.auth.uid)
+    //   - buyer_name: string (required, 2..80 chars, non-blank after trim)
+    //   - buyer_phone: string (required, exact 10 ASCII digits ^[0-9]{10}$)
+    //   - buyer_email: string (required, 5..120 chars, valid email format)
+    //   - utr: string (required, exact 12 ASCII digits ^[0-9]{12}$)
+    //   - plan_id: string (required, one of ['15d', '30d', '3m', '6m', '1y'])
+    //   - plan_name: string (required, 1..60 chars, non-blank after trim)
+    //   - duration_seconds: int (required, 1..315360000)
+    //   - max_devices: int (required, one of [1, 3, 5])
+    //   - allow_4k: bool (required)
+    //   - allow_download: bool (required)
+    //   - amount_inr: int (required, 1..100000)
+    //   - upi_id: string (required, 3..120 chars, non-blank after trim)
+    //   - device_id: string (required, 1..128 chars)
+    //   - status: string (required, 'pending' on create; admin transitions to 'approved'/'rejected')
+    //   - issued_key: string | null (required, null on create; set by admin on approval)
+    //   - admin_note: string | null (required, null on create; optional reason by admin)
+    //   - created_at: timestamp (required, must equal request.time on create)
+    //   - updated_at: timestamp (required, must equal request.time on create)
+    //
+    // Collection: utr_claims
+    // Document ID: {utr} (string matching ^[0-9]{12}$, write-once duplicate guard)
+    // Fields (all required on create, exact schema enforced):
+    //   - utr: string (required, must equal utr and match ^[0-9]{12}$)
+    //   - order_id: string (required, must match ^[A-Za-z0-9_-]{12,48}$)
+    //   - uid: string (required, must equal request.auth.uid)
+    //   - created_at: timestamp (required, must equal request.time)
+    //
+    // Collection: device_bindings
+    // Document ID: {deviceId} (string matching ^[A-Za-z0-9_-]{8,128}$)
+    // Fields (all required on create/update, exact schema enforced):
+    //   - device_id: string (required, must equal deviceId)
+    //   - vip_code: string (required, 6..40 chars matching ^[A-Za-z0-9_-]{6,40}$;
+    //       referenced vip_keys/{vip_code} must exist, have revoked == false, and
+    //       contain deviceId in device_ids)
+    //   - uid: string (required, must equal request.auth.uid)
+    //   - updated_at: timestamp (required, must equal request.time)
     //
     // Security & Access Model Notes:
     //   - Database: streamhub-vip / (default) Standard edition.
@@ -75,6 +133,18 @@ service cloud.firestore {
     //     Admin SDK / Service Account / Firebase Console (list, create,
     //     update, and delete denied to clients). Authenticated clients may
     //     only `get` the single `streamhub` document (no user PII stored).
+    //   - UPI payment orders & UTR claims: Buyers may create one pending
+    //     `payment_requests/{orderId}` (atomically with `utr_claims/{utr}`)
+    //     and poll (`get`) only their own order (`resource.data.uid ==
+    //     request.auth.uid`). `list`, `update`, and `delete` are denied on
+    //     `payment_requests`, and all reads/updates/deletes are denied on
+    //     `utr_claims` to prevent PII or UTR enumeration. Admin SDK / Service
+    //     Account handles listing, approval, and rejection.
+    //   - Reinstall restore: `device_bindings/{deviceId}` contains no PII and
+    //     allows `get` by exact `deviceId` (list/delete denied). `create` and
+    //     `update` require `vip_keys/{vip_code}` to exist, not be revoked,
+    //     and already list `deviceId` in `device_ids` so clients cannot bind
+    //     arbitrary devices or hijack another device's restore record.
     //
     // ===============================================================
 
@@ -90,6 +160,11 @@ service cloud.firestore {
     // Check if user owns the resource (for user-owned documents)
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if authenticated user owns the existing document via its uid field
+    function isDocOwner() {
+      return isAuthenticated() && resource != null && request.auth.uid == resource.data.uid;
     }
 
     // Verify UID hasn't been tampered with on create
@@ -141,6 +216,46 @@ service cloud.firestore {
              deviceIds.size() <= maxDevices &&
              deviceIds.size() <= 100000 &&
              hasUniqueDeviceIds(deviceIds);
+    }
+
+    // Validate a payment order ID path segment and field value
+    function isValidOrderId(orderId) {
+      return orderId is string &&
+             orderId.matches('^[A-Za-z0-9_-]{12,48}$');
+    }
+
+    // Validate a 10-digit buyer mobile number
+    function isValidBuyerPhone(phone) {
+      return phone is string &&
+             phone.matches('^[0-9]{10}$');
+    }
+
+    // Validate buyer email length and format
+    function isValidBuyerEmail(email) {
+      return email is string &&
+             email.size() >= 5 &&
+             email.size() <= 120 &&
+             email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    // Validate a 12-digit UPI UTR / transaction reference number
+    function isValidUtr(utr) {
+      return utr is string &&
+             utr.matches('^[0-9]{12}$');
+    }
+
+    // Validate a device_bindings document ID path segment
+    function isValidDeviceBindingId(deviceId) {
+      return deviceId is string &&
+             deviceId.matches('^[A-Za-z0-9_-]{8,128}$');
+    }
+
+    // Validate VIP code format before interpolating into a vip_keys lookup path
+    function isValidVipCodeFormat(vipCode) {
+      return vipCode is string &&
+             vipCode.size() >= 6 &&
+             vipCode.size() <= 40 &&
+             vipCode.matches('^[A-Za-z0-9_-]{6,40}$');
     }
 
     // ===============================================================
@@ -277,6 +392,129 @@ service cloud.firestore {
     }
 
     // ===============================================================
+    // Domain Validators (UPI Checkout, UTR Guard & Reinstall Restore)
+    // ===============================================================
+
+    // Validate full schema and initial pending state for a new payment_requests doc
+    function isValidPaymentRequestCreate(data, orderId) {
+      let allowedFields = [
+        'order_id',
+        'uid',
+        'buyer_name',
+        'buyer_phone',
+        'buyer_email',
+        'utr',
+        'plan_id',
+        'plan_name',
+        'duration_seconds',
+        'max_devices',
+        'allow_4k',
+        'allow_download',
+        'amount_inr',
+        'upi_id',
+        'device_id',
+        'status',
+        'issued_key',
+        'admin_note',
+        'created_at',
+        'updated_at'
+      ];
+      return isValidOrderId(orderId) &&
+             data.keys().hasAll(allowedFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.order_id is string &&
+             data.order_id == orderId &&
+             data.uid is string &&
+             data.uid == request.auth.uid &&
+             data.buyer_name is string &&
+             data.buyer_name.size() >= 2 &&
+             data.buyer_name.size() <= 80 &&
+             data.buyer_name.trim().size() >= 2 &&
+             isValidBuyerPhone(data.buyer_phone) &&
+             isValidBuyerEmail(data.buyer_email) &&
+             isValidUtr(data.utr) &&
+             data.plan_id is string &&
+             data.plan_id in ['15d', '30d', '3m', '6m', '1y'] &&
+             data.plan_name is string &&
+             data.plan_name.size() >= 1 &&
+             data.plan_name.size() <= 60 &&
+             data.plan_name.trim().size() >= 1 &&
+             data.duration_seconds is int &&
+             data.duration_seconds >= 1 &&
+             data.duration_seconds <= 315360000 &&
+             data.max_devices is int &&
+             data.max_devices in [1, 3, 5] &&
+             data.allow_4k is bool &&
+             data.allow_download is bool &&
+             data.amount_inr is int &&
+             data.amount_inr >= 1 &&
+             data.amount_inr <= 100000 &&
+             data.upi_id is string &&
+             data.upi_id.size() >= 3 &&
+             data.upi_id.size() <= 120 &&
+             data.upi_id.trim().size() >= 3 &&
+             isValidDeviceId(data.device_id) &&
+             data.status is string &&
+             data.status == 'pending' &&
+             data.issued_key == null &&
+             data.admin_note == null &&
+             data.created_at is timestamp &&
+             data.created_at == request.time &&
+             data.updated_at is timestamp &&
+             data.updated_at == request.time;
+    }
+
+    // Validate full schema for a write-once utr_claims duplicate-prevention doc
+    function isValidUtrClaimCreate(data, utr) {
+      let allowedFields = ['utr', 'order_id', 'uid', 'created_at'];
+      return isValidUtr(utr) &&
+             data.keys().hasAll(allowedFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.utr is string &&
+             data.utr == utr &&
+             isValidUtr(data.utr) &&
+             data.order_id is string &&
+             isValidOrderId(data.order_id) &&
+             data.uid is string &&
+             data.uid == request.auth.uid &&
+             data.created_at is timestamp &&
+             data.created_at == request.time;
+    }
+
+    // Verify vip_keys document data is unrevoked and explicitly contains deviceId
+    function hasValidBoundVipKeyData(vipKeyData, deviceId) {
+      return vipKeyData.revoked is bool &&
+             vipKeyData.revoked == false &&
+             vipKeyData.device_ids is list &&
+             vipKeyData.device_ids.hasAny([deviceId]);
+    }
+
+    // Verify referenced vip_keys/{vipCode} exists and authorizes deviceId
+    function isDeviceBoundToValidVipKey(vipCode, deviceId) {
+      return exists(/databases/$(database)/documents/vip_keys/$(vipCode)) &&
+             hasValidBoundVipKeyData(
+               get(/databases/$(database)/documents/vip_keys/$(vipCode)).data,
+               deviceId
+             );
+    }
+
+    // Validate full schema and VIP key authorization for device_bindings create/update
+    function isValidDeviceBinding(data, deviceId) {
+      let allowedFields = ['device_id', 'vip_code', 'uid', 'updated_at'];
+      return isValidDeviceBindingId(deviceId) &&
+             data.keys().hasAll(allowedFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.device_id is string &&
+             data.device_id == deviceId &&
+             isValidVipCodeFormat(data.vip_code) &&
+             data.uid is string &&
+             data.uid == request.auth.uid &&
+             data.updated_at is timestamp &&
+             data.updated_at == request.time &&
+             isDeviceBoundToValidVipKey(data.vip_code, deviceId);
+    }
+
+    // ===============================================================
     // Collection Rules
     // ===============================================================
 
@@ -302,6 +540,42 @@ service cloud.firestore {
       // Clients must not list, create, update, or delete any app_config documents;
       // writes happen exclusively via Admin SDK / Service Account / Firebase Console
       allow list, create, update, delete: if false;
+    }
+
+    match /payment_requests/{orderId} {
+      // Buyers may only poll their own order document by exact orderId
+      allow get: if isValidOrderId(orderId) && isDocOwner();
+
+      // Buyers may create a valid pending order scoped strictly to their auth UID
+      allow create: if isAuthenticated() &&
+                       isValidPaymentRequestCreate(request.resource.data, orderId);
+
+      // Admin SDK / Service Account handles listing, approval, and rejection
+      allow list, update, delete: if false;
+    }
+
+    match /utr_claims/{utr} {
+      // Write-once duplicate 12-digit UTR guard created atomically with payment_requests
+      allow create: if isAuthenticated() &&
+                       isValidUtrClaimCreate(request.resource.data, utr);
+
+      // Prevent UTR probing, enumeration, tampering, or deletion by clients
+      allow get, list, update, delete: if false;
+    }
+
+    match /device_bindings/{deviceId} {
+      // Authenticated clients holding an exact deviceId may read its binding for
+      // zero-tap reinstall restore (contains opaque device_id/vip_code/uid only)
+      allow get: if isAuthenticated() &&
+                    isValidDeviceBindingId(deviceId);
+
+      // Clients may create or update a binding only when vip_keys/{vip_code} exists,
+      // is unrevoked, and already lists deviceId in device_ids
+      allow create, update: if isAuthenticated() &&
+                               isValidDeviceBinding(request.resource.data, deviceId);
+
+      // Prevent binding enumeration and deletion
+      allow list, delete: if false;
     }
 
     // ===============================================================

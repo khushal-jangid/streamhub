@@ -1771,7 +1771,7 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
         self.assertIn("function launchAndroidDirectStream(cfg) {\n        if (!requireVipAccess(() => launchAndroidDirectStream(cfg))) return false;", app.HTML_PAGE.replace("\r\n", "\n"))
 
     def test_support_email_updated_and_app_version_bumped(self):
-        self.assertEqual(app.APP_VERSION, "4.0.3")
+        self.assertEqual(app.APP_VERSION, "4.0.4")
         base_dir = os.path.dirname(os.path.abspath(app.__file__))
         with open(os.path.join(base_dir, "app.py"), "r", encoding="utf-8") as f:
             py_src = f.read()
@@ -4105,7 +4105,7 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
 
         with (
             mock.patch.object(app, "APP_VERSION", "3.2.1"),
-            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "43"}),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "50"}),
             mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
             mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
         ):
@@ -4113,11 +4113,11 @@ class PlaybackReliabilityAndSeekFixTests(unittest.TestCase):
 
         self.assertTrue(res_old_apk.get("success"))
         self.assertTrue(res_old_apk.get("update_available"))
-        self.assertFalse(res_old_apk.get("ota_supported"), "Pre-v3.2.2 APK (<44) must prompt full APK upgrade to receive MKV seek & 4K playback fixes")
+        self.assertFalse(res_old_apk.get("ota_supported"), "Pre-v4.0.4 APK (<51) must prompt full APK upgrade to receive UPI Checkout & CredentialManager native bridges")
 
         with (
             mock.patch.object(app, "APP_VERSION", "3.2.1"),
-            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "44"}),
+            mock.patch.dict(app.os.environ, {"STREAMHUB_APK_VERSION_CODE": "51"}),
             mock.patch.object(app, "_get_effective_update_url", return_value=("https://api.github.com/repos/khushal-jangid/streamhub/releases/latest", "khushal-jangid/streamhub")),
             mock.patch.object(app.urllib.request, "urlopen", return_value=_ManifestResp()),
         ):
@@ -5310,6 +5310,144 @@ class ExeUpdaterAndManifestTests(unittest.TestCase):
         self.assertEqual([x["title"] for x in stree_res], ["Stree 2"])
         self.assertEqual([x["title"] for x in kgf_res], ["K.G.F: Chapter 2"])
         self.assertEqual([x["title"] for x in dune_res], ["Dune: Part Two"])
+
+
+class VipCheckoutAndRestoreTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._orig_cfg_file = app._CONFIG_FILE
+        app._CONFIG_FILE = os.path.join(self._tmp.name, "streamhub_config.json")
+        with app._VIP_LOCK:
+            app._VIP_RUNTIME.update({
+                "loaded": True, "active": False, "code": "", "label": "",
+                "duration_seconds": 0, "max_devices": 1, "allow_4k": False,
+                "allow_download": False, "price_inr": None, "device_id": "dev_test1234567890",
+                "activated_epoch": 0.0, "expires_epoch": 0.0, "unlock_until_mono": 0.0,
+                "last_remote_check_mono": 0.0, "last_reason": "",
+            })
+
+    def tearDown(self):
+        app._CONFIG_FILE = self._orig_cfg_file
+        self._tmp.cleanup()
+
+    def test_4field_validation_and_family_pricing_formula(self):
+        self.assertEqual(app.compute_vip_plan_price_inr(199, 1, {"family_3_pct": 150, "family_5_pct": 200}), 199)
+        self.assertEqual(app.compute_vip_plan_price_inr(199, 3, {"family_3_pct": 150, "family_5_pct": 200}), 299)
+        self.assertEqual(app.compute_vip_plan_price_inr(199, 5, {"family_3_pct": 150, "family_5_pct": 200}), 398)
+
+        bad_cases = [
+            {"buyer_name": "A", "buyer_phone": "9876543210", "buyer_email": "r@test.com", "utr": "435912847102", "plan_id": "6m", "max_devices": 3},
+            {"buyer_name": "Rahul", "buyer_phone": "98765", "buyer_email": "r@test.com", "utr": "435912847102", "plan_id": "6m", "max_devices": 3},
+            {"buyer_name": "Rahul", "buyer_phone": "9876543210", "buyer_email": "bad-email", "utr": "435912847102", "plan_id": "6m", "max_devices": 3},
+            {"buyer_name": "Rahul", "buyer_phone": "9876543210", "buyer_email": "r@test.com", "utr": "12345", "plan_id": "6m", "max_devices": 3},
+            {"buyer_name": "Rahul", "buyer_phone": "9876543210", "buyer_email": "r@test.com", "utr": "435912847102", "plan_id": "bad", "max_devices": 3},
+            {"buyer_name": "Rahul", "buyer_phone": "9876543210", "buyer_email": "r@test.com", "utr": "435912847102", "plan_id": "6m", "max_devices": 2},
+        ]
+        for case in bad_cases:
+            cleaned, err = app.validate_upi_order_payload(case)
+            self.assertIsNone(cleaned)
+            self.assertTrue(bool(err))
+
+        ok, err = app.validate_upi_order_payload({
+            "buyer_name": "  Rahul Sharma  ",
+            "buyer_phone": "9876543210",
+            "buyer_email": "rahul@gmail.com",
+            "utr": "4359 1284 7102",
+            "plan_id": "6m",
+            "max_devices": 3,
+        })
+        self.assertEqual(err, "")
+        self.assertEqual(ok["buyer_name"], "Rahul Sharma")
+        self.assertEqual(ok["utr"], "435912847102")
+
+    def test_submit_order_atomic_commit_duplicate_utr_and_auto_activate(self):
+        commits = []
+        remote_cfg = app._default_remote_app_config("firestore")
+        remote_cfg.update({"upi_id": "merchant@upi", "family_3_pct": 150})
+
+        def _fake_fs(method, url, payload=None, id_token=None):
+            if method == "POST" and url.endswith(":commit"):
+                commits.append(payload)
+                if len(commits) == 1:
+                    return 200, {"writeResults": []}, time.time()
+                return 409, {"error": {"status": "ALREADY_EXISTS", "message": "Document already exists"}}, time.time()
+            if method == "GET" and "/payment_requests/" in url:
+                return 200, {
+                    "fields": {
+                        "status": {"stringValue": "approved"},
+                        "issued_key": {"stringValue": "SHVIP-6M4K-ABCD"},
+                        "buyer_name": {"stringValue": "Rahul Sharma"},
+                        "buyer_email": {"stringValue": "rahul@gmail.com"},
+                    }
+                }, time.time()
+            return 404, {}, time.time()
+
+        payload = {
+            "buyer_name": "Rahul Sharma",
+            "buyer_phone": "9876543210",
+            "buyer_email": "rahul@gmail.com",
+            "utr": "435912847102",
+            "plan_id": "6m",
+            "max_devices": 3,
+        }
+        with (
+            mock.patch.object(app, "_firebase_ensure_token", return_value=("tok1", "uid1", "")),
+            mock.patch.object(app, "get_remote_app_config", return_value=remote_cfg),
+            mock.patch.object(app, "_get_vip_device_id", return_value="dev_test1234567890"),
+            mock.patch.object(app, "_firestore_request", side_effect=_fake_fs),
+        ):
+            r1 = app.submit_vip_order(payload)
+            self.assertTrue(r1.get("success"))
+            self.assertEqual(r1["pending_order"]["amount_inr"], 299)
+            self.assertEqual(len(commits[0]["writes"]), 2)
+
+            r_dup = app.submit_vip_order(payload)
+            self.assertFalse(r_dup.get("success"))
+            self.assertTrue(r_dup.get("duplicate_utr"))
+
+            with mock.patch.object(app, "activate_vip_key", return_value={"success": True, "active": True, "code": "SHVIP-6M4K-ABCD"}) as act_mock:
+                st = app.get_vip_order_status(r1["order_id"])
+            act_mock.assert_called_once_with("SHVIP-6M4K-ABCD")
+            self.assertTrue(st.get("activated"))
+            self.assertIsNone(app._load_app_config().get("pending_vip_order"))
+
+    def test_device_binding_restore_handles_valid_and_revoked_keys(self):
+        with (
+            mock.patch.object(app, "_firebase_ensure_token", return_value=("tok1", "uid1", "")),
+            mock.patch.object(app, "_get_vip_device_id", return_value="abcdef1234567890abcdef12"),
+            mock.patch.object(app, "_firestore_request", return_value=(200, {"fields": {"vip_code": {"stringValue": "SHVIP-6M4K-REST"}}}, time.time())),
+            mock.patch.object(app, "activate_vip_key", return_value={"success": True, "active": True, "code": "SHVIP-6M4K-REST"}),
+        ):
+            res_ok = app.restore_vip_from_device_binding()
+        self.assertTrue(res_ok.get("restored"))
+
+        with (
+            mock.patch.object(app, "_firebase_ensure_token", return_value=("tok1", "uid1", "")),
+            mock.patch.object(app, "_get_vip_device_id", return_value="abcdef1234567890abcdef12"),
+            mock.patch.object(app, "_firestore_request", return_value=(200, {"fields": {"vip_code": {"stringValue": "SHVIP-6M4K-DEAD"}}}, time.time())),
+            mock.patch.object(app, "activate_vip_key", return_value={"success": False, "error": "Revoked"}),
+        ):
+            res_bad = app.restore_vip_from_device_binding()
+        self.assertFalse(res_bad.get("restored"))
+
+    def test_stitch_checkout_ui_and_expiry_banner_markup(self):
+        for token in (
+            "vipExpiryBanner",
+            "vipOfferBadgePill",
+            "vipDeviceSelector",
+            "vipCheckoutStepWrap",
+            "vipOrderName",
+            "vipOrderPhone",
+            "vipOrderEmail",
+            "vipOrderUtr",
+            "btnSubmitUpiOrder",
+            "openUpiPaymentApp",
+            "restoreSavedVipFromPasswordManager",
+            "__shOnSavedVipCredential",
+            "10-digit Phone",
+            "12-digit UTR",
+        ):
+            self.assertIn(token, app.HTML_PAGE)
 
 
 if __name__ == "__main__":

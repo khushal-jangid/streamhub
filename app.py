@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.3"
+APP_VERSION = "4.0.4"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -9404,6 +9404,87 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
     background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35);
     border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; line-height: 1.4;
 }
+.vip-offer-pill {
+    display: none; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+    background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fde047; font-size: 0.71rem; font-weight: 800; letter-spacing: 0.4px; white-space: nowrap;
+}
+.vip-offer-pill.open { display: inline-flex; }
+.vip-dev-seg {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+    padding: 5px; border-radius: 14px; background: #12141c; border: 1px solid rgba(255,255,255,0.12);
+    margin: 10px 0 4px;
+}
+.vip-dev-btn {
+    border: 1px solid transparent; border-radius: 10px; background: transparent; color: #cbd5e1;
+    padding: 9px 6px; cursor: pointer; font-size: 0.78rem; font-weight: 700; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.vip-dev-btn.active {
+    background: #1f2433; border-color: rgba(250, 204, 21, 0.55); color: #ffffff;
+}
+.vip-dev-sub {
+    font-size: 0.59rem; font-weight: 800; letter-spacing: 0.35px; color: #facc15; text-transform: uppercase;
+}
+.vip-plan-mrp {
+    font-size: 0.92rem; font-weight: 700; color: rgba(255,255,255,0.58); text-decoration: line-through;
+}
+.vip-qr-card {
+    background: #ffffff; border-radius: 16px; padding: 16px 14px; text-align: center; color: #09090b;
+    margin-bottom: 12px;
+}
+.vip-qr-box {
+    width: 190px; height: 190px; margin: 10px auto 12px; padding: 6px;
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+}
+.vip-upi-pill {
+    display: inline-flex; align-items: center; gap: 8px; background: #0f172a; color: #f8fafc;
+    padding: 7px 12px; border-radius: 999px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.79rem; font-weight: 700; margin-bottom: 12px;
+}
+.vip-upi-apps {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+}
+.vip-upi-app-btn {
+    border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a; border-radius: 10px;
+    min-height: 40px; font-size: 0.82rem; font-weight: 800; cursor: pointer;
+}
+.vip-upi-app-btn:active { transform: scale(0.98); }
+.vip-field-group { margin-bottom: 11px; }
+.vip-field-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px;
+    font-size: 0.75rem; font-weight: 700; color: #cbd5e1;
+}
+.vip-field-badge {
+    font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    background: rgba(148,163,184,0.16); color: #cbd5e1;
+}
+.vip-field-badge.ok {
+    background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4);
+}
+.vip-field-input-row {
+    display: flex; align-items: center; background: var(--bg); border: 1px solid var(--border-strong);
+    border-radius: 10px; overflow: hidden;
+}
+.vip-field-prefix {
+    padding: 0 11px; font-size: 0.86rem; font-weight: 800; color: #94a3b8;
+    border-right: 1px solid var(--border-strong); height: 44px; display: grid; place-items: center;
+}
+.vip-field-input {
+    width: 100%; background: var(--bg); border: 1px solid var(--border-strong); color: #fff;
+    border-radius: 10px; padding: 11px 13px; font-size: 0.9rem; font-weight: 600; outline: none;
+}
+.vip-field-input-row .vip-field-input { border: none; border-radius: 0; }
+.vip-field-input:focus, .vip-field-input-row:focus-within { border-color: #eab308; }
+.vip-nf-main-cta:disabled {
+    opacity: 0.48; cursor: not-allowed; box-shadow: none;
+}
+.vip-pending-box {
+    background: rgba(234, 179, 8, 0.1); border: 1px solid rgba(234, 179, 8, 0.36);
+    border-radius: 14px; padding: 14px; color: #f8fafc;
+}
 .startup-update-card {
     width: 100%; max-width: 400px; text-align: left;
     background: var(--surface-solid); border: 1px solid var(--border-strong);
@@ -11052,6 +11133,17 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 </section>
 
 <main class="app-shell">
+    <div id="vipExpiryBanner" class="sh-remote-banner" role="region" aria-label="VIP Expiry Reminder">
+        <div class="sh-remote-banner-icon" aria-hidden="true">&#9888;&#65039;</div>
+        <div class="sh-remote-banner-body">
+            <div id="vipExpiryBannerTitle" class="sh-remote-banner-title">VIP Expiring Soon — Renew Now</div>
+            <div id="vipExpiryBannerMsg" class="sh-remote-banner-msg">Keep 4K &amp; offline access uninterrupted.</div>
+        </div>
+        <div class="sh-remote-banner-actions">
+            <button type="button" class="btn-sm btn-vlc-sm" style="min-height:32px;padding:0 14px;background:#f8fafc;color:#09090b;font-weight:800;" onclick="openVipUnlockModal(false)">Renew</button>
+            <button type="button" class="btn-close-card" onclick="dismissVipExpiryBanner()" aria-label="Dismiss renewal reminder" style="width:32px;height:32px;font-size:0.9rem;">&times;</button>
+        </div>
+    </div>
     <div id="remoteAnnouncementBanner" class="sh-remote-banner" role="region" aria-label="Announcement">
         <div class="sh-remote-banner-icon" aria-hidden="true">&#128226;</div>
         <div class="sh-remote-banner-body">
@@ -12392,13 +12484,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                     <h2 id="vipUnlockTitle" style="font-size:1.05rem;font-weight:800;color:#fff;line-height:1.2;">VIP Access Key &amp; Plans</h2>
                 </div>
             </div>
+            <span id="vipOfferBadgePill" class="vip-offer-pill">&#9679; SAVE UP TO 30%</span>
             <button type="button" class="btn-close-card" onclick="closeVipUnlockModal()" aria-label="Close VIP Access Key page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
 
         <div class="settings-body">
-            <section class="settings-card" style="background:#0a0a0d;border-color:rgba(255,255,255,0.12);">
+            <section class="settings-card" id="vipPlansStepWrap" style="background:#0a0a0d;border-color:rgba(255,255,255,0.12);">
                 <div class="vip-nf-hero">
                     <div class="vip-nf-step" id="vipPlansSectionTitle">STEP 1 OF 2 &bull; CHOOSE PLAN</div>
                     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -12413,27 +12506,118 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                     </div>
                 </div>
 
+                <div class="vip-dev-seg" id="vipDeviceSelector" role="radiogroup" aria-label="Select Device Pack">
+                    <button type="button" class="vip-dev-btn active" data-dev="1" onclick="selectVipDeviceCount(1)">
+                        <span>1 Device</span>
+                    </button>
+                    <button type="button" class="vip-dev-btn" data-dev="3" onclick="selectVipDeviceCount(3)">
+                        <span>3 Devices</span>
+                        <span class="vip-dev-sub">Family Pack</span>
+                    </button>
+                    <button type="button" class="vip-dev-btn" data-dev="5" onclick="selectVipDeviceCount(5)">
+                        <span>5 Devices</span>
+                    </button>
+                </div>
+
                 <div class="vip-nf-tabs" id="vipTierTabs" role="tablist" aria-label="Quick Plan Switcher"></div>
-                <div id="vipPlansSectionSub" style="font-size:0.71rem;color:var(--text-muted);font-weight:600;margin:2px 0 0 2px;">Swipe or tap any plan card &bull; Same plans &amp; charges</div>
+                <div id="vipPlansSectionSub" style="font-size:0.71rem;color:var(--text-muted);font-weight:600;margin:2px 0 0 2px;">Swipe or tap any plan card &bull; Instant UPI auto-unlock</div>
 
                 <div class="vip-plans-grid" id="vipPlansGrid"></div>
                 <div id="vipSelectedPlanNote" style="display:none;font-size:0.77rem;color:#e2e8f0;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:10px 12px;margin-bottom:8px;line-height:1.45;"></div>
 
                 <div class="vip-nf-cta-bar">
-                    <button type="button" id="btnVipBuySelectedCta" class="vip-nf-main-cta" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '1y', event)">
-                        Continue &amp; Request Key via Email
+                    <button type="button" id="btnVipBuySelectedCta" class="vip-nf-main-cta" onclick="openUpiCheckoutStep()">
+                        Pay &#8377;199 via UPI Instantly
                     </button>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                        <a id="vipSupportMailLink" href="mailto:streamhub842@gmail.com?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '1y', event)" class="btn-sm btn-copy-sm" style="flex:1 1 160px;min-height:36px;text-decoration:none;">Email Support (streamhub842@gmail.com)</a>
-                        <button type="button" id="vipCopyEmailBtn" class="btn-sm btn-copy-sm" style="min-height:36px;padding:0 12px;" onclick="copyTextFallback(VIP_PURCHASE_EMAIL, 'Support email copied to clipboard')">Copy Email</button>
-                        <button type="button" id="vipTelegramSupportBtn" class="btn-sm btn-indigo-sm" style="display:none;flex:1 1 150px;min-height:36px;" onclick="openRemoteSupportUrl()">Telegram / Support</button>
+                        <button type="button" id="btnRestoreSavedCred" class="btn-sm btn-indigo-sm" style="display:none;flex:1 1 160px;min-height:36px;" onclick="restoreSavedVipFromPasswordManager(true)">Restore Saved Key</button>
+                        <a id="vipSupportMailLink" href="mailto:streamhub842@gmail.com?subject=StreamHub%20VIP%20Access%20Key%20Request" onclick="return buyVipPlanViaEmail(selectedPlanIdUi || '1y', event)" class="btn-sm btn-copy-sm" style="flex:1 1 150px;min-height:36px;text-decoration:none;">Email Support (streamhub842@gmail.com)</a>
+                        <button type="button" id="vipTelegramSupportBtn" class="btn-sm btn-indigo-sm" style="display:none;flex:1 1 130px;min-height:36px;" onclick="openRemoteSupportUrl()">Telegram / Support</button>
                     </div>
                 </div>
             </section>
 
-            <section class="settings-card">
+            <section class="settings-card" id="vipCheckoutStepWrap" style="display:none;background:#0a0a0d;border-color:rgba(250,204,21,0.34);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                    <button type="button" class="btn-sm btn-copy-sm" onclick="backToVipPlansStep()">&larr; Change Plan</button>
+                    <span class="startup-ver-pill" id="vipCheckoutSummaryPill" style="color:#fde047;border-color:rgba(250,204,21,0.45);">6 Months &bull; 1 Device &bull; &#8377;199</span>
+                </div>
+
+                <div id="vipOrderPendingWrap" class="vip-pending-box" style="display:none;">
+                    <div style="font-size:0.86rem;font-weight:800;color:#fde047;margin-bottom:4px;">Verifying Your UPI Payment...</div>
+                    <div id="vipPendingMeta" style="font-size:0.77rem;color:#e2e8f0;line-height:1.45;margin-bottom:10px;"></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn-sm btn-indigo-sm" style="flex:1 1 140px;min-height:38px;" onclick="pollPendingOrderOnce(true)">Check Approval Now</button>
+                        <button type="button" class="btn-sm btn-copy-sm" style="min-height:38px;padding:0 12px;" onclick="cancelPendingVipOrder()">New Order</button>
+                    </div>
+                </div>
+
+                <div id="vipOrderFormWrap">
+                    <div class="vip-qr-card">
+                        <div style="font-size:0.68rem;font-weight:800;color:#64748b;letter-spacing:0.5px;">STEP 1 &bull; SCAN OR TAP TO PAY</div>
+                        <div id="vipQrPayAmount" style="font-size:1.15rem;font-weight:900;color:#0f172a;margin-top:2px;">SCAN &amp; PAY &#8377;199</div>
+                        <div class="vip-qr-box" id="vipUpiQrBox"></div>
+                        <div class="vip-upi-pill">
+                            <span id="vipCheckoutUpiText">7303354598.wallet@phonepe</span>
+                            <button type="button" class="btn-sm btn-copy-sm" style="min-height:26px;padding:0 9px;font-size:0.68rem;" onclick="copyTextFallback(getCheckoutUpiId(), 'UPI ID copied')">Copy</button>
+                        </div>
+                        <div class="vip-upi-apps">
+                            <button type="button" class="vip-upi-app-btn" onclick="openUpiPaymentApp('com.google.android.apps.nbu.paisa.user')">GPay</button>
+                            <button type="button" class="vip-upi-app-btn" onclick="openUpiPaymentApp('com.phonepe.app')">PhonePe</button>
+                            <button type="button" class="vip-upi-app-btn" onclick="openUpiPaymentApp('net.one97.paytm')">Paytm</button>
+                        </div>
+                    </div>
+
+                    <div style="font-size:0.88rem;font-weight:800;color:#fff;margin-bottom:10px;">Verify Payment Details (All 4 Required)</div>
+
+                    <div class="vip-field-group">
+                        <div class="vip-field-head">
+                            <label for="vipOrderName">Full Name</label>
+                            <span class="vip-field-badge" id="vipNameBadge">Required</span>
+                        </div>
+                        <input type="text" id="vipOrderName" class="vip-field-input" placeholder="Rahul Sharma" autocomplete="name" oninput="validateCheckoutFormInputs()">
+                    </div>
+
+                    <div class="vip-field-group">
+                        <div class="vip-field-head">
+                            <label for="vipOrderPhone">Phone Number (+91 &bull; Fixed 10 Digits)</label>
+                            <span class="vip-field-badge" id="vipPhoneCount">0/10</span>
+                        </div>
+                        <div class="vip-field-input-row">
+                            <span class="vip-field-prefix">+91</span>
+                            <input type="tel" id="vipOrderPhone" class="vip-field-input" inputmode="numeric" maxlength="10" placeholder="9876543210" autocomplete="tel-national" oninput="validateCheckoutFormInputs()">
+                        </div>
+                    </div>
+
+                    <div class="vip-field-group">
+                        <div class="vip-field-head">
+                            <label for="vipOrderEmail">Email Address</label>
+                            <span class="vip-field-badge" id="vipEmailBadge">Required</span>
+                        </div>
+                        <input type="email" id="vipOrderEmail" class="vip-field-input" placeholder="rahul@gmail.com" autocomplete="email" oninput="validateCheckoutFormInputs()">
+                    </div>
+
+                    <div class="vip-field-group">
+                        <div class="vip-field-head">
+                            <label for="vipOrderUtr">12-Digit UTR / Ref Number</label>
+                            <span class="vip-field-badge" id="vipUtrCount">0/12</span>
+                        </div>
+                        <input type="text" id="vipOrderUtr" class="vip-field-input" inputmode="numeric" maxlength="12" placeholder="435912847102" autocomplete="off" oninput="validateCheckoutFormInputs()">
+                    </div>
+
+                    <div id="vipOrderErr" class="vip-err-box"></div>
+                    <button type="button" id="btnSubmitUpiOrder" class="vip-nf-main-cta" disabled onclick="submitUpiOrder()">
+                        Submit Request &amp; Auto-Unlock VIP
+                    </button>
+                    <div style="font-size:0.7rem;color:var(--text-muted);text-align:center;margin-top:8px;line-height:1.4;">
+                        Submit enables only when Name, 10-digit Phone, valid Email &amp; exact 12-digit UTR are entered.
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-card" id="vipKeyRedeemSection">
                 <div class="settings-card-title">
-                    <span>STEP 2 OF 2 &bull; Redeem VIP Access Key</span>
+                    <span>Already Have a VIP Key? &bull; Redeem</span>
                     <span style="font-size:0.72rem;color:#86efac;font-weight:700;">Instant Activation</span>
                 </div>
 
@@ -13289,7 +13473,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (mainTxt) mainTxt.textContent = 'Play in Phone VLC App (1-Tap Seekable)';
         }
         document.body.classList.add('sh-vip-locked');
-        refreshVipStatus(false);
+        refreshVipStatus(false).then(d => {
+            if (d && !d.active) {
+                setTimeout(() => _bootAttemptRestore(), 1400);
+            }
+        });
         syncProgressFromServer();
         initSettingsAndDownloads();
         checkAppUpdate(false);
@@ -14124,7 +14312,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (myToken !== _detailReqToken) return;
             if (!data || !data.success) {
                 if (data && data.vip_required) {
-                    refreshVipStatus(false);
+                    refreshVipStatus(false).then(d => {
+            if (d && !d.active) {
+                setTimeout(() => _bootAttemptRestore(), 1400);
+            }
+        });
                     if (!silentAuto) window.openVipUnlockModal(false, Boolean(data.upgrade_4k_required));
                 }
                 if (!silentAuto) showToast((data && data.error) || 'Failed to load pack episodes', 'err');
@@ -15734,7 +15926,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (!data.success) {
                 status.style.display = 'none';
                 if (data && data.vip_required) {
-                    refreshVipStatus(false);
+                    refreshVipStatus(false).then(d => {
+            if (d && !d.active) {
+                setTimeout(() => _bootAttemptRestore(), 1400);
+            }
+        });
                     openVipUnlockModal(false, Boolean(data.upgrade_4k_required));
                 }
                 errBox.style.display = 'block';
@@ -16194,7 +16390,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             const data = await resp.json();
             if (!data || !data.success || !data.target) {
                 if (data && data.vip_required) {
-                    refreshVipStatus(false);
+                    refreshVipStatus(false).then(d => {
+            if (d && !d.active) {
+                setTimeout(() => _bootAttemptRestore(), 1400);
+            }
+        });
                     openVipUnlockModal(false, Boolean(data.upgrade_4k_required));
                 }
                 showToast('Player Error: ' + ((data && (data.message || data.error)) || 'Stream is not ready'), 'err');
@@ -16339,7 +16539,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (data.success) {
                 showToast(forceExternal ? 'External VLC launched — Seekbar ready' : (startTime >= 10 ? `Resuming at ${fmtResumeShort(startTime)} in In-Built Player!` : 'StreamHub In-Built Cinema Player opened!'));
             } else if (data && data.vip_required) {
-                refreshVipStatus(false);
+                refreshVipStatus(false).then(d => {
+            if (d && !d.active) {
+                setTimeout(() => _bootAttemptRestore(), 1400);
+            }
+        });
                 window.openVipUnlockModal(false, Boolean(data.upgrade_4k_required));
                 showToast(data.message || data.error || 'VIP Access Key required', 'err');
             } else {
@@ -16632,8 +16836,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     ];
 
     let vipState = {
-        active: false, remaining_sec: 0, unlockUntilPerfMs: 0, code: '', label: '',
+        active: false, remaining_sec: 0, expires_epoch: 0, code: '', label: '',
         max_devices: 1, allow_4k: false, allow_download: false, price_inr: null, device_id: '', reason: '',
+        pending_order: null, checkout_config: null,
         plans: [
             { id: '15d', name: '15 Days', validity: '15 Days', sub: 'HD / 1080p Streaming', duration_seconds: 1296000, price_inr: 29, allow_4k: false, allow_download: false, badge: 'Streaming Only' },
             { id: '30d', name: '1 Month', validity: '30 Days', sub: 'HD / 1080p Streaming', duration_seconds: 2592000, price_inr: 49, allow_4k: false, allow_download: false, badge: 'Streaming Only' },
@@ -16645,8 +16850,383 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     let VIP_PURCHASE_EMAIL = 'streamhub842@gmail.com';
     let pendingVipAction = null;
     let vipTickerTimer = null;
-    let selectedPlanIdUi = '1y';
+    let vipOrderPollTimer = null;
+    let selectedPlanIdUi = '6m';
+    let selectedMaxDevicesUi = 1;
+    let vipModalStep = 'plans';
     let currentVipUpgradeMode = false;
+    let _bootRestoreDone = false;
+
+    function _getCheckoutCfg() {
+        return (vipState && vipState.checkout_config) || {
+            upi_id: '7303354598.wallet@phonepe',
+            upi_payee_name: 'StreamHub VIP',
+            offer_enabled: false,
+            offer_badge: '',
+            family_3_pct: 150,
+            family_5_pct: 200,
+            plans: {}
+        };
+    }
+
+    function getCheckoutUpiId() {
+        const cfg = _getCheckoutCfg();
+        return String(cfg.upi_id || '7303354598.wallet@phonepe').trim();
+    }
+
+    function _effectivePlanPrice(p, devCount) {
+        if (!p) return 0;
+        const dev = Number(devCount || selectedMaxDevicesUi || 1);
+        const cfg = _getCheckoutCfg();
+        const pm = cfg.plans && cfg.plans[p.id];
+        if (pm && pm.prices_by_dev && pm.prices_by_dev[String(dev)] > 0) {
+            return Number(pm.prices_by_dev[String(dev)]);
+        }
+        const pct = dev === 3 ? Number(cfg.family_3_pct || 150) : (dev === 5 ? Number(cfg.family_5_pct || 200) : 100);
+        return Math.floor((Number(p.price_inr || 0) * pct + 50) / 100);
+    }
+
+    function _effectivePlanMrp(p, devCount) {
+        if (!p) return 0;
+        const dev = Number(devCount || selectedMaxDevicesUi || 1);
+        const cfg = _getCheckoutCfg();
+        const pm = cfg.plans && cfg.plans[p.id];
+        if (pm && pm.mrps_by_dev && pm.mrps_by_dev[String(dev)] > 0) {
+            return Number(pm.mrps_by_dev[String(dev)]);
+        }
+        return 0;
+    }
+
+    function selectVipDeviceCount(devCount) {
+        const clean = (devCount === 3 || devCount === 5) ? devCount : 1;
+        selectedMaxDevicesUi = clean;
+        const seg = document.getElementById('vipDeviceSelector');
+        if (seg) {
+            seg.querySelectorAll('.vip-dev-btn').forEach(btn => {
+                btn.classList.toggle('active', Number(btn.getAttribute('data-dev')) === clean);
+            });
+        }
+        const p = (vipState.plans || []).find(x => x.id === selectedPlanIdUi) || (vipState.plans || [])[0];
+        if (p) _updateSelectedPlanNote(p);
+        _renderVipPlansGrid(currentVipUpgradeMode);
+    }
+
+    function _buildCurrentUpiUri() {
+        const plans = vipState.plans || [];
+        const p = plans.find(x => x.id === selectedPlanIdUi) || plans[0] || { id: '6m', name: '6 Months', price_inr: 199 };
+        const amt = _effectivePlanPrice(p, selectedMaxDevicesUi);
+        const cfg = _getCheckoutCfg();
+        const upiId = getCheckoutUpiId();
+        const pn = String(cfg.upi_payee_name || 'StreamHub VIP').trim();
+        const devLbl = selectedMaxDevicesUi === 1 ? '1Dev' : `${selectedMaxDevicesUi}Dev`;
+        const tn = `StreamHub ${p.name} ${devLbl}`;
+        return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(pn)}&am=${amt}&cu=INR&tn=${encodeURIComponent(tn)}`;
+    }
+
+    function _renderUpiCheckoutView() {
+        const plansWrap = document.getElementById('vipPlansStepWrap');
+        const chkWrap = document.getElementById('vipCheckoutStepWrap');
+        const pendingWrap = document.getElementById('vipOrderPendingWrap');
+        const formWrap = document.getElementById('vipOrderFormWrap');
+        const redeemWrap = document.getElementById('vipKeyRedeemSection');
+        const pending = vipState.pending_order && vipState.pending_order.order_id ? vipState.pending_order : null;
+        const showChk = (vipModalStep === 'checkout') || Boolean(pending && !vipState.active);
+        if (plansWrap) plansWrap.style.display = showChk ? 'none' : 'block';
+        if (chkWrap) chkWrap.style.display = showChk ? 'block' : 'none';
+        if (redeemWrap) redeemWrap.style.display = showChk ? 'none' : 'block';
+        if (!showChk) return;
+
+        if (pending && !vipState.active) {
+            if (pendingWrap) pendingWrap.style.display = 'block';
+            if (formWrap) formWrap.style.display = 'none';
+            const meta = document.getElementById('vipPendingMeta');
+            if (meta) {
+                const devLbl = (pending.max_devices || 1) === 1 ? '1 Device' : `${pending.max_devices} Devices Family`;
+                meta.innerHTML = `Order <strong>${esc(pending.order_id)}</strong> &bull; ${esc(pending.plan_name || 'VIP')} (${esc(devLbl)}) &bull; <strong>&#8377;${pending.amount_inr || 0}</strong><br>UTR: <span style="font-family:monospace;">${esc(pending.utr || '')}</span> &bull; Auto-checking every 5s...`;
+            }
+            const pill = document.getElementById('vipCheckoutSummaryPill');
+            if (pill) pill.textContent = `${pending.plan_name || 'VIP'} • ₹${pending.amount_inr || 0} • Pending`;
+            _startOrderStatusPolling();
+            return;
+        }
+
+        if (pendingWrap) pendingWrap.style.display = 'none';
+        if (formWrap) formWrap.style.display = 'block';
+        const plans = vipState.plans || [];
+        const p = plans.find(x => x.id === selectedPlanIdUi) || plans[0];
+        if (!p) return;
+        const amt = _effectivePlanPrice(p, selectedMaxDevicesUi);
+        const devLbl = selectedMaxDevicesUi === 1 ? '1 Device' : `${selectedMaxDevicesUi} Devices Family`;
+        const pill = document.getElementById('vipCheckoutSummaryPill');
+        if (pill) pill.textContent = `${p.name} • ${devLbl} • ₹${amt}`;
+        const payTitle = document.getElementById('vipQrPayAmount');
+        if (payTitle) payTitle.textContent = `SCAN & PAY ₹${amt}`;
+        const upiText = document.getElementById('vipCheckoutUpiText');
+        if (upiText) upiText.textContent = getCheckoutUpiId();
+        const upiUri = _buildCurrentUpiUri();
+        const qrBox = document.getElementById('vipUpiQrBox');
+        if (qrBox) {
+            let svg = '';
+            try {
+                if (window.StreamHubAndroid && typeof window.StreamHubAndroid.makeQrSvg === 'function') {
+                    svg = window.StreamHubAndroid.makeQrSvg(upiUri) || '';
+                }
+            } catch (e) {}
+            if (svg && svg.startsWith('<svg')) {
+                qrBox.innerHTML = svg;
+            } else {
+                qrBox.innerHTML = `<img src="/api/qr.svg?text=${encodeURIComponent(upiUri)}" alt="UPI QR Code" style="width:100%;height:100%;display:block;border-radius:10px;">`;
+            }
+        }
+        validateCheckoutFormInputs();
+    }
+
+    function openUpiCheckoutStep() {
+        vipModalStep = 'checkout';
+        const err = document.getElementById('vipOrderErr');
+        if (err) { err.style.display = 'none'; err.textContent = ''; }
+        _renderUpiCheckoutView();
+    }
+
+    function backToVipPlansStep() {
+        vipModalStep = 'plans';
+        _renderUpiCheckoutView();
+    }
+
+    function openUpiPaymentApp(pkgName) {
+        const uri = _buildCurrentUpiUri();
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openUpiApp === 'function') {
+            try {
+                window.StreamHubAndroid.openUpiApp(uri, pkgName || '');
+                return;
+            } catch (e) {}
+        }
+        copyTextFallback(getCheckoutUpiId(), 'UPI ID copied — scan QR or pay in your UPI app');
+        try { window.location.href = uri; } catch (e) {}
+    }
+
+    function validateCheckoutFormInputs() {
+        const nameEl = document.getElementById('vipOrderName');
+        const phoneEl = document.getElementById('vipOrderPhone');
+        const emailEl = document.getElementById('vipOrderEmail');
+        const utrEl = document.getElementById('vipOrderUtr');
+        const btn = document.getElementById('btnSubmitUpiOrder');
+        if (!nameEl || !phoneEl || !emailEl || !utrEl || !btn) return false;
+
+        const nameVal = String(nameEl.value || '').trim();
+        const phoneDigits = String(phoneEl.value || '').replace(/\D+/g, '').slice(0, 10);
+        if (phoneEl.value !== phoneDigits) phoneEl.value = phoneDigits;
+        const emailVal = String(emailEl.value || '').trim();
+        const utrDigits = String(utrEl.value || '').replace(/\D+/g, '').slice(0, 12);
+        if (utrEl.value !== utrDigits) utrEl.value = utrDigits;
+
+        const nameOk = nameVal.length >= 2 && nameVal.length <= 80;
+        const phoneOk = /^[0-9]{10}$/.test(phoneDigits);
+        const emailOk = emailVal.length >= 5 && emailVal.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal);
+        const utrOk = /^[0-9]{12}$/.test(utrDigits);
+
+        const nb = document.getElementById('vipNameBadge');
+        if (nb) { nb.textContent = nameOk ? 'Valid ✓' : 'Min 2 chars'; nb.classList.toggle('ok', nameOk); }
+        const pb = document.getElementById('vipPhoneCount');
+        if (pb) { pb.textContent = phoneOk ? '10/10 ✓' : `${phoneDigits.length}/10`; pb.classList.toggle('ok', phoneOk); }
+        const eb = document.getElementById('vipEmailBadge');
+        if (eb) { eb.textContent = emailOk ? 'Valid ✓' : 'Required'; eb.classList.toggle('ok', emailOk); }
+        const ub = document.getElementById('vipUtrCount');
+        if (ub) { ub.textContent = utrOk ? '12/12 ✓' : `${utrDigits.length}/12`; ub.classList.toggle('ok', utrOk); }
+
+        const allValid = nameOk && phoneOk && emailOk && utrOk;
+        btn.disabled = !allValid;
+        return allValid;
+    }
+
+    async function submitUpiOrder() {
+        if (!validateCheckoutFormInputs()) return;
+        const btn = document.getElementById('btnSubmitUpiOrder');
+        const errBox = document.getElementById('vipOrderErr');
+        if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+        if (btn) { btn.disabled = true; btn.textContent = 'Submitting Request...'; }
+        try {
+            const resp = await fetch('/api/vip/submit_order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    buyer_name: document.getElementById('vipOrderName').value.trim(),
+                    buyer_phone: document.getElementById('vipOrderPhone').value.trim(),
+                    buyer_email: document.getElementById('vipOrderEmail').value.trim(),
+                    utr: document.getElementById('vipOrderUtr').value.trim(),
+                    plan_id: selectedPlanIdUi || '6m',
+                    max_devices: selectedMaxDevicesUi || 1,
+                })
+            });
+            const d = await resp.json();
+            if (!d || !d.success) {
+                if (btn) { btn.textContent = 'Submit Request & Auto-Unlock VIP'; validateCheckoutFormInputs(); }
+                if (errBox) {
+                    errBox.textContent = (d && d.error) || 'Could not submit order';
+                    errBox.style.display = 'block';
+                }
+                return;
+            }
+            vipState.pending_order = d.pending_order || { order_id: d.order_id };
+            _renderUpiCheckoutView();
+            showToast('Order submitted! Auto-unlocking as soon as admin approves...', 'ok');
+        } catch (e) {
+            if (btn) { btn.textContent = 'Submit Request & Auto-Unlock VIP'; validateCheckoutFormInputs(); }
+            if (errBox) { errBox.textContent = 'Network error: ' + e.message; errBox.style.display = 'block'; }
+        }
+    }
+
+    function _stopOrderStatusPolling() {
+        if (vipOrderPollTimer) { clearInterval(vipOrderPollTimer); vipOrderPollTimer = null; }
+    }
+
+    function _startOrderStatusPolling() {
+        if (vipOrderPollTimer) return;
+        vipOrderPollTimer = setInterval(() => {
+            if (!vipState.pending_order || vipState.active) {
+                _stopOrderStatusPolling();
+                return;
+            }
+            pollPendingOrderOnce(false);
+        }, 5000);
+    }
+
+    async function pollPendingOrderOnce(manualClick) {
+        const oid = vipState.pending_order && vipState.pending_order.order_id;
+        if (!oid) { _stopOrderStatusPolling(); return; }
+        try {
+            const resp = await fetch('/api/vip/order_status?order_id=' + encodeURIComponent(oid));
+            const d = await resp.json();
+            if (!d) return;
+            if (d.status === 'approved' && d.activated) {
+                _stopOrderStatusPolling();
+                vipState.pending_order = null;
+                vipModalStep = 'plans';
+                if (d.vip) _syncVipPayload(d.vip);
+                else await refreshVipStatus(false);
+                _trySaveCredentialManager(d.buyer_name || d.buyer_email || 'StreamHub VIP', d.issued_key || vipState.code);
+                const ov = document.getElementById('vipUnlockModal');
+                if (ov) ov.classList.remove('open');
+                _syncFullPageView();
+                showToast('VIP Unlocked! Auto-activated & saved for reinstall', 'ok');
+                const cb = pendingVipAction;
+                pendingVipAction = null;
+                if (typeof cb === 'function') setTimeout(() => cb(), 150);
+                return;
+            }
+            if (d.status === 'rejected') {
+                _stopOrderStatusPolling();
+                vipState.pending_order = null;
+                _renderUpiCheckoutView();
+                const errBox = document.getElementById('vipOrderErr');
+                if (errBox) {
+                    errBox.textContent = 'Order rejected: ' + (d.admin_note || 'Payment verification failed');
+                    errBox.style.display = 'block';
+                }
+                return;
+            }
+            if (manualClick) showToast('Still pending admin verification...', 'ok');
+        } catch (e) {}
+    }
+
+    async function cancelPendingVipOrder() {
+        _stopOrderStatusPolling();
+        vipState.pending_order = null;
+        try { await fetch('/api/vip/cancel_pending', { method: 'POST' }); } catch (e) {}
+        _renderUpiCheckoutView();
+    }
+
+    function _trySaveCredentialManager(label, vipKey) {
+        if (!vipKey || String(vipKey).length < 6) return;
+        try {
+            if (window.StreamHubAndroid && typeof window.StreamHubAndroid.saveVipCredential === 'function') {
+                window.StreamHubAndroid.saveVipCredential(String(label || 'StreamHub VIP'), String(vipKey));
+            }
+        } catch (e) {}
+    }
+
+    function restoreSavedVipFromPasswordManager(fromButton) {
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.requestSavedVipCredential === 'function') {
+            try {
+                window.StreamHubAndroid.requestSavedVipCredential();
+                if (fromButton) showToast('Checking Google Password Manager...', 'ok');
+                return true;
+            } catch (e) {}
+        }
+        if (fromButton) showToast('Saved key restore is only available in the Android app', 'err');
+        return false;
+    }
+
+    window.__shOnSavedVipCredential = async function(savedKey) {
+        const clean = String(savedKey || '').trim();
+        if (!clean || vipState.active) return;
+        try {
+            const resp = await fetch('/api/vip/activate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key: clean })
+            });
+            const d = await resp.json();
+            if (d && d.success && d.active) {
+                _syncVipPayload(d);
+                const ov = document.getElementById('vipUnlockModal');
+                if (ov && ov.classList.contains('open')) closeVipUnlockModal();
+                showToast('VIP Restored from Google Password Manager!', 'ok');
+            }
+        } catch (e) {}
+    };
+
+    async function _bootAttemptRestore() {
+        if (_bootRestoreDone || vipState.active) return;
+        _bootRestoreDone = true;
+        try {
+            const r = await fetch('/api/vip/restore_device', { method: 'POST' });
+            const d = await r.json();
+            if (d && d.success && d.active) {
+                _syncVipPayload(d);
+                showToast('VIP Auto-Restored on this device!', 'ok');
+                return;
+            }
+        } catch (e) {}
+        if (!vipState.active && vipState.pending_order && vipState.pending_order.order_id) {
+            pollPendingOrderOnce(false);
+        }
+    }
+
+    function dismissVipExpiryBanner() {
+        const ban = document.getElementById('vipExpiryBanner');
+        if (ban) ban.classList.remove('open');
+        try {
+            sessionStorage.setItem('sh_dismiss_vip_expiry', String(vipState.code || '1'));
+        } catch (e) {}
+    }
+
+    function _syncExpiryRenewalBanner() {
+        const ban = document.getElementById('vipExpiryBanner');
+        if (!ban) return;
+        const rem = _vipRemainingNow();
+        const show = Boolean(vipState.active && rem > 0 && rem < 259200);
+        let dismissed = false;
+        try {
+            dismissed = (sessionStorage.getItem('sh_dismiss_vip_expiry') === String(vipState.code || '1'));
+        } catch (e) {}
+        if (!show || dismissed) {
+            ban.classList.remove('open');
+            return;
+        }
+        const t = document.getElementById('vipExpiryBannerTitle');
+        const m = document.getElementById('vipExpiryBannerMsg');
+        if (t) {
+            const days = Math.ceil(rem / 86400);
+            t.textContent = rem < 86400
+                ? `VIP Expiring in ${_fmtVipRem(rem, true)} — Renew Now`
+                : `VIP Expiring in ${days} ${days === 1 ? 'Day' : 'Days'} — Renew...`;
+        }
+        if (m) {
+            m.textContent = `${vipState.label || 'VIP Pass'} ends soon. Renew early to keep uninterrupted streaming.`;
+        }
+        ban.classList.add('open');
+    }
 
     function _vipNormalizeUpgradeMode(mode) {
         if (mode === '4k' || mode === true) return '4k';
@@ -16707,6 +17287,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function _updateSelectedPlanNote(p) {
+        const amt = _effectivePlanPrice(p, selectedMaxDevicesUi);
+        const mrp = _effectivePlanMrp(p, selectedMaxDevicesUi);
+        const devLbl = selectedMaxDevicesUi === 1 ? '1 Device' : `${selectedMaxDevicesUi} Devices Family`;
         const note = document.getElementById('vipSelectedPlanNote');
         if (note && p) {
             const feats = p.allow_4k
@@ -16714,12 +17297,13 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 : (p.allow_download
                     ? 'HD/1080p Streaming + Offline Downloads Unlocked (4K Locked — needs 6M+)'
                     : 'HD/1080p Streaming Only (Offline Downloads need 3M+, 4K needs 6M+)');
-            note.innerHTML = `<strong>Selected: ${esc(p.name)} (&#8377;${p.price_inr})</strong> &bull; ${esc(p.validity || p.name)} &mdash; ${esc(feats)}. Tap below to email <strong>${VIP_PURCHASE_EMAIL}</strong> for your key.`;
+            const mrpHtml = mrp > amt ? ` <span style="text-decoration:line-through;color:#94a3b8;">&#8377;${mrp}</span>` : '';
+            note.innerHTML = `<strong>Selected: ${esc(p.name)} &bull; ${esc(devLbl)} (&#8377;${amt}${mrpHtml})</strong> &mdash; ${esc(feats)}.`;
             note.style.display = 'block';
         }
         const cta = document.getElementById('btnVipBuySelectedCta');
         if (cta && p) {
-            cta.textContent = `Continue with ${p.name} (₹${p.price_inr}) via Email`;
+            cta.textContent = `Pay ₹${amt} via UPI Instantly`;
         }
         const supMail = document.getElementById('vipSupportMailLink');
         if (supMail && p) {
@@ -16793,8 +17377,9 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 tb.className = 'vip-nf-tab' + (selectedPlanIdUi === p.id ? ' active' : '');
                 tb.setAttribute('role', 'tab');
                 tb.setAttribute('aria-selected', selectedPlanIdUi === p.id ? 'true' : 'false');
+                const effPrice = _effectivePlanPrice(p, selectedMaxDevicesUi);
                 const pillTag = p.id === '1y' ? '<span class="vip-nf-tab-badge">Best Value</span>' : '';
-                tb.innerHTML = `<span>${esc(p.name)} &bull; &#8377;${p.price_inr}</span>${pillTag}`;
+                tb.innerHTML = `<span>${esc(p.name)} &bull; &#8377;${effPrice}</span>${pillTag}`;
                 tb.onclick = () => {
                     selectedPlanIdUi = p.id;
                     _updateSelectedPlanNote(p);
@@ -16824,18 +17409,14 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             card.setAttribute('role', 'button');
             card.tabIndex = 0;
 
-            const recHtml = (p.id === '1y') ? '<div class="vip-nf-rec-pill">Most Recommended</div>' : '';
-            const featRes = is4k
-                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>4K Ultra HD + HDR &amp; Cinema Vault</span></li>'
-                : '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>1080p Full HD Streaming</span></li>';
-            const featAudio = is4k
-                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Dolby Atmos &amp; Dual Audio</span></li>'
-                : '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Dual Audio (Hindi + English)</span></li>';
-            const featDl = isDl
-                ? '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Private Offline Downloads Included</span></li>'
-                : '<li class="vip-feat-no"><span class="vip-feat-ico">&#10005;</span><span>Offline Downloads (Needs 3M+)</span></li>';
-            const featDev = '<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>Phone, PC &amp; Tablet (1 Key = 1 Device)</span></li>';
-            const mailtoHref = _vipPlanMailtoUrl(p);
+            const effPrice = _effectivePlanPrice(p, selectedMaxDevicesUi);
+            const effMrp = _effectivePlanMrp(p, selectedMaxDevicesUi);
+            const mrpBadgeHtml = effMrp > effPrice ? `<span class="vip-plan-mrp">&#8377;${effMrp}</span>` : '';
+            const devLineText = selectedMaxDevicesUi === 1
+                ? 'Phone, PC &amp; Tablet (1 Key = 1 Device)'
+                : `Shareable Family Pack (${selectedMaxDevicesUi} Devices)`;
+            const featDev = `<li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>${devLineText}</span></li>`;
+            const recHtml = (p.id === '1y') ? '<div class="vip-nf-rec-pill">Most Recommended</div>' : ((p.id === '6m') ? '<div class="vip-nf-rec-pill">Most Popular</div>' : '');
 
             card.innerHTML = `
                 ${recHtml}
@@ -16846,7 +17427,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                         <div class="vip-nf-check" aria-hidden="true">&#10003;</div>
                     </div>
                     <div class="vip-plan-price-row">
-                        <div class="vip-plan-price">&#8377;${p.price_inr}</div>
+                        <div class="vip-plan-price">&#8377;${effPrice}</div>
+                        ${mrpBadgeHtml}
                         <div class="vip-plan-validity">/ ${esc(meta.subLabel)}</div>
                     </div>
                     <div class="vip-nf-save-pill">${esc(meta.pill)}</div>
@@ -16861,7 +17443,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                             ${featRes}${featAudio}${featDl}${featDev}
                         </ul>
                     </div>
-                    <a href="${esc(mailtoHref)}" class="vip-plan-buy-btn" onclick="return buyVipPlanViaEmail('${esc(p.id)}', event)">${isSel ? 'Selected &bull; ' : ''}Buy &#8377;${p.price_inr} via Email</a>
+                    <button type="button" class="vip-plan-buy-btn" onclick="event.stopPropagation(); selectedPlanIdUi='${esc(p.id)}'; openUpiCheckoutStep();">${isSel ? 'Selected &bull; ' : ''}Pay &#8377;${effPrice} via UPI</button>
                 </div>
             `;
             const selectPlan = () => {
@@ -17044,15 +17626,30 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         if (vipCard) vipCard.classList.toggle('locked', !isActive);
         if (vipPill) vipPill.textContent = isActive ? 'ACTIVE' : 'LOCKED';
 
+        const offerPill = document.getElementById('vipOfferBadgePill');
+        if (offerPill) {
+            const cCfg = _getCheckoutCfg();
+            const showOffer = Boolean(cCfg.offer_enabled && String(cCfg.offer_badge || '').trim());
+            offerPill.textContent = showOffer ? `● ${String(cCfg.offer_badge).trim()}` : '';
+            offerPill.classList.toggle('open', showOffer);
+        }
+        const restoreBtn = document.getElementById('btnRestoreSavedCred');
+        if (restoreBtn) {
+            const canCred = !isActive && isAndroidApp() && window.StreamHubAndroid && typeof window.StreamHubAndroid.requestSavedVipCredential === 'function';
+            restoreBtn.style.display = canCred ? 'inline-flex' : 'none';
+        }
+        _syncExpiryRenewalBanner();
         _tickVipCountdownUi();
 
         const vipOv = document.getElementById('vipUnlockModal');
         const vipModalOpen = Boolean(vipOv && vipOv.classList.contains('open'));
-        const gridKey = `${bodyKey}|${selectedPlanIdUi}|${(vipState.plans || []).length}`;
+        const cCfg = _getCheckoutCfg();
+        const gridKey = `${bodyKey}|${selectedPlanIdUi}|${selectedMaxDevicesUi}|${cCfg.offer_enabled ? 1 : 0}|${cCfg.family_3_pct}|${cCfg.family_5_pct}|${(vipState.plans || []).length}`;
         if (forceRenderGrid || (vipModalOpen && gridKey !== _lastVipGridKey) || !_lastVipGridKey) {
             _lastVipGridKey = gridKey;
             _renderVipPlansGrid(upgMode);
         }
+        if (vipModalOpen) _renderUpiCheckoutView();
     }
 
     function _restartVipTicker() {
@@ -17093,7 +17690,10 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         vipState.allow_download = Boolean(vipState.active && d.allow_download);
         vipState.price_inr = d.price_inr !== undefined ? d.price_inr : vipState.price_inr;
         if (Array.isArray(d.plans) && d.plans.length) vipState.plans = d.plans;
+        vipState.pending_order = (d.pending_order && typeof d.pending_order === 'object') ? d.pending_order : null;
+        vipState.checkout_config = (d.checkout_config && typeof d.checkout_config === 'object') ? d.checkout_config : vipState.checkout_config;
         vipState.remaining_sec = rem;
+        vipState.expires_epoch = Number(d.expires_epoch || 0);
         vipState.unlockUntilPerfMs = vipState.active ? (performance.now() + rem * 1000) : 0;
         vipState.code = String(d.code || '');
         vipState.label = String(d.label || '');
@@ -17148,6 +17748,8 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     function closeVipUnlockModal() {
         pendingVipAction = null;
         currentVipUpgradeMode = false;
+        vipModalStep = 'plans';
+        _stopOrderStatusPolling();
         _closeFullPageAnimated('vipUnlockModal');
     }
 
@@ -17179,7 +17781,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             }
             if (inp) inp.value = '';
             currentVipUpgradeMode = false;
+            vipModalStep = 'plans';
+            _stopOrderStatusPolling();
             _syncVipPayload(d);
+            const devSuffix = vipState.device_id ? ` (${String(vipState.device_id).slice(0, 6)})` : '';
+            _trySaveCredentialManager(`StreamHub VIP${devSuffix}`, d.code || raw);
             const cb = pendingVipAction;
             pendingVipAction = null;
             const ov = document.getElementById('vipUnlockModal');
@@ -18273,7 +18879,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             if (!data || !data.success) {
                 if (data && data.vip_required) {
                     closeDownloadPicker();
-                    refreshVipStatus(false);
+                    refreshVipStatus(false).then(d => {
+            if (d && !d.active) {
+                setTimeout(() => _bootAttemptRestore(), 1400);
+            }
+        });
                     window.openVipUnlockModal(false, data.upgrade_4k_required ? '4k' : (data.upgrade_download_required ? 'download' : false));
                 }
                 showToast((data && data.error) || 'Could not start download', 'err');
@@ -18438,7 +19048,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 renderLiveDownloadBanner();
                 _syncDownloadPoller(Number((data.storage && data.storage.active_count) || 0));
             } else if (data && data.vip_required) {
-                refreshVipStatus(false);
+                refreshVipStatus(false).then(d => {
+            if (d && !d.active) {
+                setTimeout(() => _bootAttemptRestore(), 1400);
+            }
+        });
                 window.openVipUnlockModal(false, data.upgrade_4k_required ? '4k' : (data.upgrade_download_required ? 'download' : false));
                 if (data.error) showToast(data.error, 'err');
             } else if (data && data.error) {
@@ -19165,6 +19779,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     window.__shOnAppResume = function() {
         if (_isDetailPageOpen() && activeTrailerUrl) _syncDetailMediaLayers();
         if (Date.now() - lastRemoteConfigFetchMs >= 60000) loadRemoteAppConfig(true);
+        if (vipState.pending_order && vipState.pending_order.order_id && !vipState.active) pollPendingOrderOnce(false);
         if (deferredUpdatePopupData) _flushDeferredUpdatePopup();
         if (updateCheckInFlight) return;
         const stale = !lastUpdateCheckSuccessMs || (Date.now() - lastUpdateCheckSuccessMs > 300000);
@@ -20671,6 +21286,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._json(get_vip_status(verify_remote=force_chk))
             return
 
+        if path == '/api/vip/order_status':
+            oid = qp.get('order_id', [''])[0].strip()
+            res = get_vip_order_status(oid or None)
+            self._json(res, status=200 if res.get('success') else 400)
+            return
+
         if path == '/api/remote_config':
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             force_ref = str((qs.get('refresh') or ['0'])[0]).strip() in ('1', 'true', 'yes')
@@ -21163,6 +21784,31 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         if self.path == '/api/vip/deactivate':
             try:
                 self._json(deactivate_vip_session())
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/vip/submit_order':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                res = submit_vip_order(body)
+                st_code = 200 if res.get('success') else (409 if res.get('duplicate_utr') else 400)
+                self._json(res, status=st_code)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/vip/restore_device':
+            try:
+                res = restore_vip_from_device_binding()
+                self._json(res, status=200)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/vip/cancel_pending':
+            try:
+                self._json(cancel_pending_vip_order())
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
             return
@@ -23197,9 +23843,13 @@ def _fs_decode_vip_doc(doc):
     }
 
 DEFAULT_SUPPORT_EMAIL = "streamhub842@gmail.com"
+DEFAULT_UPI_ID = "7303354598.wallet@phonepe"
+DEFAULT_UPI_PAYEE_NAME = "StreamHub VIP"
 _REMOTE_CFG_CACHE = {"fetched_at": 0.0, "data": None}
 _REMOTE_CFG_LOCK = threading.Lock()
 _REMOTE_CFG_TTL_SEC = 60.0
+_VIP_RESTORE_LOCK = threading.Lock()
+_VIP_RESTORE_ATTEMPTED = False
 
 def _sanitize_remote_http_url(raw):
     s = str(raw or "").strip()
@@ -23218,6 +23868,12 @@ def _sanitize_remote_email(raw):
     if s and re.match(r'^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$', s):
         return s
     return DEFAULT_SUPPORT_EMAIL
+
+def _sanitize_remote_upi(raw):
+    s = str(raw or "").strip()[:120]
+    if s and re.match(r'^[A-Za-z0-9.\-_]{2,}@[A-Za-z0-9.\-]{2,}$', s):
+        return s
+    return DEFAULT_UPI_ID
 
 def _default_remote_app_config(source="fallback"):
     try:
@@ -23240,6 +23896,22 @@ def _default_remote_app_config(source="fallback"):
         "support_email": DEFAULT_SUPPORT_EMAIL,
         "telegram_url": "",
         "support_label": "",
+        "upi_id": DEFAULT_UPI_ID,
+        "upi_payee_name": DEFAULT_UPI_PAYEE_NAME,
+        "offer_enabled": False,
+        "offer_badge": "",
+        "price_15d_inr": 29,
+        "price_30d_inr": 49,
+        "price_3m_inr": 119,
+        "price_6m_inr": 199,
+        "price_1y_inr": 349,
+        "mrp_15d_inr": 0,
+        "mrp_30d_inr": 0,
+        "mrp_3m_inr": 0,
+        "mrp_6m_inr": 0,
+        "mrp_1y_inr": 0,
+        "family_3_pct": 150,
+        "family_5_pct": 200,
         "updated_at": "",
         "source": source,
         "app_version": APP_VERSION,
@@ -23274,6 +23946,18 @@ def _decode_remote_app_config_doc(doc):
             return str(v["timestampValue"])
         return None
 
+    def _int_bound(key, lo, hi, default_val):
+        raw = _rval(flds.get(key))
+        if raw is None:
+            return default_val
+        try:
+            val = int(raw)
+            if lo <= val <= hi:
+                return val
+        except Exception:
+            pass
+        return default_val
+
     cfg["maintenance_enabled"] = bool(_rval(flds.get("maintenance_enabled")) or False)
     m_title = str(_rval(flds.get("maintenance_title")) or "").strip()[:120]
     cfg["maintenance_title"] = m_title or "Scheduled Maintenance"
@@ -23293,8 +23977,77 @@ def _decode_remote_app_config_doc(doc):
     cfg["support_email"] = _sanitize_remote_email(_rval(flds.get("support_email")))
     cfg["telegram_url"] = _sanitize_remote_http_url(_rval(flds.get("telegram_url")))[:300]
     cfg["support_label"] = str(_rval(flds.get("support_label")) or "").strip()[:80]
+    cfg["upi_id"] = _sanitize_remote_upi(_rval(flds.get("upi_id")))
+    payee = str(_rval(flds.get("upi_payee_name")) or "").strip()[:80]
+    cfg["upi_payee_name"] = payee or DEFAULT_UPI_PAYEE_NAME
+    cfg["offer_enabled"] = bool(_rval(flds.get("offer_enabled")) or False)
+    cfg["offer_badge"] = str(_rval(flds.get("offer_badge")) or "").strip()[:40]
+    cfg["price_15d_inr"] = _int_bound("price_15d_inr", 1, 100000, 29)
+    cfg["price_30d_inr"] = _int_bound("price_30d_inr", 1, 100000, 49)
+    cfg["price_3m_inr"] = _int_bound("price_3m_inr", 1, 100000, 119)
+    cfg["price_6m_inr"] = _int_bound("price_6m_inr", 1, 100000, 199)
+    cfg["price_1y_inr"] = _int_bound("price_1y_inr", 1, 100000, 349)
+    cfg["mrp_15d_inr"] = _int_bound("mrp_15d_inr", 0, 100000, 0)
+    cfg["mrp_30d_inr"] = _int_bound("mrp_30d_inr", 0, 100000, 0)
+    cfg["mrp_3m_inr"] = _int_bound("mrp_3m_inr", 0, 100000, 0)
+    cfg["mrp_6m_inr"] = _int_bound("mrp_6m_inr", 0, 100000, 0)
+    cfg["mrp_1y_inr"] = _int_bound("mrp_1y_inr", 0, 100000, 0)
+    cfg["family_3_pct"] = _int_bound("family_3_pct", 100, 500, 150)
+    cfg["family_5_pct"] = _int_bound("family_5_pct", 100, 800, 200)
     cfg["updated_at"] = str(_rval(flds.get("updated_at")) or (doc or {}).get("updateTime") or "").strip()[:64]
     return cfg
+
+def _get_cached_or_default_remote_config():
+    with _REMOTE_CFG_LOCK:
+        cached = _REMOTE_CFG_CACHE.get("data")
+        if isinstance(cached, dict):
+            return dict(cached)
+    return _default_remote_app_config(source="fallback")
+
+def compute_vip_plan_price_inr(base_price, max_devices=1, remote_cfg=None):
+    bp = max(0, int(base_price or 0))
+    if bp <= 0:
+        return 0
+    cfg = remote_cfg if isinstance(remote_cfg, dict) else _get_cached_or_default_remote_config()
+    dev = int(max_devices or 1)
+    if dev == 3:
+        pct = int(cfg.get("family_3_pct", 150) or 150)
+    elif dev == 5:
+        pct = int(cfg.get("family_5_pct", 200) or 200)
+    else:
+        pct = 100
+    return ((bp * pct) + 50) // 100
+
+def build_vip_checkout_config(remote_cfg=None):
+    cfg = remote_cfg if isinstance(remote_cfg, dict) else _get_cached_or_default_remote_config()
+    plan_prices = {}
+    for p in VIP_PLANS_META:
+        pid = p["id"]
+        base = int(cfg.get(f"price_{pid}_inr", p["price_inr"]) or p["price_inr"])
+        mrp = int(cfg.get(f"mrp_{pid}_inr", 0) or 0)
+        plan_prices[pid] = {
+            "base_inr": base,
+            "mrp_inr": mrp if mrp > base else 0,
+            "prices_by_dev": {
+                "1": compute_vip_plan_price_inr(base, 1, cfg),
+                "3": compute_vip_plan_price_inr(base, 3, cfg),
+                "5": compute_vip_plan_price_inr(base, 5, cfg),
+            },
+            "mrps_by_dev": {
+                "1": mrp if mrp > base else 0,
+                "3": compute_vip_plan_price_inr(mrp, 3, cfg) if mrp > base else 0,
+                "5": compute_vip_plan_price_inr(mrp, 5, cfg) if mrp > base else 0,
+            },
+        }
+    return {
+        "upi_id": cfg.get("upi_id", DEFAULT_UPI_ID),
+        "upi_payee_name": cfg.get("upi_payee_name", DEFAULT_UPI_PAYEE_NAME),
+        "offer_enabled": bool(cfg.get("offer_enabled", False)),
+        "offer_badge": str(cfg.get("offer_badge", "") or ""),
+        "family_3_pct": int(cfg.get("family_3_pct", 150) or 150),
+        "family_5_pct": int(cfg.get("family_5_pct", 200) or 200),
+        "plans": plan_prices,
+    }
 
 def get_remote_app_config(force_refresh=False):
     now_mono = time.monotonic()
@@ -23422,6 +24175,11 @@ def _vip_load_persisted_once():
             return
         with _VIP_LOCK:
             _VIP_RUNTIME["loaded"] = True
+        if os.environ.get("STREAMHUB_DEVICE_ID", "").strip():
+            with _VIP_RESTORE_LOCK:
+                already_tried = _VIP_RESTORE_ATTEMPTED
+            if not already_tried:
+                threading.Thread(target=restore_vip_from_device_binding, daemon=True).start()
 
 def _vip_verify_remote_sync():
     with _VIP_LOCK:
@@ -23469,7 +24227,7 @@ def activate_vip_key(raw_key):
     if len(code) < 6 or len(code) > 40:
         return {"success": False, "error": "VIP Key must be between 6 and 40 characters"}
     dev_id = _get_vip_device_id()
-    id_tok, _, auth_err = _firebase_ensure_token()
+    id_tok, uid, auth_err = _firebase_ensure_token()
     if not id_tok:
         return {"success": False, "error": auth_err or "Firebase login error — please check your internet connection"}
 
@@ -23570,9 +24328,294 @@ def activate_vip_key(raw_key):
         device_id=dev_id, activated_epoch=act_ep, expires_epoch=exp_ep, remaining_sec=rem,
         reason="VIP Unlocked!",
     )
+    _upsert_device_binding(code, dev_id, id_tok, uid)
     st = get_vip_status(verify_remote=False)
     st["message"] = f"VIP Unlocked! ({st.get('label') or code})"
     return st
+
+def _upsert_device_binding(code, dev_id, id_tok=None, uid=None):
+    clean_code = str(code or "").strip()
+    clean_dev = str(dev_id or "").strip()
+    if not re.match(r'^[A-Za-z0-9_-]{6,40}$', clean_code):
+        return False
+    if not re.match(r'^[A-Za-z0-9_-]{8,128}$', clean_dev):
+        return False
+    try:
+        tok, auth_uid = id_tok, uid
+        if not tok or not auth_uid:
+            tok, auth_uid, _ = _firebase_ensure_token()
+        if not tok or not auth_uid:
+            return False
+        doc_path = f"projects/{FIREBASE_PROJECT_ID}/databases/(default)/documents/device_bindings/{urllib.parse.quote(clean_dev, safe='')}"
+        commit_body = {
+            "writes": [{
+                "update": {
+                    "name": doc_path,
+                    "fields": {
+                        "device_id": {"stringValue": clean_dev},
+                        "vip_code": {"stringValue": clean_code},
+                        "uid": {"stringValue": auth_uid},
+                        "updated_at": {"timestampValue": "1970-01-01T00:00:00Z"},
+                    },
+                },
+                "updateTransforms": [
+                    {"fieldPath": "updated_at", "setToServerValue": "REQUEST_TIME"},
+                ],
+            }]
+        }
+        st, _, _ = _firestore_request("POST", f"{FIREBASE_FIRESTORE_BASE}:commit", payload=commit_body, id_token=tok)
+        return st == 200
+    except Exception:
+        return False
+
+def restore_vip_from_device_binding():
+    global _VIP_RESTORE_ATTEMPTED
+    with _VIP_RESTORE_LOCK:
+        _VIP_RESTORE_ATTEMPTED = True
+    dev_id = _get_vip_device_id()
+    if not re.match(r'^[A-Za-z0-9_-]{8,128}$', dev_id):
+        return {"success": False, "restored": False, "error": "Invalid device ID"}
+    id_tok, _, auth_err = _firebase_ensure_token()
+    if not id_tok:
+        return {"success": False, "restored": False, "error": auth_err or "Firebase auth unavailable"}
+    url = f"{FIREBASE_FIRESTORE_BASE}/device_bindings/{urllib.parse.quote(dev_id, safe='')}"
+    status, data, _ = _firestore_request("GET", url, id_token=id_tok)
+    if status == 401:
+        id_tok, _, _ = _firebase_ensure_token(force_refresh=True)
+        if id_tok:
+            status, data, _ = _firestore_request("GET", url, id_token=id_tok)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("fields"), dict):
+        return {"success": True, "restored": False}
+    flds = data["fields"]
+    vip_code = str(((flds.get("vip_code") or {}).get("stringValue")) or "").strip()
+    if not re.match(r'^[A-Za-z0-9_-]{6,40}$', vip_code):
+        return {"success": True, "restored": False}
+    act = activate_vip_key(vip_code)
+    if act.get("success") and act.get("active"):
+        act["restored"] = True
+        return act
+    return {"success": True, "restored": False, "reason": act.get("error", "")}
+
+def validate_upi_order_payload(body):
+    if not isinstance(body, dict):
+        return None, "Invalid order payload"
+    buyer_name = str(body.get("buyer_name", "") or "").strip()
+    if len(buyer_name) < 2 or len(buyer_name) > 80:
+        return None, "Enter your full name (2–80 characters)"
+    buyer_phone = re.sub(r'\D+', '', str(body.get("buyer_phone", "") or "").strip())
+    if not re.match(r'^[0-9]{10}$', buyer_phone):
+        return None, "Enter a valid 10-digit mobile number"
+    buyer_email = str(body.get("buyer_email", "") or "").strip()
+    if len(buyer_email) < 5 or len(buyer_email) > 120 or not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', buyer_email):
+        return None, "Enter a valid email address"
+    utr = re.sub(r'\D+', '', str(body.get("utr", "") or "").strip())
+    if not re.match(r'^[0-9]{12}$', utr):
+        return None, "Enter your exact 12-digit UPI UTR / Ref number"
+    plan_id = str(body.get("plan_id", "") or "").strip().lower()
+    plan_meta = next((p for p in VIP_PLANS_META if p["id"] == plan_id), None)
+    if not plan_meta:
+        return None, "Invalid VIP plan selected"
+    try:
+        max_devices = int(body.get("max_devices", 1) or 1)
+    except Exception:
+        max_devices = 0
+    if max_devices not in (1, 3, 5):
+        return None, "Device limit must be 1, 3, or 5 devices"
+    return {
+        "buyer_name": buyer_name,
+        "buyer_phone": buyer_phone,
+        "buyer_email": buyer_email,
+        "utr": utr,
+        "plan_id": plan_id,
+        "plan_meta": plan_meta,
+        "max_devices": max_devices,
+    }, ""
+
+def submit_vip_order(body):
+    clean, err = validate_upi_order_payload(body)
+    if not clean:
+        return {"success": False, "error": err}
+    id_tok, uid, auth_err = _firebase_ensure_token()
+    if not id_tok or not uid:
+        return {"success": False, "error": auth_err or "Firebase connection failed"}
+
+    remote_cfg = get_remote_app_config(force_refresh=True)
+    plan_meta = clean["plan_meta"]
+    plan_id = clean["plan_id"]
+    max_devices = clean["max_devices"]
+    base_price = int(remote_cfg.get(f"price_{plan_id}_inr", plan_meta["price_inr"]) or plan_meta["price_inr"])
+    amount_inr = compute_vip_plan_price_inr(base_price, max_devices, remote_cfg)
+    if amount_inr < 1 or amount_inr > 100000:
+        return {"success": False, "error": "Invalid plan price configuration"}
+    upi_id = _sanitize_remote_upi(remote_cfg.get("upi_id"))
+    dev_id = _get_vip_device_id()
+    order_id = f"ORD-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6].upper()}"
+    utr = clean["utr"]
+
+    claim_doc = f"projects/{FIREBASE_PROJECT_ID}/databases/(default)/documents/utr_claims/{utr}"
+    order_doc = f"projects/{FIREBASE_PROJECT_ID}/databases/(default)/documents/payment_requests/{order_id}"
+    commit_body = {
+        "writes": [
+            {
+                "update": {
+                    "name": claim_doc,
+                    "fields": {
+                        "utr": {"stringValue": utr},
+                        "order_id": {"stringValue": order_id},
+                        "uid": {"stringValue": uid},
+                        "created_at": {"timestampValue": "1970-01-01T00:00:00Z"},
+                    },
+                },
+                "currentDocument": {"exists": False},
+                "updateTransforms": [
+                    {"fieldPath": "created_at", "setToServerValue": "REQUEST_TIME"},
+                ],
+            },
+            {
+                "update": {
+                    "name": order_doc,
+                    "fields": {
+                        "order_id": {"stringValue": order_id},
+                        "uid": {"stringValue": uid},
+                        "buyer_name": {"stringValue": clean["buyer_name"]},
+                        "buyer_phone": {"stringValue": clean["buyer_phone"]},
+                        "buyer_email": {"stringValue": clean["buyer_email"]},
+                        "utr": {"stringValue": utr},
+                        "plan_id": {"stringValue": plan_id},
+                        "plan_name": {"stringValue": str(plan_meta["name"])[:60]},
+                        "duration_seconds": {"integerValue": str(int(plan_meta["duration_seconds"]))},
+                        "max_devices": {"integerValue": str(max_devices)},
+                        "allow_4k": {"booleanValue": bool(plan_meta["allow_4k"])},
+                        "allow_download": {"booleanValue": bool(plan_meta["allow_download"])},
+                        "amount_inr": {"integerValue": str(amount_inr)},
+                        "upi_id": {"stringValue": upi_id[:120]},
+                        "device_id": {"stringValue": dev_id[:128]},
+                        "status": {"stringValue": "pending"},
+                        "issued_key": {"nullValue": None},
+                        "admin_note": {"nullValue": None},
+                        "created_at": {"timestampValue": "1970-01-01T00:00:00Z"},
+                        "updated_at": {"timestampValue": "1970-01-01T00:00:00Z"},
+                    },
+                },
+                "currentDocument": {"exists": False},
+                "updateTransforms": [
+                    {"fieldPath": "created_at", "setToServerValue": "REQUEST_TIME"},
+                    {"fieldPath": "updated_at", "setToServerValue": "REQUEST_TIME"},
+                ],
+            },
+        ]
+    }
+    st, res, _ = _firestore_request("POST", f"{FIREBASE_FIRESTORE_BASE}:commit", payload=commit_body, id_token=id_tok)
+    if st == 401:
+        id_tok, uid, _ = _firebase_ensure_token(force_refresh=True)
+        if id_tok and uid:
+            commit_body["writes"][0]["update"]["fields"]["uid"]["stringValue"] = uid
+            commit_body["writes"][1]["update"]["fields"]["uid"]["stringValue"] = uid
+            st, res, _ = _firestore_request("POST", f"{FIREBASE_FIRESTORE_BASE}:commit", payload=commit_body, id_token=id_tok)
+    if st != 200:
+        err_obj = (res or {}).get("error") or {}
+        err_msg = str(err_obj.get("message") or "")
+        err_status = str(err_obj.get("status") or "")
+        if st == 409 or "ALREADY_EXISTS" in err_status or "already exists" in err_msg.lower():
+            return {
+                "success": False,
+                "duplicate_utr": True,
+                "error": "This 12-digit UTR has already been submitted. Wait for verification or contact support.",
+            }
+        return {"success": False, "error": err_msg or f"Order submit failed (HTTP {st})"}
+
+    pending_rec = {
+        "order_id": order_id,
+        "buyer_name": clean["buyer_name"],
+        "buyer_email": clean["buyer_email"],
+        "buyer_phone": clean["buyer_phone"],
+        "utr": utr,
+        "plan_id": plan_id,
+        "plan_name": plan_meta["name"],
+        "max_devices": max_devices,
+        "amount_inr": amount_inr,
+        "created_at_epoch": time.time(),
+    }
+    _save_app_config({"pending_vip_order": pending_rec})
+    return {
+        "success": True,
+        "status": "pending",
+        "order_id": order_id,
+        "pending_order": pending_rec,
+    }
+
+def get_vip_order_status(order_id=None):
+    cfg = _load_app_config()
+    pending = cfg.get("pending_vip_order") if isinstance(cfg.get("pending_vip_order"), dict) else {}
+    target_id = str(order_id or pending.get("order_id") or "").strip()
+    if not re.match(r'^[A-Za-z0-9_-]{12,48}$', target_id):
+        return {"success": True, "status": "none"}
+    id_tok, _, auth_err = _firebase_ensure_token()
+    if not id_tok:
+        return {"success": False, "error": auth_err or "Firebase auth error"}
+    url = f"{FIREBASE_FIRESTORE_BASE}/payment_requests/{urllib.parse.quote(target_id, safe='')}"
+    st, data, _ = _firestore_request("GET", url, id_token=id_tok)
+    if st == 401:
+        id_tok, _, _ = _firebase_ensure_token(force_refresh=True)
+        if id_tok:
+            st, data, _ = _firestore_request("GET", url, id_token=id_tok)
+    if st == 404:
+        _save_app_config({"pending_vip_order": None})
+        return {"success": True, "status": "not_found", "order_id": target_id}
+    if st != 200 or not isinstance(data, dict) or not isinstance(data.get("fields"), dict):
+        msg = ((data or {}).get("error") or {}).get("message") or f"HTTP {st}"
+        return {"success": False, "error": msg}
+
+    flds = data["fields"]
+    def _s(k):
+        v = flds.get(k) or {}
+        return str(v.get("stringValue") or "").strip()
+    order_status = _s("status").lower() or "pending"
+    issued_key = _s("issued_key")
+    admin_note = _s("admin_note")
+    buyer_name = _s("buyer_name") or str(pending.get("buyer_name") or "")
+    buyer_email = _s("buyer_email") or str(pending.get("buyer_email") or "")
+
+    if order_status == "approved" and issued_key:
+        act_res = activate_vip_key(issued_key)
+        if act_res.get("success") and act_res.get("active"):
+            _save_app_config({"pending_vip_order": None})
+            return {
+                "success": True,
+                "status": "approved",
+                "activated": True,
+                "order_id": target_id,
+                "issued_key": issued_key,
+                "buyer_name": buyer_name,
+                "buyer_email": buyer_email,
+                "vip": act_res,
+            }
+        return {
+            "success": False,
+            "status": "approved",
+            "activated": False,
+            "order_id": target_id,
+            "issued_key": issued_key,
+            "error": act_res.get("error") or "Key issued but activation failed",
+        }
+    if order_status == "rejected":
+        _save_app_config({"pending_vip_order": None})
+        return {
+            "success": True,
+            "status": "rejected",
+            "order_id": target_id,
+            "admin_note": admin_note or "Payment verification failed",
+        }
+    return {
+        "success": True,
+        "status": "pending",
+        "order_id": target_id,
+        "pending_order": pending if pending.get("order_id") == target_id else {"order_id": target_id},
+    }
+
+def cancel_pending_vip_order():
+    _save_app_config({"pending_vip_order": None})
+    return {"success": True}
 
 def deactivate_vip_session():
     _vip_persist_session(reason="VIP Key has been locked")
@@ -23582,6 +24625,11 @@ def get_vip_status(verify_remote=False):
     _vip_load_persisted_once()
     if verify_remote:
         _vip_verify_remote_sync()
+    if verify_remote:
+        get_remote_app_config(force_refresh=True)
+    remote_cfg = _get_cached_or_default_remote_config()
+    local_cfg = _load_app_config()
+    pending_order = local_cfg.get("pending_vip_order") if isinstance(local_cfg.get("pending_vip_order"), dict) else None
     mono_now = time.monotonic()
     need_bg_sync = False
     with _VIP_LOCK:
@@ -23607,6 +24655,7 @@ def get_vip_status(verify_remote=False):
             "success": True,
             "active": act,
             "remaining_sec": round(rem, 2),
+            "expires_epoch": float(_VIP_RUNTIME["expires_epoch"] or 0.0) if act else 0.0,
             "code": _VIP_RUNTIME["code"] if act else "",
             "label": _VIP_RUNTIME["label"] if act else "",
             "duration_seconds": _VIP_RUNTIME["duration_seconds"],
@@ -23617,6 +24666,8 @@ def get_vip_status(verify_remote=False):
             "device_id": _VIP_RUNTIME["device_id"] or _get_vip_device_id(),
             "reason": _VIP_RUNTIME["last_reason"],
             "plans": VIP_PLANS_META,
+            "pending_order": pending_order,
+            "checkout_config": build_vip_checkout_config(remote_cfg),
         }
     if should_clear_disk:
         _save_app_config({"vip_session": None})
