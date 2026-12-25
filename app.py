@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "6"
+APP_VERSION = "7"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1814,7 +1814,7 @@ class StreamSession:
         self._tuner_last_429 = 0.0
         self._prefetch_sem_cap = 5
         self._prefetch_sem = threading.Semaphore(self._prefetch_sem_cap)
-        self._disk_ring = _DiskRingCache(f"{stream_url}|{base_offset}|{sub_size}", max_blocks=256 if _ON_ANDROID_RUNTIME else 500)
+        self._disk_ring = _DiskRingCache(f"{stream_url}|{base_offset}|{sub_size}", max_blocks=0 if _ON_ANDROID_RUNTIME else 500)
         self._mirror_verified_size = {}
         self._pf_roll_lock = threading.Lock()
         self._pf_roll_target = None
@@ -2027,7 +2027,8 @@ class StreamSession:
         now_m = time.monotonic()
         base = self._base_prefetch_slots_limit()
         min_cap = 2
-        max_cap = 20 if (self._is_ultra_4k() or self.is_heavy_4k()) else (12 if _ON_ANDROID_RUNTIME else 10)
+        max_cap = 20 if (len({urllib.parse.urlparse(u).hostname for u in self.healthy_seek_candidates(self.seek_url or self.stream_url) if u}) >= 2 and (self._is_ultra_4k() or self.is_heavy_4k())) else (16 if (self._is_ultra_4k() or self.is_heavy_4k()) else (12 if _ON_ANDROID_RUNTIME else 10))
+        min_floor = 12 if ((self._is_ultra_4k() or self.is_heavy_4k()) and self._is_r2_storage(self.seek_url or self.stream_url)) else max(min_cap, base // 2)
         with self._tuner_lock:
             cur = int(self._tuned_slots if self._tuned_slots is not None else base)
             if is_429:
@@ -2069,18 +2070,17 @@ class StreamSession:
                 self._tuned_slots = min(max_cap, cur + 2)
                 self._tuner_stale_steps = 0
                 self._tuner_prev_bps = prev * 0.5 + agg_bps * 0.5
-            elif agg_bps < prev * 0.94:
-                # Throughput regressed under congestion — back off immediately instead of ramping to 20 sockets
-                self._tuned_slots = max(min_cap, cur - 2)
-                self._tuner_stale_steps = 0
-                self._tuner_prev_bps = agg_bps
+            elif agg_bps < prev * 0.90:
+                # Require 2 consecutive regressions before backing off so normal R2 latency variance doesn't collapse 4K below 12-16 sockets
+                self._tuner_stale_steps += 1
+                self._tuner_prev_bps = prev * 0.6 + agg_bps * 0.4
+                if self._tuner_stale_steps >= 2 and cur > min_floor:
+                    self._tuned_slots = max(min_floor, cur - 2)
+                    self._tuner_stale_steps = 0
                 need_notify = False
             else:
-                self._tuner_stale_steps += 1
+                self._tuner_stale_steps = 0
                 self._tuner_prev_bps = prev * 0.65 + agg_bps * 0.35
-                if self._tuner_stale_steps >= 2 and cur > max(min_cap, base // 2):
-                    self._tuned_slots = max(min_cap, cur - 2)
-                    self._tuner_stale_steps = 0
                 need_notify = False
         if need_notify:
             with self._bg_cond:
@@ -2695,9 +2695,9 @@ class StreamSession:
         top_bps = max((bps_snap.get(u, 0.0) for u in cands), default=0.0)
         if top_bps <= 0.0:
             return cands
-        # Keep any healthy mirror (>=25% of fastest mirror) for weighted multi-mirror striping
+        # Keep only healthy mirrors (>=45% of fastest mirror) so slow backups never stall the conveyor belt (HOL jitter)
         fallback_bps = 0.0 if top_bps >= 80_000.0 else top_bps
-        healthy = [u for u in cands if bps_snap.get(u, fallback_bps) >= top_bps * 0.25]
+        healthy = [u for u in cands if bps_snap.get(u, fallback_bps) >= top_bps * 0.45]
         return healthy or cands[:1]
 
     def _weighted_mirror_schedule(self, stripe_cands, count):
@@ -2975,8 +2975,8 @@ class StreamSession:
             _abort_all_boxes()
 
         if extra_threads and first_got >= first_exp:
-            stall_limit = (min(float(timeout), 3.0) if self.is_heavy_4k() else min(float(timeout), 3.2)) if float(timeout) >= 3.5 else max(float(timeout), 2.5)
-            hard_slice_cap = max(float(timeout) * 1.6, 8.5)
+            stall_limit = (min(float(timeout), 4.0) if self.is_heavy_4k() else min(float(timeout), 3.6)) if float(timeout) >= 4.0 else max(float(timeout), 3.0)
+            hard_slice_cap = max(float(timeout) * 1.8, 10.0)
             for th_s, (p_start, p_end, p_exp, p_box) in zip(extra_threads, extra_boxes):
                 if check_abort and check_abort():
                     _abort_all_boxes()
@@ -2991,7 +2991,7 @@ class StreamSession:
                     with p_box['lock']:
                         idle_for = now_j - p_box['last_rx']
                         got_so_far = p_box['got']
-                    cur_stall = min(stall_limit, 2.8) if got_so_far == 0 and stall_limit > 2.8 else stall_limit
+                    cur_stall = min(stall_limit, 3.8) if got_so_far == 0 and stall_limit > 3.8 else stall_limit
                     if idle_for >= cur_stall or (now_j - wait_start) >= hard_slice_cap:
                         slice_stalled = True
                         break
@@ -8257,16 +8257,20 @@ def resolve_hubcloud(input_url):
         fast_cdn_beats_r2 = bool(r2_is_throttled and fast_cdn_m and fast_cdn_bps >= max(850_000.0, r2_bps * 2.2))
         worker_beats_r2 = bool(r2_is_throttled and worker_m and worker_m.get('alive') and worker_bps >= max(850_000.0, r2_bps * 2.2))
 
-        # Prefer R2 (or fast OVH/Gofile/Buzzheavier/Worker CDN if R2 is unavailable or throttled), then seekable over Google CDN
-        if worker_beats_r2 and (not fast_cdn_beats_r2 or worker_bps > fast_cdn_bps):
-            best_stream_url = worker_m['url']
-            seek_stream_url = r2_m['url']
-        elif r2_m and not fast_cdn_beats_r2 and not (r2_is_throttled and google_cdn_m and (gcdn_bps == 0.0 or gcdn_bps >= 1_200_000.0)):
+        # Never downgrade seekable R2 (which gets capped to 350KB/s on 64KB probes) to 2-socket workers or unseekable Google CDN.
+        # Only prefer non-worker fast range CDNs (OVH/PixelDrain/Gofile/Buzzheavier) when genuinely fast (>=1.5 MB/s).
+        if r2_m and fast_cdn_m and fast_cdn_bps >= 1_500_000.0:
+            best_stream_url = fast_cdn_m['url']
+            seek_stream_url = fast_cdn_m['url']
+        elif r2_m:
             best_stream_url = r2_m['url']
             seek_stream_url = r2_m['url']
         elif fast_cdn_m:
             best_stream_url = fast_cdn_m['url']
             seek_stream_url = fast_cdn_m['url']
+        elif worker_beats_r2:
+            best_stream_url = worker_m['url']
+            seek_stream_url = worker_m['url']
         elif google_cdn_m:
             best_stream_url = google_cdn_m['url']
             seek_cand = r2_m or fast_cdn_m or worker_m or pd_m
@@ -21206,7 +21210,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 blk_target_len = (blk_limit - blk_idx * LRU_BLOCK_SIZE) + 1
                 chunk_cursor = 0
                 slot_byte_offset = 0
-                idle_deadline = time.monotonic() + 4.0
+                idle_deadline = time.monotonic() + 7.5
 
                 while cur_pos <= blk_limit:
                     if _aborted():
@@ -21234,7 +21238,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         return None
 
                     if new_chunks:
-                        idle_deadline = time.monotonic() + 4.0
+                        idle_deadline = time.monotonic() + 7.5
                         for raw_c in new_chunks:
                             c_len = len(raw_c)
                             c_end = slot_byte_offset + c_len
