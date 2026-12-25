@@ -1,15 +1,15 @@
 {
-    "version":  "4.0.11",
-    "apk_version":  "4.0.11",
-    "exe_version":  "3.2.0",
-    "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
-    "sha256":  "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
-    "size_bytes":  88144520,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.11/StreamHub.apk",
-    "apk_sha256":  "d6fc2998065909c3da56d09c3e1b70798a6e62dad3038a6057bca840a8a37a03",
-    "apk_size_bytes":  82353427,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.11/streamhub_app.py",
-    "py_sha256":  "874991f028bafb54417b93e58b5d16411441442d70b70947260d4c8ad96d8931",
-    "min_apk_version_code":  56,
-    "notes":  "v4.0.11: Netflix-speed free streaming upgrades — Adaptive Socket Auto-Tuner (dynamic step-up to 20 sockets when bitrate lags, instant half step-down on 429), Weighted Multi-Mirror Striping with Content-Range same-size verification, Async 500MB Disk Ring-Buffer Cache (0ms-cost rewinds/seeks, auto-cleaned on close), Instant 2-socket Seek Burst, and Smart HEVC/x265 bitrate scoring (\u003c=16GB preferred over bloated remuxes). Instant OTA enabled for v4.0.9+."
+    "version": "4.0.12",
+    "apk_version": "4.0.12",
+    "exe_version": "3.2.0",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
+    "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
+    "size_bytes": 88144520,
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.11/StreamHub.apk",
+    "apk_sha256": "d6fc2998065909c3da56d09c3e1b70798a6e62dad3038a6057bca840a8a37a03",
+    "apk_size_bytes": 82353427,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.12/streamhub_app.py",
+    "py_sha256": "2afb66b0103b61e9d46e107bab9e92e3c0550d7c08fd338a5cd8dc121aa80a33",
+    "min_apk_version_code": 56,
+    "notes": "v4.0.12: Added auto-start 7-Day Free Trial (HD/1080p streaming only; Downloads & 4K require VIP upgrade) backed by write-once Firestore free_trials/{deviceId} rules. Requires one-time Firebase Console rules publish. Instant OTA enabled for v4.0.9+."
 }

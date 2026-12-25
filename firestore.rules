@@ -121,6 +121,18 @@ service cloud.firestore {
     //   - uid: string (required, must equal request.auth.uid)
     //   - updated_at: timestamp (required, must equal request.time)
     //
+    // Collection: free_trials
+    // Document ID: {deviceId} (string matching ^[A-Za-z0-9_-]{8,128}$, write-once)
+    // Fields (all required on create, exact schema enforced):
+    //   - device_id: string (required, immutable, must equal deviceId)
+    //   - uid: string (required, immutable, must equal request.auth.uid)
+    //   - duration_seconds: int (required, immutable, must strictly equal 604800; 7 days)
+    //   - allow_4k: bool (required, immutable, must strictly equal false)
+    //   - allow_download: bool (required, immutable, must strictly equal false)
+    //   - revoked: bool (required, immutable by clients, must strictly equal false;
+    //       Admin SDK / Console may set true to revoke)
+    //   - started_at: timestamp (required, immutable, must strictly equal request.time)
+    //
     // Security & Access Model Notes:
     //   - Database: streamhub-vip / (default) Standard edition.
     //   - Auth: Firebase Anonymous Auth enabled (request.auth != null).
@@ -145,6 +157,14 @@ service cloud.firestore {
     //     `update` require `vip_keys/{vip_code}` to exist, not be revoked,
     //     and already list `deviceId` in `device_ids` so clients cannot bind
     //     arbitrary devices or hijack another device's restore record.
+    //   - Free trials: `free_trials/{deviceId}` is strictly write-once per
+    //     deviceId (`create` only; `list`, `update`, `delete` denied) for a
+    //     7-day HD-only auto-start trial (duration_seconds == 604800,
+    //     allow_4k == false, allow_download == false, revoked == false,
+    //     started_at == request.time). Contains no PII (opaque device_id &
+    //     uid only) and allows `get` by exact `deviceId` so reinstalls with
+    //     a new Anonymous Auth UID can check remaining time or expiry. Admin
+    //     SDK / Console handles revocation (`revoked = true`).
     //
     // ===============================================================
 
@@ -514,6 +534,36 @@ service cloud.firestore {
              isDeviceBoundToValidVipKey(data.vip_code, deviceId);
     }
 
+    // Validate full schema and write-once defaults for a new free_trials doc
+    function isValidFreeTrialCreate(data, deviceId) {
+      let allowedFields = [
+        'device_id',
+        'uid',
+        'duration_seconds',
+        'allow_4k',
+        'allow_download',
+        'revoked',
+        'started_at'
+      ];
+      return isValidDeviceBindingId(deviceId) &&
+             data.keys().hasAll(allowedFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.device_id is string &&
+             data.device_id == deviceId &&
+             data.uid is string &&
+             data.uid == request.auth.uid &&
+             data.duration_seconds is int &&
+             data.duration_seconds == 604800 &&
+             data.allow_4k is bool &&
+             data.allow_4k == false &&
+             data.allow_download is bool &&
+             data.allow_download == false &&
+             data.revoked is bool &&
+             data.revoked == false &&
+             data.started_at is timestamp &&
+             data.started_at == request.time;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -576,6 +626,23 @@ service cloud.firestore {
 
       // Prevent binding enumeration and deletion
       allow list, delete: if false;
+    }
+
+    match /free_trials/{deviceId} {
+      // Authenticated clients holding an exact deviceId may read its trial doc
+      // to check remaining time/expiry after reinstall with a new Anonymous Auth
+      // UID (contains opaque device_id & uid only, no PII)
+      allow get: if isAuthenticated() &&
+                    isValidDeviceBindingId(deviceId);
+
+      // Strictly write-once per deviceId (Firestore `create` runs only when the
+      // document does not already exist)
+      allow create: if isAuthenticated() &&
+                       isValidFreeTrialCreate(request.resource.data, deviceId);
+
+      // Clients cannot enumerate, reset, extend, or delete trials;
+      // Admin SDK / Console can revoke by setting revoked = true
+      allow list, update, delete: if false;
     }
 
     // ===============================================================
