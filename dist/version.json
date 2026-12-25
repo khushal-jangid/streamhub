@@ -1,15 +1,15 @@
 {
-    "version": "12",
-    "apk_version": "12",
+    "version": "13",
+    "apk_version": "13",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v12/StreamHub.apk",
-    "apk_sha256": "97a32e7f3057ea31572bf924b6a209fd76b181b2b90781ac2a4089cb2e4cea2c",
-    "apk_size_bytes": 82371179,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v12/streamhub_app.py",
-    "py_sha256": "8dff5b67e9a28cee7de1aa9f18c5a92a6c36107df98d124ad33bc3c525568dc0",
-    "min_apk_version_code": 61,
-    "notes": "v12: Full Android APK Update (required) \u2014 Fixes v11 theme reset & OTA-only skip! Persists Cinema Red Rounded (#0D0D0F / #16161A / #E50914) on both backend & frontend, cleans all leftover cyan/indigo badges, delivers full tactile motion & native Android PlayerActivity transitions + HapticFeedbackConstants + android:largeHeap=true. Windows EXE remains v3.2.0."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v13/StreamHub.apk",
+    "apk_sha256": "e445743854010c8afac09f7a9ff9ec6d2d55270a632da9e55e0906148e0b2b33",
+    "apk_size_bytes": 82386283,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v13/streamhub_app.py",
+    "py_sha256": "1361dceab61f57053b143a9511ff9e01cbebeed9c4313af46474a62a001e1fb6",
+    "min_apk_version_code": 62,
+    "notes": "v13: Full Stitch Feature Parity + Signed APK (versionCode=62) \u2014 Adds dedicated Playback & Quality page (ExoPlayer/LibVLC/Auto, Buffer Mode wired to PlayerActivity, Wi-Fi Only 4K, Auto-Switch Mirror, Auto-Play Next, Skip Intro), Audio & Subtitles page (Dialogue Boost, Night Norm, Live Subtitle Preview, Size/Style), Alerts & Safety page (Notification toggles, Kids 4-Digit PIN, Rating U-A18+, Clear Watch History), upgraded Updates & Diagnostics (real Run Speed Test Mbps, real Cache Clear incl. WebView, Report Issue, Share Debug Logs, Copy Device ID), Free Trial \u20b90 summary card & Payment History cards. Windows EXE stays v3.2.0."
 }

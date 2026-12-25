@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "12"
+APP_VERSION = "13"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -11219,7 +11219,7 @@ body[data-sh-subview="1"]::before {
     z-index: 105 !important;
     padding: 0 0 32px !important;
 }
-#movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal,
+#movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal, #playbackPageModal, #audioSubsPageModal, #alertsPageModal,
 #dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal {
     z-index: 140 !important;
 }
@@ -12150,6 +12150,82 @@ html[data-theme="netflix"] .toast {
     background: rgba(255, 255, 255, 0.20) !important;
 }
 
+
+/* === StreamHub v13: Stitch Feature Sub-Pages Styling === */
+.sh-v13-seg-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sh-v13-wrap-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.sh-v13-pill-opt {
+    min-height: 38px; padding: 6px 10px; border-radius: 999px;
+    border: 1px solid #2f2f38; background: #1f1f25; color: #cbd5e1;
+    font-size: 0.78rem; font-weight: 700; cursor: pointer;
+}
+.sh-v13-pill-opt.active {
+    background: #e50914; border-color: #e50914; color: #fff;
+}
+.sh-v13-seg-track {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+    padding: 4px; border-radius: 999px; background: #121216; border: 1px solid #27272e;
+}
+.sh-v13-seg-opt {
+    min-height: 36px; border-radius: 999px; border: none; background: transparent;
+    color: #9a9aa2; font-size: 0.77rem; font-weight: 700; cursor: pointer;
+}
+.sh-v13-seg-opt.active { background: #e50914; color: #fff; }
+.sh-v13-radio-card {
+    width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px;
+    border-radius: 20px; border: 1px solid #27272e; background: #1b1b21; cursor: pointer;
+}
+.sh-v13-radio-card.active { border: 1.5px solid #e50914; background: #1e1618; }
+.sh-v13-radio-dot {
+    width: 20px; height: 20px; border-radius: 50%; border: 2px solid #52525b; flex-shrink: 0; position: relative;
+}
+.sh-v13-radio-card.active .sh-v13-radio-dot { border-color: #e50914; }
+.sh-v13-radio-card.active .sh-v13-radio-dot::after {
+    content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #e50914;
+}
+.sh-v13-toggle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 13px 0; border-bottom: 1px solid #24242b; font-size: 0.86rem; font-weight: 600; color: #f4f4f5; cursor: pointer;
+}
+.sh-v13-toggle-row input[type="checkbox"] {
+    -webkit-appearance: none; appearance: none; width: 46px; height: 27px; border-radius: 999px;
+    background: #2b2b33; border: 1px solid #383842; position: relative; flex-shrink: 0; cursor: pointer;
+    transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+.sh-v13-toggle-row input[type="checkbox"]::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 21px; height: 21px;
+    border-radius: 50%; background: #e4e4e7; transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sh-v13-toggle-row input[type="checkbox"]:checked { background: #e50914; border-color: #e50914; }
+.sh-v13-toggle-row input[type="checkbox"]:checked::after { transform: translate3d(19px, 0, 0); background: #fff; }
+.sh-v13-sub-preview {
+    height: 112px; border-radius: 18px; border: 1px solid #27272e;
+    background: linear-gradient(180deg, #1b1c24 0%, #0a0a0e 100%);
+    display: flex; align-items: flex-end; justify-content: center; padding: 14px; text-align: center;
+}
+#asSubPreviewText { font-size: 0.92rem; font-weight: 700; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,0.85); }
+.sh-v13-app-badge {
+    width: 48px; height: 48px; border-radius: 14px; background: #e50914; color: #fff;
+    display: grid; place-items: center; font-size: 1.6rem; font-weight: 900; flex-shrink: 0;
+}
+.sh-v13-stat-tile {
+    padding: 13px; border-radius: 18px; background: #1f1f25; border: 1px solid #2b2b34;
+}
+.sh-v13-outline-pill {
+    width: 100%; min-height: 42px; border-radius: 999px; border: 1px solid #353540;
+    background: transparent; color: #f4f4f5; font-size: 0.85rem; font-weight: 700; cursor: pointer;
+}
+.sh-v13-signout-btn {
+    width: 100%; min-height: 44px; border-radius: 999px; border: 1px solid rgba(229, 9, 20, 0.55);
+    background: transparent; color: #ff4d57; font-size: 0.88rem; font-weight: 800; cursor: pointer;
+}
+.vip-trial-ref-card {
+    padding: 14px 16px; border-radius: 22px; background: #16161a; border: 1px solid #27272e; margin: 10px 0 8px;
+}
+.vip-ord-card {
+    padding: 12px 14px; border-radius: 18px; background: #1b1b21; border: 1px solid #2a2a33;
+}
+
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -12811,7 +12887,7 @@ html[data-theme="netflix"] .toast {
                 <span class="sh-settings-av" id="settingsHeadAvatar">SU</span>
                 <div style="flex:1;min-width:0;">
                     <div id="settingsProfileName" style="font-size:0.95rem;font-weight:800;color:#ffffff;">StreamHub User</div>
-                    <div id="settingsHeadSub" style="font-size:0.74rem;color:#94a3b8;margin-top:2px;">Audio: Auto &bull; App v3.0.7</div>
+                    <div id="settingsHeadSub" style="font-size:0.74rem;color:#94a3b8;margin-top:2px;">Audio: Auto &bull; App v13</div>
                 </div>
                 <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
@@ -12827,27 +12903,79 @@ html[data-theme="netflix"] .toast {
                 <span class="settings-menu-chev" style="color:#fde047;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
             </button>
 
-            <div class="sh-settings-sec-lbl">Experience &amp; Theme</div>
+            <div class="sh-settings-sec-lbl">Streaming</div>
             <div class="sh-settings-group">
+                <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('playbackPageModal')">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 16 12 10 15 10 9"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Playback &amp; Quality</div>
+                            <div class="settings-menu-sub" id="menuSubPlayback">Auto / 4K &bull; ExoPlayer</div>
+                        </div>
+                    </div>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('audioSubsPageModal')">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="14" y1="12" x2="18" y2="12"/><line x1="6" y1="15" x2="15" y2="15"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Audio &amp; Subtitles</div>
+                            <div class="settings-menu-sub" id="menuSubAudioSubs">Hindi, English &bull; Boost Med</div>
+                        </div>
+                    </div>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
                 <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('themePageModal')">
                     <div class="settings-menu-left">
-                        <span class="settings-menu-ico" style="background:rgba(56,189,248,0.16);color:#38bdf8;">
+                        <span class="settings-menu-ico">
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 8l6-3"/><path d="M12 13l7-3"/></svg>
                         </span>
                         <div style="min-width:0;flex:1;">
                             <div class="settings-menu-title">App Appearance</div>
-                            <div class="settings-menu-sub" id="menuSubTheme">Apple Glass</div>
+                            <div class="settings-menu-sub" id="menuSubTheme">Cinema Red</div>
+                        </div>
+                    </div>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
+            </div>
+
+            <div class="sh-settings-sec-lbl">Account &amp; Safety</div>
+            <div class="sh-settings-group">
+                <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('alertsPageModal')">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Alerts &amp; Parental Lock</div>
+                            <div class="settings-menu-sub" id="menuSubAlerts">Notifications &bull; Kids PIN</div>
+                        </div>
+                    </div>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="openVipOrdersFromSettings()">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Restore VIP Key &amp; Orders</div>
+                            <div class="settings-menu-sub" id="menuSubOrders">Activate key &amp; payment history</div>
                         </div>
                     </div>
                     <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
                 </button>
                 <button type="button" class="settings-menu-item" onclick="openSettingsSubPage('profilePageModal')">
                     <div class="settings-menu-left">
-                        <span class="settings-menu-ico" style="background:rgba(99,102,241,0.18);color:#a5b4fc;">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                        <span class="settings-menu-ico">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                         </span>
                         <div style="min-width:0;flex:1;">
-                            <div class="settings-menu-title">Preferred Audio</div>
+                            <div class="settings-menu-title">Profile &amp; Preferences</div>
                             <div class="settings-menu-sub" id="menuSubProfile">StreamHub User &bull; Audio: Auto</div>
                         </div>
                     </div>
@@ -12910,7 +13038,7 @@ html[data-theme="netflix"] .toast {
                             <div class="settings-menu-sub" id="settingsUpdateSub">GitHub auto-update active</div>
                         </div>
                     </div>
-                    <span class="sh-upd-badge-pill" id="settingsUpdateBadge">v3.0.7 Latest</span>
+                    <span class="sh-upd-badge-pill" id="settingsUpdateBadge">v13 &bull; Up to date</span>
                 </button>
                 <button type="button" class="settings-menu-item" id="settingsComingSoonItem" onclick="openComingSoonPage()">
                     <div class="settings-menu-left">
@@ -12939,7 +13067,210 @@ html[data-theme="netflix"] .toast {
                     </div>
                     <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
                 </button>
+                <button type="button" class="settings-menu-item" onclick="clearAppCacheUi()">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Clear Cache</div>
+                            <div class="settings-menu-sub" id="settingsCacheRowSub">Temp files, thumbnails &amp; subtitles</div>
+                        </div>
+                    </div>
+                    <span class="sh-deb-pill" id="settingsCacheBadge">0 MB</span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="openHelpSupport()">
+                    <div class="settings-menu-left">
+                        <span class="settings-menu-ico">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                        </span>
+                        <div style="min-width:0;flex:1;">
+                            <div class="settings-menu-title">Help &amp; Telegram Support</div>
+                            <div class="settings-menu-sub">Get help or contact support</div>
+                        </div>
+                    </div>
+                    <span class="settings-menu-chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </button>
             </div>
+
+            <div style="margin-top:6px;display:flex;flex-direction:column;align-items:center;gap:10px;">
+                <button type="button" class="sh-v13-signout-btn" onclick="confirmSignOutSession()">Lock / Sign Out</button>
+                <div style="font-size:0.74rem;color:#71717a;font-weight:600;">StreamHub v13 &bull; Android</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sub-Page: Playback & Quality (Stitch Design 05) -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="playbackPageModal" onclick="if(event.target===this) closeSubPage('playbackPageModal')" role="dialog" aria-modal="true">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <button type="button" class="btn-sm btn-copy-sm" onclick="closeSubPage('playbackPageModal')">Back</button>
+                <h2 style="font-size:1.05rem;font-weight:800;color:#fff;">Playback &amp; Quality</h2>
+            </div>
+            <button class="btn-close-card" onclick="closeAllSettingsPages()" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="settings-body" style="gap:14px;">
+            <section class="settings-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <span style="font-size:0.9rem;font-weight:700;color:#fff;">Default Quality</span>
+                    <span style="font-size:0.72rem;color:#9a9aa2;">Streaming</span>
+                </div>
+                <div class="sh-v13-seg-grid4" id="pbQualityPills">
+                    <button type="button" class="sh-v13-pill-opt" data-q="auto" onclick="setPlaybackQualityPref('auto')">Auto</button>
+                    <button type="button" class="sh-v13-pill-opt" data-q="4k" onclick="setPlaybackQualityPref('4k')">4K</button>
+                    <button type="button" class="sh-v13-pill-opt" data-q="1080p" onclick="setPlaybackQualityPref('1080p')">1080p</button>
+                    <button type="button" class="sh-v13-pill-opt" data-q="720p" onclick="setPlaybackQualityPref('720p')">720p</button>
+                </div>
+            </section>
+
+            <section class="settings-card">
+                <div style="font-size:0.9rem;font-weight:700;color:#fff;margin-bottom:10px;">Video Engine</div>
+                <div style="display:flex;flex-direction:column;gap:9px;" id="pbEngineRadios">
+                    <button type="button" class="sh-v13-radio-card" data-eng="exo" onclick="setPlaybackEnginePref('exo')">
+                        <div style="text-align:left;flex:1;min-width:0;">
+                            <div style="font-size:0.88rem;font-weight:700;color:#fff;">ExoPlayer (Hardware)</div>
+                            <div style="font-size:0.73rem;color:#9a9aa2;margin-top:2px;">Recommended &bull; Smooth &amp; battery friendly</div>
+                        </div>
+                        <span class="sh-v13-radio-dot"></span>
+                    </button>
+                    <button type="button" class="sh-v13-radio-card" data-eng="vlc" onclick="setPlaybackEnginePref('vlc')">
+                        <div style="text-align:left;flex:1;min-width:0;">
+                            <div style="font-size:0.88rem;font-weight:700;color:#fff;">LibVLC (Software)</div>
+                            <div style="font-size:0.73rem;color:#9a9aa2;margin-top:2px;">Fallback for rare audio/video codecs</div>
+                        </div>
+                        <span class="sh-v13-radio-dot"></span>
+                    </button>
+                    <button type="button" class="sh-v13-radio-card" data-eng="auto" onclick="setPlaybackEnginePref('auto')">
+                        <div style="text-align:left;flex:1;min-width:0;">
+                            <div style="font-size:0.88rem;font-weight:700;color:#fff;">Auto (Smart Switch)</div>
+                            <div style="font-size:0.73rem;color:#9a9aa2;margin-top:2px;">ExoPlayer default, switches on sustained stutter</div>
+                        </div>
+                        <span class="sh-v13-radio-dot"></span>
+                    </button>
+                </div>
+            </section>
+
+            <section class="settings-card">
+                <div style="font-size:0.9rem;font-weight:700;color:#fff;margin-bottom:10px;">Buffer Mode</div>
+                <div class="sh-v13-seg-track" id="pbBufferPills">
+                    <button type="button" class="sh-v13-seg-opt" data-buf="fast" onclick="setPlaybackBufferPref('fast')">Fast Start</button>
+                    <button type="button" class="sh-v13-seg-opt" data-buf="balanced" onclick="setPlaybackBufferPref('balanced')">Balanced</button>
+                    <button type="button" class="sh-v13-seg-opt" data-buf="smooth_4k" onclick="setPlaybackBufferPref('smooth_4k')">Smooth 4K</button>
+                </div>
+            </section>
+
+            <section class="settings-card" style="padding:4px 16px;">
+                <div style="font-size:0.9rem;font-weight:700;color:#fff;padding:12px 0 4px;">Playback Controls</div>
+                <label class="sh-v13-toggle-row"><span>Stream 4K on Wi-Fi only</span><input type="checkbox" id="pbWifiOnly4k" onchange="savePlaybackTogglePrefs()"></label>
+                <label class="sh-v13-toggle-row"><span>Auto-switch slow server</span><input type="checkbox" id="pbAutoSwitchMirror" onchange="savePlaybackTogglePrefs()"></label>
+                <label class="sh-v13-toggle-row"><span>Auto-play next episode</span><input type="checkbox" id="pbAutoPlayNext" onchange="savePlaybackTogglePrefs()"></label>
+                <label class="sh-v13-toggle-row" style="border-bottom:none;"><span>Skip intro automatically</span><input type="checkbox" id="pbAutoSkipIntro" onchange="savePlaybackTogglePrefs()"></label>
+            </section>
+        </div>
+    </div>
+</div>
+
+<!-- Sub-Page: Audio & Subtitles -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="audioSubsPageModal" onclick="if(event.target===this) closeSubPage('audioSubsPageModal')" role="dialog" aria-modal="true">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <button type="button" class="btn-sm btn-copy-sm" onclick="closeSubPage('audioSubsPageModal')">Back</button>
+                <h2 style="font-size:1.05rem;font-weight:800;color:#fff;">Audio &amp; Subtitles</h2>
+            </div>
+            <button class="btn-close-card" onclick="closeAllSettingsPages()" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="settings-body" style="gap:14px;">
+            <section class="settings-card">
+                <div style="font-size:0.9rem;font-weight:700;color:#fff;margin-bottom:10px;">Preferred Audio Language</div>
+                <div class="sh-v13-wrap-pills" id="asLangPills">
+                    <button type="button" class="sh-v13-pill-opt" data-lang="Hindi" onclick="setAudioSubPref('audio_language','Hindi')">Hindi</button>
+                    <button type="button" class="sh-v13-pill-opt" data-lang="English" onclick="setAudioSubPref('audio_language','English')">English</button>
+                    <button type="button" class="sh-v13-pill-opt" data-lang="Tamil" onclick="setAudioSubPref('audio_language','Tamil')">Tamil</button>
+                    <button type="button" class="sh-v13-pill-opt" data-lang="Telugu" onclick="setAudioSubPref('audio_language','Telugu')">Telugu</button>
+                    <button type="button" class="sh-v13-pill-opt" data-lang="Auto" onclick="setAudioSubPref('audio_language','Auto')">Original / Auto</button>
+                </div>
+            </section>
+            <section class="settings-card">
+                <div style="font-size:0.9rem;font-weight:700;color:#fff;margin-bottom:10px;">Dialogue Boost</div>
+                <div class="sh-v13-seg-grid4" id="asBoostPills">
+                    <button type="button" class="sh-v13-pill-opt" data-b="off" onclick="setAudioSubPref('dialogue_boost','off')">Off</button>
+                    <button type="button" class="sh-v13-pill-opt" data-b="low" onclick="setAudioSubPref('dialogue_boost','low')">Low</button>
+                    <button type="button" class="sh-v13-pill-opt" data-b="med" onclick="setAudioSubPref('dialogue_boost','med')">Med</button>
+                    <button type="button" class="sh-v13-pill-opt" data-b="high" onclick="setAudioSubPref('dialogue_boost','high')">High</button>
+                </div>
+                <label class="sh-v13-toggle-row" style="margin-top:8px;border-bottom:none;"><span>Night volume normalization</span><input type="checkbox" id="asNightNorm" onchange="setAudioSubPref('night_norm', this.checked)"></label>
+            </section>
+            <section class="settings-card">
+                <div style="font-size:0.78rem;font-weight:700;color:#9a9aa2;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;">Subtitle Preview</div>
+                <div class="sh-v13-sub-preview">
+                    <span id="asSubPreviewText">We are entering orbit now.</span>
+                </div>
+                <div style="font-size:0.84rem;font-weight:700;color:#fff;margin:12px 0 8px;">Text Size</div>
+                <div class="sh-v13-seg-grid4" id="asSubSizePills">
+                    <button type="button" class="sh-v13-pill-opt" data-sz="s" onclick="setAudioSubPref('sub_size','s')">S</button>
+                    <button type="button" class="sh-v13-pill-opt" data-sz="m" onclick="setAudioSubPref('sub_size','m')">M</button>
+                    <button type="button" class="sh-v13-pill-opt" data-sz="l" onclick="setAudioSubPref('sub_size','l')">L</button>
+                    <button type="button" class="sh-v13-pill-opt" data-sz="xl" onclick="setAudioSubPref('sub_size','xl')">XL</button>
+                </div>
+                <div style="font-size:0.84rem;font-weight:700;color:#fff;margin:12px 0 8px;">Style</div>
+                <div class="sh-v13-seg-track" id="asSubColorPills">
+                    <button type="button" class="sh-v13-seg-opt" data-c="white" onclick="setAudioSubPref('sub_color','white')">White</button>
+                    <button type="button" class="sh-v13-seg-opt" data-c="yellow" onclick="setAudioSubPref('sub_color','yellow')">Yellow</button>
+                    <button type="button" class="sh-v13-seg-opt" data-c="box" onclick="setAudioSubPref('sub_color','box')">Dark Box</button>
+                </div>
+                <label class="sh-v13-toggle-row" style="margin-top:8px;border-bottom:none;"><span>Auto-load subtitles</span><input type="checkbox" id="asAutoLoad" onchange="setAudioSubPref('auto_load_subs', this.checked)"></label>
+            </section>
+        </div>
+    </div>
+</div>
+
+<!-- Sub-Page: Alerts & Parental Safety -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="alertsPageModal" onclick="if(event.target===this) closeSubPage('alertsPageModal')" role="dialog" aria-modal="true">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <button type="button" class="btn-sm btn-copy-sm" onclick="closeSubPage('alertsPageModal')">Back</button>
+                <h2 style="font-size:1.05rem;font-weight:800;color:#fff;">Alerts &amp; Safety</h2>
+            </div>
+            <button class="btn-close-card" onclick="closeAllSettingsPages()" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="settings-body" style="gap:14px;">
+            <section class="settings-card" style="padding:4px 16px;">
+                <div style="font-size:0.78rem;font-weight:800;color:#9a9aa2;text-transform:uppercase;letter-spacing:0.6px;padding:12px 0 4px;">Notifications</div>
+                <label class="sh-v13-toggle-row"><span>New 4K releases</span><input type="checkbox" id="alNotifRel" onchange="saveAlertSafetyPrefs()"></label>
+                <label class="sh-v13-toggle-row"><span>Plan &amp; trial expiry reminders</span><input type="checkbox" id="alNotifExp" onchange="saveAlertSafetyPrefs()"></label>
+                <label class="sh-v13-toggle-row"><span>Download finished</span><input type="checkbox" id="alNotifDl" onchange="saveAlertSafetyPrefs()"></label>
+                <label class="sh-v13-toggle-row" style="border-bottom:none;"><span>Maintenance updates</span><input type="checkbox" id="alNotifMaint" onchange="saveAlertSafetyPrefs()"></label>
+            </section>
+            <section class="settings-card">
+                <div style="font-size:0.78rem;font-weight:800;color:#9a9aa2;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;">Parental Controls</div>
+                <label class="sh-v13-toggle-row" style="border-bottom:none;">
+                    <span>Kids profile 4-digit PIN</span>
+                    <input type="checkbox" id="alKidsPinToggle" onchange="onToggleKidsPin(this.checked)">
+                </label>
+                <div id="alKidsPinRow" style="display:flex;gap:8px;margin-top:8px;">
+                    <input type="password" inputmode="numeric" maxlength="4" id="alKidsPinInput" class="input-control" style="flex:1;padding:10px 14px;" placeholder="Set 4-digit PIN">
+                    <button type="button" class="btn-sm btn-vlc-sm" style="padding:0 16px;" onclick="saveKidsPin()">Save PIN</button>
+                </div>
+                <div style="font-size:0.84rem;font-weight:700;color:#fff;margin:14px 0 8px;">Max content rating</div>
+                <div class="sh-v13-seg-grid4" id="alRatingPills">
+                    <button type="button" class="sh-v13-pill-opt" data-r="U" onclick="setMaxRatingPref('U')">U</button>
+                    <button type="button" class="sh-v13-pill-opt" data-r="UA13" onclick="setMaxRatingPref('UA13')">U/A 13+</button>
+                    <button type="button" class="sh-v13-pill-opt" data-r="UA16" onclick="setMaxRatingPref('UA16')">U/A 16+</button>
+                    <button type="button" class="sh-v13-pill-opt" data-r="A18" onclick="setMaxRatingPref('A18')">A 18+</button>
+                </div>
+            </section>
+            <section class="settings-card" style="padding:4px 16px;">
+                <div style="font-size:0.78rem;font-weight:800;color:#9a9aa2;text-transform:uppercase;letter-spacing:0.6px;padding:12px 0 4px;">Privacy</div>
+                <label class="sh-v13-toggle-row"><span>Save VIP key to Google Passwords</span><input type="checkbox" id="alSaveGoogle" onchange="saveAlertSafetyPrefs()"></label>
+                <button type="button" class="sh-v13-toggle-row" style="width:100%;background:none;border:none;color:#ff4d57;font-weight:700;cursor:pointer;padding:14px 0;" onclick="clearWatchHistoryUi()">
+                    <span>Clear watch history</span>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+                </button>
+            </section>
         </div>
     </div>
 </div>
@@ -13314,45 +13645,91 @@ html[data-theme="netflix"] .toast {
     </div>
 </div>
 
-<!-- Sub-Page 5: App Updates Dedicated Page -->
+<!-- Sub-Page 5: Updates & Diagnostics (Stitch Design 06) -->
 <div class="modal-overlay fullscreen-mobile sh-full-page" id="updateModalOverlay" onclick="if(event.target===this) closeUpdateModal()" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
     <div class="settings-dialog">
         <div class="settings-head">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                 <button type="button" id="btnUpdateBackToSettings" class="btn-sm btn-copy-sm" onclick="backFromUpdateToSettings()" title="Back to Settings">Back</button>
-                <div style="min-width:0;">
-                    <h2 id="updateModalTitle" style="font-size:1rem;font-weight:700;color:#fff;">App Updates</h2>
-                    <div id="updateMetaLine" style="font-size:0.73rem;color:var(--text-muted);margin-top:2px;">Version loading...</div>
-                </div>
+                <h2 id="updateModalTitle" style="font-size:1.05rem;font-weight:800;color:#fff;">Updates &amp; Diagnostics</h2>
             </div>
             <button class="btn-close-card" onclick="closeAllSettingsPages()" aria-label="Close update page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
 
-        <div class="settings-body">
-            <div class="settings-card">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                    <span style="font-size:0.86rem;font-weight:700;color:#fff;">Release Status</span>
-                    <button type="button" id="btnCheckUpdateBig" class="btn-sm btn-indigo-sm" onclick="checkAppUpdate(true, true)">Check for Updates</button>
-                </div>
-                <div id="updateStatusBox" style="font-size:0.82rem;color:var(--text-muted);line-height:1.45;">Checking for updates...</div>
-                <div id="updateDownloadBox" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
-                    <div id="updateNotesText" style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px;white-space:pre-line;line-height:1.45;"></div>
-                    <div id="updateProgWrap" style="display:none;background:var(--surface-2);border-radius:999px;height:7px;overflow:hidden;margin-bottom:10px;">
-                        <div id="updateProgFill" style="height:100%;width:0%;background:var(--netflix);transition:width 0.25s;"></div>
+        <div class="settings-body" style="gap:14px;">
+            <section class="settings-card">
+                <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+                    <div class="sh-v13-app-badge">S</div>
+                    <div style="flex:1;min-width:0;">
+                        <div style="font-size:1.05rem;font-weight:800;color:#fff;">StreamHub Android v13</div>
+                        <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
+                            <span class="sh-upd-badge-pill" id="updCardPill">Up to date</span>
+                            <span id="updateMetaLine" style="font-size:0.74rem;color:#9a9aa2;">Checking version...</span>
+                        </div>
                     </div>
-                    <button type="button" id="btnApplyUpdate" class="btn-sm btn-vlc-sm" onclick="applyAppUpdateNow()" style="width:100%;min-height:40px;font-size:0.84rem;display:none;">Download &amp; Install Update</button>
-                    <button type="button" id="btnOtaPyUpdate" class="btn-sm btn-vlc-sm" onclick="applyOtaPyUpdateNow()" style="display:none;width:100%;min-height:42px;font-size:0.85rem;margin-bottom:8px;">Install Instant Update (~0.7 MB)</button>
-                    <button type="button" id="btnApkUpdate" class="btn-sm btn-vlc-sm" onclick="applyAndroidApkUpdateNow()" style="display:none;width:100%;min-height:42px;font-size:0.85rem;">Download &amp; Install APK</button>
-                    <a id="linkApkExternal" href="#" target="_blank" rel="noopener" onclick="if(window.StreamHubAndroid&&window.StreamHubAndroid.openExternalUrl){window.StreamHubAndroid.openExternalUrl(this.href);return false;}" style="display:none;margin-top:8px;text-align:center;font-size:0.76rem;color:var(--text-muted);text-decoration:underline;">Open APK Link in Browser</a>
                 </div>
-            </div>
+                <div id="updateStatusBox" style="font-size:0.8rem;color:#a1a1aa;line-height:1.45;margin-bottom:12px;">Tap below to check GitHub for the latest release.</div>
+                <button type="button" id="btnCheckUpdateBig" class="vip-nf-main-cta" onclick="checkAppUpdate(true, true)">Check for Updates</button>
+                <div id="updateDownloadBox" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid #27272e;">
+                    <div id="updateNotesText" style="font-size:0.78rem;color:#cbd5e1;margin-bottom:10px;white-space:pre-line;line-height:1.45;"></div>
+                    <div id="updateProgWrap" style="display:none;background:#24242b;border-radius:999px;height:7px;overflow:hidden;margin-bottom:10px;">
+                        <div id="updateProgFill" style="height:100%;width:0%;background:#e50914;transition:width 0.25s;"></div>
+                    </div>
+                    <button type="button" id="btnApplyUpdate" class="btn-sm btn-vlc-sm" onclick="applyAppUpdateNow()" style="width:100%;min-height:42px;font-size:0.84rem;display:none;">Download &amp; Install Update</button>
+                    <button type="button" id="btnOtaPyUpdate" class="btn-sm btn-vlc-sm" onclick="applyOtaPyUpdateNow()" style="display:none;width:100%;min-height:42px;font-size:0.85rem;margin-bottom:8px;">Install Instant Update</button>
+                    <button type="button" id="btnApkUpdate" class="btn-sm btn-vlc-sm" onclick="applyAndroidApkUpdateNow()" style="display:none;width:100%;min-height:42px;font-size:0.85rem;">Download &amp; Install APK</button>
+                    <a id="linkApkExternal" href="#" target="_blank" rel="noopener" onclick="if(window.StreamHubAndroid&&window.StreamHubAndroid.openExternalUrl){window.StreamHubAndroid.openExternalUrl(this.href);return false;}" style="display:none;margin-top:8px;text-align:center;font-size:0.76rem;color:#9a9aa2;text-decoration:underline;">Open APK Link in Browser</a>
+                </div>
+            </section>
+
+            <section class="settings-card">
+                <div style="font-size:0.78rem;font-weight:800;color:#9a9aa2;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;">Diagnostics</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+                    <div class="sh-v13-stat-tile">
+                        <div style="font-size:0.72rem;color:#9a9aa2;">Server Speed</div>
+                        <div id="diagSpeedVal" style="font-size:1.12rem;font-weight:800;color:#fff;margin-top:3px;">-- Mbps</div>
+                    </div>
+                    <div class="sh-v13-stat-tile">
+                        <div style="font-size:0.72rem;color:#9a9aa2;">Status</div>
+                        <div id="diagStatusVal" style="font-size:1.12rem;font-weight:800;color:#4ade80;margin-top:3px;">Ready</div>
+                    </div>
+                </div>
+                <button type="button" id="btnRunSpeedTest" class="sh-v13-outline-pill" onclick="runDiagSpeedTest()">Run Speed Test</button>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid #24242b;">
+                    <span style="font-size:0.86rem;color:#e4e4e7;font-weight:600;">Cache &bull; <span id="diagCacheSizeText">0 MB</span></span>
+                    <button type="button" class="btn-sm btn-copy-sm" style="padding:0 16px;min-height:34px;" onclick="clearAppCacheUi()">Clear</button>
+                </div>
+            </section>
+
+            <section class="sh-settings-group" style="margin-bottom:0;">
+                <button type="button" class="settings-menu-item" onclick="openHelpSupport()">
+                    <div class="settings-menu-left"><span class="settings-menu-title">Telegram Support</span></div>
+                    <span class="settings-menu-chev">&#8250;</span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="reportPlaybackIssueEmail()">
+                    <div class="settings-menu-left"><span class="settings-menu-title">Report Playback Issue</span></div>
+                    <span class="settings-menu-chev">&#8250;</span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="shareDebugLogs()">
+                    <div class="settings-menu-left"><span class="settings-menu-title">Share Debug Logs</span></div>
+                    <span class="settings-menu-chev">&#8250;</span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="copyCurrentDeviceId()">
+                    <div class="settings-menu-left"><span class="settings-menu-title">Copy Device ID</span></div>
+                    <span class="settings-menu-chev">&#8250;</span>
+                </button>
+                <button type="button" class="settings-menu-item" onclick="showPrivacyTerms()">
+                    <div class="settings-menu-left"><span class="settings-menu-title">Privacy Policy &amp; Terms</span></div>
+                    <span class="settings-menu-chev">&#8250;</span>
+                </button>
+            </section>
 
             <details class="settings-card">
-                <summary style="cursor:pointer;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Advanced: Update Source (GitHub Repo / URL)</summary>
+                <summary style="cursor:pointer;font-size:0.78rem;color:#9a9aa2;font-weight:600;">Advanced: Update Source (GitHub Repo / URL)</summary>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-                    <input type="text" id="updateFeedInput" class="input-control" style="flex:1 1 200px;min-width:0;background:var(--bg);border:1px solid var(--border-strong);color:#fff;border-radius:8px;padding:8px 10px;font-size:0.82rem;outline:none;" placeholder="e.g. khushal-jangid/streamhub">
+                    <input type="text" id="updateFeedInput" class="input-control" style="flex:1 1 200px;min-width:0;padding:10px 12px;font-size:0.82rem;" placeholder="e.g. khushal-jangid/streamhub">
                     <button type="button" id="btnCheckNow" class="btn-sm btn-indigo-sm" onclick="saveUpdateFeedAndCheck()">Save &amp; Check</button>
                 </div>
             </details>
@@ -13761,6 +14138,18 @@ html[data-theme="netflix"] .toast {
                 <div class="vip-nf-tabs" id="vipTierTabs" role="tablist" aria-label="Quick Plan Switcher"></div>
                 <div id="vipPlansSectionSub" style="font-size:0.71rem;color:var(--text-muted);font-weight:600;margin:2px 0 0 2px;">Swipe or tap any plan card &bull; Instant UPI auto-unlock</div>
 
+                <div id="vipTrialRefCard" class="vip-trial-ref-card" style="display:none;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <strong style="font-size:0.9rem;color:#fff;">Free Trial &bull; 7 Days</strong>
+                        <strong style="font-size:1.1rem;color:#fff;">&#8377;0</strong>
+                    </div>
+                    <ul class="vip-plan-feats" style="margin-top:8px;">
+                        <li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>720p / 1080p HD streaming only</span></li>
+                        <li class="vip-feat-yes"><span class="vip-feat-ico">&#10003;</span><span>1 device</span></li>
+                        <li class="vip-feat-no"><span class="vip-feat-ico">&#10005;</span><span>No 4K UHD</span></li>
+                        <li class="vip-feat-no"><span class="vip-feat-ico">&#10005;</span><span>No offline downloads</span></li>
+                    </ul>
+                </div>
                 <div class="vip-plans-grid" id="vipPlansGrid"></div>
                 <div id="vipSelectedPlanNote" style="display:none;font-size:0.77rem;color:#e2e8f0;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:10px 12px;margin-bottom:8px;line-height:1.45;"></div>
 
@@ -13878,6 +14267,10 @@ html[data-theme="netflix"] .toast {
                     </div>
                 </div>
 
+                <div id="vipOrderHistoryWrap" style="margin-top:14px;padding-top:12px;border-top:1px solid #24242b;display:none;">
+                    <div style="font-size:0.78rem;font-weight:800;color:#9a9aa2;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;">Payment History</div>
+                    <div id="vipOrderHistoryList" style="display:flex;flex-direction:column;gap:9px;"></div>
+                </div>
                 <div style="font-size:0.76rem;color:var(--text-muted);line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
                     1. Select any plan card above and tap <strong style="color:#fff;">Continue / Buy via Email</strong> — your email app opens with <strong id="vipStepEmailText" style="color:#fde047;">streamhub842@gmail.com</strong>, plan details, and Device ID.<br>
                     2. Receive your key, paste it above, and tap <strong style="color:#fff;">Unlock with Key</strong>.
@@ -17966,7 +18359,7 @@ html[data-theme="netflix"] .toast {
         const profNmEl = document.getElementById('settingsProfileName');
         if (profNmEl) profNmEl.textContent = nm;
         const hdSub = document.getElementById('settingsHeadSub');
-        if (hdSub) hdSub.textContent = `Audio: ${lg} • App v${userSettingsState.version || '3.0.7'}`;
+        if (hdSub) hdSub.textContent = `Audio: ${lg} • App v${userSettingsState.version || '13'}`;
         const mProf = document.getElementById('menuSubProfile');
         if (mProf) mProf.textContent = `${nm} • Audio: ${lg}`;
         const nmInp = document.getElementById('setProfileName');
@@ -18156,7 +18549,7 @@ html[data-theme="netflix"] .toast {
 
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
-        'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
+        'playbackPageModal', 'audioSubsPageModal', 'alertsPageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
         'vipUnlockModal', 'startupUpdateModal'
     ];
 
@@ -21707,6 +22100,285 @@ html[data-theme="netflix"] .toast {
     }
 })();
 </script>
+
+<script>
+/* StreamHub v13: Stitch Features Controller (Playback, Audio/Subs, Alerts/Kids PIN, Diagnostics, Orders) */
+let _v13Playback = { player_engine: 'exo', buffer_mode: 'balanced', wifi_only_4k: true, auto_switch_mirror: true, auto_play_next: true, auto_skip_intro: false };
+let _v13AudioSubs = { audio_language: 'Hindi', dialogue_boost: 'med', night_norm: true, sub_size: 'm', sub_color: 'white', auto_load_subs: true };
+let _v13Alerts = { notif_releases: true, notif_expiry: true, notif_downloads: true, notif_maintenance: true, kids_pin_enabled: false, has_kids_pin: false, max_rating: 'UA16', save_vip_google: true };
+let _lastDiagSpeedMbps = 0;
+
+function _syncV13NativePrefs() {
+    if (window.StreamHubAndroid) {
+        try {
+            if (typeof window.StreamHubAndroid.setPlayerPrefs === 'function') {
+                window.StreamHubAndroid.setPlayerPrefs(_v13Playback.player_engine, _v13Playback.buffer_mode, Boolean(_v13Playback.auto_play_next), Boolean(_v13Playback.auto_skip_intro));
+            }
+            if (typeof window.StreamHubAndroid.setAudioSubPrefs === 'function') {
+                window.StreamHubAndroid.setAudioSubPrefs(_v13AudioSubs.dialogue_boost, Boolean(_v13AudioSubs.night_norm), _v13AudioSubs.sub_size, _v13AudioSubs.sub_color, Boolean(_v13AudioSubs.auto_load_subs));
+            }
+        } catch (e) {}
+    }
+}
+
+function renderV13SettingsUi(data) {
+    if (!data || typeof data !== 'object') return;
+    if (data.playback_prefs) _v13Playback = Object.assign({}, _v13Playback, data.playback_prefs);
+    if (data.audio_sub_prefs) _v13AudioSubs = Object.assign({}, _v13AudioSubs, data.audio_sub_prefs);
+    if (data.alert_safety_prefs) _v13Alerts = Object.assign({}, _v13Alerts, data.alert_safety_prefs);
+    const sq = ((data.download_prefs && data.download_prefs.stream_quality) || 'auto').toLowerCase();
+
+    document.querySelectorAll('#pbQualityPills .sh-v13-pill-opt').forEach(b => b.classList.toggle('active', b.dataset.q === sq));
+    document.querySelectorAll('#pbEngineRadios .sh-v13-radio-card').forEach(b => b.classList.toggle('active', b.dataset.eng === _v13Playback.player_engine));
+    document.querySelectorAll('#pbBufferPills .sh-v13-seg-opt').forEach(b => b.classList.toggle('active', b.dataset.buf === _v13Playback.buffer_mode));
+    const sw = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+    sw('pbWifiOnly4k', _v13Playback.wifi_only_4k);
+    sw('pbAutoSwitchMirror', _v13Playback.auto_switch_mirror);
+    sw('pbAutoPlayNext', _v13Playback.auto_play_next);
+    sw('pbAutoSkipIntro', _v13Playback.auto_skip_intro);
+
+    const engLbl = _v13Playback.player_engine === 'vlc' ? 'LibVLC' : (_v13Playback.player_engine === 'auto' ? 'Auto Engine' : 'ExoPlayer');
+    const pbSub = document.getElementById('menuSubPlayback');
+    if (pbSub) pbSub.textContent = `${sq.toUpperCase()} • ${engLbl}`;
+
+    document.querySelectorAll('#asLangPills .sh-v13-pill-opt').forEach(b => b.classList.toggle('active', b.dataset.lang === _v13AudioSubs.audio_language));
+    document.querySelectorAll('#asBoostPills .sh-v13-pill-opt').forEach(b => b.classList.toggle('active', b.dataset.b === _v13AudioSubs.dialogue_boost));
+    document.querySelectorAll('#asSubSizePills .sh-v13-pill-opt').forEach(b => b.classList.toggle('active', b.dataset.sz === _v13AudioSubs.sub_size));
+    document.querySelectorAll('#asSubColorPills .sh-v13-seg-opt').forEach(b => b.classList.toggle('active', b.dataset.c === _v13AudioSubs.sub_color));
+    sw('asNightNorm', _v13AudioSubs.night_norm);
+    sw('asAutoLoad', _v13AudioSubs.auto_load_subs);
+    const pv = document.getElementById('asSubPreviewText');
+    if (pv) {
+        const szMap = { s: '0.78rem', m: '0.92rem', l: '1.08rem', xl: '1.22rem' };
+        pv.style.fontSize = szMap[_v13AudioSubs.sub_size] || '0.92rem';
+        pv.style.color = _v13AudioSubs.sub_color === 'yellow' ? '#fde047' : '#ffffff';
+        pv.style.background = _v13AudioSubs.sub_color === 'box' ? 'rgba(0,0,0,0.82)' : 'transparent';
+        pv.style.padding = _v13AudioSubs.sub_color === 'box' ? '4px 10px' : '0';
+        pv.style.borderRadius = '8px';
+    }
+    const asSub = document.getElementById('menuSubAudioSubs');
+    if (asSub) asSub.textContent = `${_v13AudioSubs.audio_language} • Boost ${_v13AudioSubs.dialogue_boost.toUpperCase()}`;
+
+    sw('alNotifRel', _v13Alerts.notif_releases);
+    sw('alNotifExp', _v13Alerts.notif_expiry);
+    sw('alNotifDl', _v13Alerts.notif_downloads);
+    sw('alNotifMaint', _v13Alerts.notif_maintenance);
+    sw('alKidsPinToggle', _v13Alerts.kids_pin_enabled);
+    sw('alSaveGoogle', _v13Alerts.save_vip_google);
+    document.querySelectorAll('#alRatingPills .sh-v13-pill-opt').forEach(b => b.classList.toggle('active', b.dataset.r === _v13Alerts.max_rating));
+    const alSub = document.getElementById('menuSubAlerts');
+    if (alSub) alSub.textContent = `${_v13Alerts.notif_releases ? 'Alerts On' : 'Alerts Muted'} • Kids PIN ${_v13Alerts.kids_pin_enabled ? 'On' : 'Off'}`;
+
+    renderVipOrderHistoryUi(data.order_history || []);
+    const trialCard = document.getElementById('vipTrialRefCard');
+    if (trialCard) trialCard.style.display = (typeof vipState !== 'undefined' && vipState.active && !vipState.is_trial) ? 'none' : 'block';
+    _syncV13NativePrefs();
+    refreshDiagnosticsCacheUi();
+}
+
+async function _postV13Settings(payload, okMsg) {
+    try {
+        const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const d = await r.json();
+        if (d && d.success) {
+            userSettingsState = d;
+            renderV13SettingsUi(d);
+            if (okMsg) showToast(okMsg, 'ok');
+        }
+    } catch (e) { showToast('Save failed: ' + e.message, 'err'); }
+}
+
+function setPlaybackQualityPref(q) { _postV13Settings({ download_prefs: { stream_quality: q } }, `Default quality: ${q.toUpperCase()}`); }
+function setPlaybackEnginePref(eng) { _v13Playback.player_engine = eng; _postV13Settings({ playback_prefs: { player_engine: eng } }, `Engine: ${eng.toUpperCase()}`); }
+function setPlaybackBufferPref(buf) { _v13Playback.buffer_mode = buf; _postV13Settings({ playback_prefs: { buffer_mode: buf } }, `Buffer: ${buf.replace('_',' ').toUpperCase()}`); }
+function savePlaybackTogglePrefs() {
+    const chk = id => Boolean(document.getElementById(id) && document.getElementById(id).checked);
+    _postV13Settings({ playback_prefs: {
+        wifi_only_4k: chk('pbWifiOnly4k'), auto_switch_mirror: chk('pbAutoSwitchMirror'),
+        auto_play_next: chk('pbAutoPlayNext'), auto_skip_intro: chk('pbAutoSkipIntro')
+    }}, 'Playback preferences saved');
+}
+function setAudioSubPref(k, val) {
+    _v13AudioSubs[k] = val;
+    const p = { audio_sub_prefs: {} };
+    p.audio_sub_prefs[k] = val;
+    if (k === 'audio_language') p.profile = { preferred_language: val };
+    _postV13Settings(p, 'Audio & subtitle setting saved');
+}
+function saveAlertSafetyPrefs() {
+    const chk = id => Boolean(document.getElementById(id) && document.getElementById(id).checked);
+    _postV13Settings({ alert_safety_prefs: {
+        notif_releases: chk('alNotifRel'), notif_expiry: chk('alNotifExp'),
+        notif_downloads: chk('alNotifDl'), notif_maintenance: chk('alNotifMaint'),
+        save_vip_google: chk('alSaveGoogle')
+    }}, 'Preferences saved');
+}
+function onToggleKidsPin(on) {
+    if (on && !_v13Alerts.has_kids_pin) {
+        const el = document.getElementById('alKidsPinInput');
+        if (el) el.focus();
+        showToast('Enter a 4-digit PIN and tap Save PIN', 'ok');
+        return;
+    }
+    _postV13Settings({ alert_safety_prefs: { kids_pin_enabled: Boolean(on) } }, on ? 'Kids PIN enabled' : 'Kids PIN disabled');
+}
+function saveKidsPin() {
+    const raw = (document.getElementById('alKidsPinInput')?.value || '').replace(/\D/g, '');
+    if (raw.length !== 4) { showToast('Please enter exact 4 digits', 'err'); return; }
+    document.getElementById('alKidsPinInput').value = '';
+    _postV13Settings({ alert_safety_prefs: { kids_pin: raw, kids_pin_enabled: true } }, 'Kids 4-digit PIN saved');
+}
+function setMaxRatingPref(r) { _postV13Settings({ alert_safety_prefs: { max_rating: r } }, `Max rating: ${r}`); }
+
+async function clearWatchHistoryUi() {
+    try {
+        await fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear_all: true }) });
+        localStorage.removeItem('4kmovie_history');
+        if (typeof renderLibraryShelf === 'function') renderLibraryShelf();
+        showToast('Watch history cleared', 'ok');
+    } catch (e) { showToast('Could not clear history', 'err'); }
+}
+
+function openVipOrdersFromSettings() {
+    window.openVipUnlockModal(false);
+    setTimeout(() => {
+        const el = document.getElementById('vipKeyRedeemSection');
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 260);
+}
+
+function renderVipOrderHistoryUi(list) {
+    const wrap = document.getElementById('vipOrderHistoryWrap');
+    const box = document.getElementById('vipOrderHistoryList');
+    if (!wrap || !box) return;
+    if (!Array.isArray(list) || !list.length) { wrap.style.display = 'none'; return; }
+    wrap.style.display = 'block';
+    box.innerHTML = list.map(o => {
+        const st = String(o.status || 'approved').toLowerCase();
+        const isPend = st === 'pending';
+        const pillBg = isPend ? 'rgba(234,179,8,0.18)' : 'rgba(34,197,94,0.18)';
+        const pillFg = isPend ? '#fde047' : '#86efac';
+        const utr = o.utr ? `UTR ••••${String(o.utr).slice(-5)}` : (o.code ? `Key ${String(o.code).slice(0, 12)}` : '');
+        const amt = o.amount_inr || o.price_inr || '';
+        const txt = `${o.plan_name || o.label || 'VIP Plan'} ${amt ? '• ₹' + amt : ''}`;
+        return `<div class="vip-ord-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span style="font-size:0.68rem;font-weight:800;padding:2px 9px;border-radius:999px;background:${pillBg};color:${pillFg};">${isPend ? 'Pending' : 'Approved'}</span>
+                <span style="font-size:0.72rem;color:#9a9aa2;">${esc(utr)}</span>
+            </div>
+            <div style="font-size:0.88rem;font-weight:800;color:#fff;margin-top:6px;">${esc(txt)}</div>
+            <div style="font-size:0.73rem;color:#a1a1aa;margin-top:2px;">${esc(o.max_devices ? o.max_devices + ' Device(s)' : '')} ${isPend ? '• Verifying payment...' : '• Activated'}</div>
+        </div>`;
+    }).join('');
+}
+
+async function refreshDiagnosticsCacheUi() {
+    try {
+        const r = await fetch('/api/diagnostics/cache');
+        const d = await r.json();
+        let bytes = Number((d && d.cache_bytes) || 0);
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.getAppCacheBytes === 'function') {
+            try { bytes += Number(window.StreamHubAndroid.getAppCacheBytes() || 0); } catch (e) {}
+        }
+        const mb = (bytes / (1024 * 1024)).toFixed(bytes >= 100 * 1024 * 1024 ? 0 : 1) + ' MB';
+        const b1 = document.getElementById('settingsCacheBadge'); if (b1) b1.textContent = mb;
+        const b2 = document.getElementById('diagCacheSizeText'); if (b2) b2.textContent = mb;
+    } catch (e) {}
+}
+
+async function clearAppCacheUi() {
+    let freed = 0;
+    try {
+        const r = await fetch('/api/diagnostics/clear_cache', { method: 'POST' });
+        const d = await r.json();
+        freed += Number((d && d.freed_bytes) || 0);
+    } catch (e) {}
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.clearAppCache === 'function') {
+        try { freed += Number(window.StreamHubAndroid.clearAppCache() || 0); } catch (e) {}
+    }
+    refreshDiagnosticsCacheUi();
+    showToast(`Cleared ${(freed / (1024 * 1024)).toFixed(1)} MB cache`, 'ok');
+}
+
+async function runDiagSpeedTest() {
+    const btn = document.getElementById('btnRunSpeedTest');
+    const sp = document.getElementById('diagSpeedVal');
+    const st = document.getElementById('diagStatusVal');
+    if (btn) { btn.disabled = true; btn.textContent = 'Testing...'; }
+    if (sp) sp.textContent = '...';
+    try {
+        const r = await fetch('/api/diagnostics/speedtest', { method: 'POST' });
+        const d = await r.json();
+        _lastDiagSpeedMbps = Number((d && d.mbps) || 0);
+        if (sp) sp.textContent = d.success ? `${d.mbps} Mbps` : 'Failed';
+        if (st) {
+            st.textContent = d.status || (d.success ? 'Healthy' : 'Offline');
+            st.style.color = d.status === 'Healthy' ? '#4ade80' : (d.status === 'Moderate' ? '#fde047' : '#ff4d57');
+        }
+        showToast(d.success ? `Speed: ${d.mbps} Mbps (${d.status})` : (d.error || 'Speed test failed'), d.success ? 'ok' : 'err');
+    } catch (e) { showToast('Speed test error', 'err'); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = 'Run Speed Test'; } }
+}
+
+function openHelpSupport() {
+    if (typeof openRemoteSupportUrl === 'function' && window._remoteAppConfig && window._remoteAppConfig.support_url) {
+        openRemoteSupportUrl();
+        return;
+    }
+    const mail = 'mailto:streamhub842@gmail.com?subject=' + encodeURIComponent('StreamHub Support (v13)');
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openEmailComposer === 'function') window.StreamHubAndroid.openEmailComposer(mail);
+    else window.location.href = mail;
+}
+
+function reportPlaybackIssueEmail() {
+    const did = (typeof vipState !== 'undefined' && vipState.device_id) || 'N/A';
+    const body = `App: StreamHub Android v13\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nDevice ID: ${did}\n\nMovie / Issue:\n`;
+    const mail = `mailto:streamhub842@gmail.com?subject=${encodeURIComponent('Playback Issue - StreamHub v13')}&body=${encodeURIComponent(body)}`;
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openEmailComposer === 'function') window.StreamHubAndroid.openEmailComposer(mail);
+    else window.location.href = mail;
+}
+
+function shareDebugLogs() {
+    const did = (typeof vipState !== 'undefined' && vipState.device_id) || 'N/A';
+    const report = `StreamHub v13 Diagnostics\nDevice ID: ${did}\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nQuality: ${userSettingsState?.download_prefs?.stream_quality || 'auto'}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nTime: ${new Date().toISOString()}`;
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.shareText === 'function') window.StreamHubAndroid.shareText('StreamHub Debug Logs', report);
+    else copyTextFallback(report, 'Debug logs copied');
+}
+
+function copyCurrentDeviceId() {
+    const did = (typeof vipState !== 'undefined' && vipState.device_id) || '';
+    if (!did) { showToast('Device ID unavailable', 'err'); return; }
+    copyTextFallback(did, 'Device ID copied');
+}
+
+function showPrivacyTerms() {
+    showToast('StreamHub stores preferences & offline files privately on your device.', 'ok');
+}
+
+function confirmSignOutSession() {
+    if (confirm('Lock current VIP session on this device? (Offline downloads stay safe.)')) {
+        if (typeof lockVipForTest === 'function') lockVipForTest();
+    }
+}
+
+// Hook into existing settings load/open & update modal open
+const _origOpenSettingsModal = window.openSettingsModal;
+if (typeof openSettingsModal === 'function') {
+    const _rawOpenSet = openSettingsModal;
+    openSettingsModal = async function() {
+        await _rawOpenSet();
+        renderV13SettingsUi(userSettingsState);
+    };
+}
+const _rawOpenUpd = typeof openUpdateModal === 'function' ? openUpdateModal : null;
+if (_rawOpenUpd) {
+    openUpdateModal = function(a, b) {
+        _rawOpenUpd(a, b);
+        refreshDiagnosticsCacheUi();
+    };
+}
+setTimeout(() => { fetch('/api/settings').then(r => r.json()).then(d => { if (d && d.success) renderV13SettingsUi(d); }).catch(() => {}); }, 600);
+</script>
 </body>
 </html>"""
 
@@ -23474,6 +24146,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._json(get_user_settings())
             return
 
+        if path == '/api/diagnostics/cache':
+            self._json(get_diagnostics_cache_info())
+            return
+
         if path == '/api/debrid/status':
             self._json({"success": True, "debrid": get_debrid_config(include_secret=False)})
             return
@@ -23718,6 +24394,14 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._json(save_user_settings(body))
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/diagnostics/clear_cache':
+            self._json(clear_diagnostics_cache())
+            return
+
+        if self.path == '/api/diagnostics/speedtest':
+            self._json(run_diagnostics_speedtest())
             return
 
         if self.path == '/api/debrid/test':
@@ -25181,6 +25865,33 @@ _DEFAULT_DOWNLOAD_PREFS = {
     "auto_expire_days": 7,       # 7, 14, 30, or 0 for Never
     "default_quality": "720p",   # 480p, 720p, 1080p, ask (Offline downloads)
     "stream_quality": "auto",    # auto (480p start -> ABR), 480p, 720p, 1080p, 4k
+}
+_DEFAULT_PLAYBACK_PREFS = {
+    "player_engine": "exo",       # exo | vlc | auto
+    "buffer_mode": "balanced",    # fast | balanced | smooth_4k
+    "wifi_only_4k": True,
+    "auto_switch_mirror": True,
+    "auto_play_next": True,
+    "auto_skip_intro": False,
+}
+_DEFAULT_AUDIO_SUB_PREFS = {
+    "audio_language": "Hindi",
+    "dialogue_boost": "med",      # off | low | med | high
+    "night_norm": True,
+    "sub_size": "m",              # s | m | l | xl
+    "sub_color": "white",         # white | yellow | box
+    "auto_load_subs": True,
+}
+_DEFAULT_ALERT_SAFETY_PREFS = {
+    "notif_releases": True,
+    "notif_expiry": True,
+    "notif_downloads": True,
+    "notif_maintenance": True,
+    "kids_pin_enabled": False,
+    "kids_pin": "",
+    "max_rating": "UA16",         # U | UA13 | UA16 | A18
+    "app_lock": False,
+    "save_vip_google": True,
 }
 _VALID_THEMES = ("glass", "netflix", "amoled", "prime", "gold")
 _OFFLINE_RECONCILED = False
@@ -27004,6 +27715,33 @@ def get_user_settings():
         if sq in ("auto", "480p", "720p", "1080p", "4k"):
             prefs["stream_quality"] = sq
 
+    pb = dict(_DEFAULT_PLAYBACK_PREFS)
+    if isinstance(cfg.get("playback_prefs"), dict):
+        for k in pb:
+            if k in cfg["playback_prefs"]:
+                pb[k] = cfg["playback_prefs"][k]
+    asub = dict(_DEFAULT_AUDIO_SUB_PREFS)
+    if isinstance(cfg.get("audio_sub_prefs"), dict):
+        for k in asub:
+            if k in cfg["audio_sub_prefs"]:
+                asub[k] = cfg["audio_sub_prefs"][k]
+    alrt = dict(_DEFAULT_ALERT_SAFETY_PREFS)
+    if isinstance(cfg.get("alert_safety_prefs"), dict):
+        for k in alrt:
+            if k in cfg["alert_safety_prefs"]:
+                alrt[k] = cfg["alert_safety_prefs"][k]
+    alrt_public = {k: v for k, v in alrt.items() if k != "kids_pin"}
+    alrt_public["has_kids_pin"] = bool(str(alrt.get("kids_pin") or "").strip())
+    orders_hist = []
+    if isinstance(cfg.get("pending_vip_order"), dict):
+        po = dict(cfg["pending_vip_order"])
+        po["status"] = str(po.get("status") or "pending")
+        orders_hist.append(po)
+    if isinstance(cfg.get("purchased_vip_plans"), list):
+        for item in cfg["purchased_vip_plans"][:10]:
+            if isinstance(item, dict):
+                orders_hist.append(item)
+
     return {
         "success": True,
         "version": APP_VERSION,
@@ -27011,9 +27749,118 @@ def get_user_settings():
         "profile": prof,
         "theme": theme,
         "download_prefs": prefs,
+        "playback_prefs": pb,
+        "audio_sub_prefs": asub,
+        "alert_safety_prefs": alrt_public,
+        "order_history": orders_hist,
         "debrid": get_debrid_config(include_secret=False),
         "storage": get_offline_storage_summary(prefs),
     }
+
+
+def _measure_dir_bytes(path):
+    total = 0
+    try:
+        if not os.path.isdir(path):
+            return 0
+        for root, _, files in os.walk(path):
+            for fn in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, fn))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return total
+
+def get_diagnostics_cache_info():
+    tmp_dirs = [
+        os.path.join(_APP_DATA_DIR, "cache"),
+        os.path.join(_APP_DATA_DIR, "thumbs"),
+        os.path.join(_APP_DATA_DIR, "subtitles"),
+    ]
+    total = sum(_measure_dir_bytes(d) for d in tmp_dirs)
+    # Include stale .part files inside ota folder
+    ota_dir = os.path.join(_APP_DATA_DIR, "ota")
+    if os.path.isdir(ota_dir):
+        for fn in os.listdir(ota_dir):
+            if fn.endswith(".tmp") or fn.endswith(".part"):
+                try:
+                    total += os.path.getsize(os.path.join(ota_dir, fn))
+                except Exception:
+                    pass
+    return {"success": True, "cache_bytes": int(total), "cache_mb": round(total / (1024 * 1024), 1)}
+
+def clear_diagnostics_cache():
+    before = get_diagnostics_cache_info()["cache_bytes"]
+    for sub in ("cache", "thumbs", "subtitles"):
+        d = os.path.join(_APP_DATA_DIR, sub)
+        if os.path.isdir(d):
+            try:
+                for root, dirs, files in os.walk(d, topdown=False):
+                    for fn in files:
+                        try:
+                            os.remove(os.path.join(root, fn))
+                        except Exception:
+                            pass
+                    for dn in dirs:
+                        try:
+                            os.rmdir(os.path.join(root, dn))
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+    ota_dir = os.path.join(_APP_DATA_DIR, "ota")
+    if os.path.isdir(ota_dir):
+        for fn in os.listdir(ota_dir):
+            if fn.endswith(".tmp") or fn.endswith(".part"):
+                try:
+                    os.remove(os.path.join(ota_dir, fn))
+                except Exception:
+                    pass
+    after = get_diagnostics_cache_info()["cache_bytes"]
+    return {
+        "success": True,
+        "freed_bytes": max(0, before - after),
+        "cache_bytes": int(after),
+        "cache_mb": round(after / (1024 * 1024), 1),
+    }
+
+def run_diagnostics_speedtest():
+    probes = [
+        "https://speed.cloudflare.com/__down?bytes=1000000",
+        "https://raw.githubusercontent.com/khushal-jangid/streamhub/main/dist/version.json",
+    ]
+    best_mbps = 0.0
+    used_url = ""
+    err_msg = ""
+    for url in probes:
+        try:
+            t0 = time.monotonic()
+            req = urllib.request.Request(url, headers={"User-Agent": f"StreamHub/{APP_VERSION}", "Cache-Control": "no-cache"})
+            got = 0
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                while got < 1_500_000:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    got += len(chunk)
+                    if (time.monotonic() - t0) >= 5.0:
+                        break
+            dt = max(0.05, time.monotonic() - t0)
+            if got >= 512:
+                mbps = (got * 8.0) / (dt * 1_000_000.0)
+                if mbps > best_mbps:
+                    best_mbps = mbps
+                    used_url = url
+                if got >= 200_000:
+                    break
+        except Exception as e:
+            err_msg = str(e)
+    if best_mbps <= 0:
+        return {"success": False, "mbps": 0.0, "status": "Offline", "error": err_msg or "Network unreachable"}
+    status = "Healthy" if best_mbps >= 12.0 else ("Moderate" if best_mbps >= 4.0 else "Slow")
+    return {"success": True, "mbps": round(best_mbps, 1), "status": status, "probe": used_url}
 
 def save_user_settings(body):
     if not isinstance(body, dict):
@@ -27065,6 +27912,51 @@ def save_user_settings(body):
             if sq in ("auto", "480p", "720p", "1080p", "4k"):
                 dp["stream_quality"] = sq
         updates["download_prefs"] = dp
+    if isinstance(body.get("playback_prefs"), dict):
+        pb = dict(cur.get("playback_prefs") or _DEFAULT_PLAYBACK_PREFS)
+        pin = body["playback_prefs"]
+        if str(pin.get("player_engine", "")).lower() in ("auto", "exo", "vlc"):
+            pb["player_engine"] = str(pin["player_engine"]).lower()
+        if str(pin.get("buffer_mode", "")).lower() in ("fast", "balanced", "smooth_4k"):
+            pb["buffer_mode"] = str(pin["buffer_mode"]).lower()
+        for bk in ("wifi_only_4k", "auto_switch_mirror", "auto_play_next", "auto_skip_intro"):
+            if bk in pin:
+                pb[bk] = bool(pin[bk])
+        updates["playback_prefs"] = pb
+    if isinstance(body.get("audio_sub_prefs"), dict):
+        asub = dict(cur.get("audio_sub_prefs") or _DEFAULT_AUDIO_SUB_PREFS)
+        ain = body["audio_sub_prefs"]
+        if ain.get("audio_language"):
+            asub["audio_language"] = str(ain["audio_language"]).strip()[:24]
+        if str(ain.get("dialogue_boost", "")).lower() in ("off", "low", "med", "high"):
+            asub["dialogue_boost"] = str(ain["dialogue_boost"]).lower()
+        if str(ain.get("sub_size", "")).lower() in ("s", "m", "l", "xl"):
+            asub["sub_size"] = str(ain["sub_size"]).lower()
+        if str(ain.get("sub_color", "")).lower() in ("white", "yellow", "box"):
+            asub["sub_color"] = str(ain["sub_color"]).lower()
+        for bk in ("night_norm", "auto_load_subs"):
+            if bk in ain:
+                asub[bk] = bool(ain[bk])
+        updates["audio_sub_prefs"] = asub
+    if isinstance(body.get("alert_safety_prefs"), dict):
+        raw_cfg_al = (_load_app_config().get("alert_safety_prefs") or {})
+        alrt = dict(_DEFAULT_ALERT_SAFETY_PREFS)
+        alrt.update({k: v for k, v in raw_cfg_al.items() if k in alrt})
+        alin = body["alert_safety_prefs"]
+        for bk in ("notif_releases", "notif_expiry", "notif_downloads", "notif_maintenance", "kids_pin_enabled", "app_lock", "save_vip_google"):
+            if bk in alin:
+                alrt[bk] = bool(alin[bk])
+        if str(alin.get("max_rating", "")).upper() in ("U", "UA13", "UA16", "A18"):
+            alrt["max_rating"] = str(alin["max_rating"]).upper()
+        if "kids_pin" in alin:
+            digits = "".join(ch for ch in str(alin.get("kids_pin") or "") if ch.isdigit())
+            if len(digits) == 4:
+                alrt["kids_pin"] = digits
+                alrt["kids_pin_enabled"] = True
+            elif digits == "":
+                alrt["kids_pin"] = ""
+                alrt["kids_pin_enabled"] = False
+        updates["alert_safety_prefs"] = alrt
     if isinstance(body.get("debrid"), dict):
         cur_deb = get_debrid_config(include_secret=True)
         din = body["debrid"]

@@ -47,12 +47,11 @@
 
 ---
 
-## 🚀 What's New in `v12`
+## 🚀 What's New in `v13`
 
-- **Fixed Theme Persistence & Forced Full APK Update:** Migrates saved `"glass"` config to **Cinema Red Rounded (`#0D0D0F` / `#16161A` / `#E50914`)** on both backend (`app_config`) and frontend (`sh_ui_v5`), removes leftover cyan/indigo accents, and sets `min_apk_version_code: 61` so existing phones install the full **`v12` APK** (native transitions, haptics, `largeHeap`).
-- **Clean Red Rounded UI (`#0D0D0F` + `#16161A` + `#E50914`):** Smooth rounded-3xl cards, rounded-full pill buttons/switches, floating pill mobile header & red active pill dock, and clean matte VIP plan cards (explicit `✓ / ✕` benefits inside every tier).
-- **Real-App Tactile Motion & Native Haptics (`v12` APK):** Horizontal push/pop page transitions with depth recess on Home, bottom-sheet glide for VIP/Updates, staggered card entrances, crisp press-rebound physics, subtle pointer-origin ripple, smooth native `PlayerActivity` enter/exit animations, and Android `HapticFeedbackConstants` on taps, switches, and back presses (respects `prefers-reduced-motion`).
-- **4K Stability (`AndroidManifest.xml`):** Added `android:largeHeap="true"` and synced all **`v9`–`v10`** speed upgrades (`55.6 Mbps` sustained 4K with 28-block rolling lookahead, desktop 16-socket R2 striping, `3.2s` faster resolve deadline).
+- **Full Stitch Feature Parity (`7889375013919166202`):** Added dedicated Red Rounded **`Playback & Quality`** page (`Auto/4K/1080p/720p`, `ExoPlayer HW / LibVLC / Auto` wired to `PlayerActivity`, `Buffer Mode` scaling `Fast Start / Balanced / Smooth 4K`, `Wi-Fi Only 4K`, `Auto-switch Mirror`, `Auto-Play Next`, `Auto-Skip Intro`), **`Audio & Subtitles`** page (language chips, `Dialogue Boost`, `Night Volume Normalization`, live subtitle preview + size/style/auto-load), **`Alerts & Safety`** page (notification prefs, `Kids 4-Digit PIN`, content rating `U`–`A 18+`, Google Passwords toggle, `Clear Watch History`), and upgraded **`Updates & Diagnostics`** page (live `Run Speed Test` Mbps, real `Cache MB` + `Clear` incl. WebView cache, `Telegram Support`, `Report Playback Issue`, `Share Debug Logs`, `Copy Device ID`, `Privacy Policy`).
+- **Plans & Orders Polish:** Added `Free Trial • 7 Days • ₹0` reference card (`✓/✕` list) inside VIP Plans, real **Payment History** cards (`Pending` / `Approved`) under Redeem Key, and `Lock / Sign Out` footer inside Settings.
+- **Includes `v12` Fixes:** Clean Matte Black + Cinema Red Rounded UI (`#0D0D0F` / `#16161A` / `#E50914`), persisted theme migration, full tactile motion + native `HapticFeedbackConstants` + `PlayerActivity` enter/exit transitions, `android:largeHeap="true"`, and `v9`–`v10` (`55.6 Mbps`) 4K engine.
 
 ---
 
@@ -60,10 +59,10 @@
 
 | Platform | Version | Package | Link |
 | :--- | :--- | :--- | :--- |
-| **Android (8.0+)** | `v12` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v12/StreamHub.apk) |
+| **Android (8.0+)** | `v13` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v13/StreamHub.apk) |
 | **Windows PC (10/11 64-bit)** | `v3.2.0` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe) |
 
-> `v12` (`versionCode = 61`) requires installing the full **`StreamHub.apk`** so native `PlayerActivity` animations, haptics, and `android:largeHeap="true"` take effect. Releases follow simple major numbering (`v5`–`v12`…).
+> `v13` (`versionCode = 62`) requires installing the full **`StreamHub.apk`** for native player/buffer/cache/share hooks. Releases follow simple major numbering (`v5`–`v13`…).
 
 ---
 
