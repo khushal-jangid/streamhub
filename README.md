@@ -38,11 +38,20 @@
 
 ## ✨ Key Features
 
-- **Parallel 4K & HD Streaming:** Multi-connection range streaming with rolling lookahead prefetch for fast startup and instant seeking.
+- **Parallel 4K & HD Streaming:** Multi-connection range streaming (capped at 16 sockets for single-host R2 and 20 for multi-host R2) with rolling lookahead prefetch and zero byte-0 abort storms on resume.
+- **7-Day Free Trial (HD) & VIP Access:** New devices automatically get a 7-day HD/1080p free trial backed by write-once Firestore rules; VIP plans unlock Offline Downloads (3M+) and 4K UHD (6M+/1Y).
 - **4K Cinema Vault:** Dedicated 2160p HDR & series catalog with quality, size, and language filters.
-- **Hybrid Cinema Player (ExoPlayer Media3 + libVLC Fallback):** Smooth 15–50s buffered 4K playback on Media3 with automatic libVLC fallback for DTS/TrueHD audio or live subtitle sync, Pinch-to-Zoom (Best Fit / Fill Screen), Hold-for-2x Speed with Liquid Glass pill, multi-audio selection, online subtitle search + live subtitle sync, 100%–200% audio boost, floating Skip Intro pill, and Up Next episode countdown.
+- **Hybrid Cinema Player (ExoPlayer Media3 + libVLC Fallback):** Safe MediaCodec default queueing, zero forced display refresh-rate switches, deeper 3.5s/4.5s 4K startup buffering, sustained-stutter-only libVLC fallback, Pinch-to-Zoom, Hold-for-2x Speed, multi-audio switching, online subtitles + live sync, 100%–200% audio boost, Skip Intro, and Up Next countdown.
 - **Private Offline Downloads:** Multi-connection background downloader with live notification progress, pause/resume, storage limits, and `.nomedia` isolation so your phone gallery stays clean.
-- **In-App GitHub Auto-Updater:** Automatically checks for new Android APK / OTA updates on launch and resume with SHA-256 verification before installation.
+- **In-App GitHub Auto-Updater & Instant OTA:** Automatically checks for new Android APK / OTA Python updates on launch and resume with SHA-256 verification before installation.
+
+---
+
+## 🚀 What's New in `v8`
+
+- **Fixed Resume Jitter (`app.py`):** Skips launching 16–20 byte-0 R2 prefetch threads when resuming past `2s` (`&resume=1`), eliminating the 36-socket abort/reconnect storm on resume, and gently ramps initial resume prefetch.
+- **Fixed Android APK Jitter (`PlayerActivity.kt`):** Removed `.forceEnableMediaCodecAsynchronousQueueing()`, disabled forced display refresh-rate switching (`VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF`), raised 4K startup buffering (`forPlaybackMs = 3.5s`, LibVLC default `4.5s` without `--drop-late-frames`), and tightened auto LibVLC handoff (`>= 30` frames or `3` bursts, `4s` post-seek grace).
+- **Includes `v5`–`v7` Fixes:** 7-Day Free Trial (HD), TBOX hidden `application/x-zip` detection & slow-ZIP fallback, R2 `350 KB/s` downgrade fix, HLS HTTP/1.1 `Connection: close` & truncation guard, shutdown-only `force_abort`, and Android `_DiskRingCache` flash I/O disabled.
 
 ---
 
@@ -50,8 +59,10 @@
 
 | Platform | Version | Package | Link |
 | :--- | :--- | :--- | :--- |
-| **Android (8.0+)** | `v4.0.3` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v4.0.3/StreamHub.apk) |
-| **Windows PC (10/11 64-bit)** | `v2.6.4` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v2.6.4/StreamHub.exe) |
+| **Android (8.0+)** | `v8` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v8/StreamHub.apk) |
+| **Windows PC (10/11 64-bit)** | `v3.2.0` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe) |
+
+> Android `v4.0.9+` users receive **Instant OTA** for engine updates, while `v8` also ships a **fresh `StreamHub.apk`** for the native player (`PlayerActivity.kt`) fixes. Releases now follow simple major numbering (`v5`, `v6`, `v7`, `v8`…).
 
 ---
 

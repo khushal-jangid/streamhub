@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "7"
+APP_VERSION = "8"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -21692,13 +21692,16 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def _serve_direct_stream(self, stream_params):
         raw_target, seek_target, base_off, sub_sz, cm, backups = stream_params
         is_client_probe = False
+        is_resume_init = False
         try:
             req_path_raw = getattr(self, 'path', '') or ''
             if req_path_raw:
                 req_qp = urllib.parse.parse_qs(urllib.parse.urlparse(req_path_raw).query)
                 is_client_probe = (req_qp.get('probe', ['0'])[0] == '1')
+                is_resume_init = (req_qp.get('resume', ['0'])[0] == '1')
         except Exception:
             is_client_probe = False
+            is_resume_init = False
 
         try:
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -21823,7 +21826,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     sess.note_foreground_progress(cur_pos)
                 if cur_pos >= total_sz:
                     return
-            if (not cont_s2) and (not is_client_probe) and range_primary and total_sz and total_sz >= 16 * 1024 * 1024 and (eff_end is None or (eff_end - cur_pos + 1) >= LRU_BLOCK_SIZE):
+            if (not cont_s2) and (not is_client_probe) and (not is_resume_init) and range_primary and total_sz and total_sz >= 16 * 1024 * 1024 and (eff_end is None or (eff_end - cur_pos + 1) >= LRU_BLOCK_SIZE):
                 if cur_pos < LRU_BLOCK_SIZE:
                     first_blk_end = min(eff_end, LRU_BLOCK_SIZE - 1) if eff_end is not None else (LRU_BLOCK_SIZE - 1)
                     if (eff_end is None or first_blk_end < eff_end) and not (start_byte == 0 and is_worker_prim):
@@ -22055,7 +22058,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if cur_blk_off > 256 * 1024 and not cur_blk_ready_or_active:
                 align_end = min(eff_end, (cur_blk_idx + 1) * LRU_BLOCK_SIZE - 1)
                 if align_end < eff_end:
-                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
+                    pf_resume = min(6, sess.lookahead_blocks()) if is_resume_init else sess.lookahead_blocks()
+                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=pf_resume, max_end=max_pf_end, epoch=fg_epoch)
                 n_prefix_parts = sess.compute_parallel_parts(align_end - cur_pos + 1, max_parts=3 if sess.is_heavy_4k() else 6, min_chunk=128 * 1024, primary_seek=seek_upstream)
                 if n_prefix_parts > 1:
                     prefix_chunks = 0
@@ -24333,6 +24337,8 @@ def _prepare_play_target(body, srv_port=None):
                 proxy_url += f"&sid={urllib.parse.quote(sid_val, safe='')}"
             if base_off or sub_sz is not None or cm:
                 proxy_url += f"&off={base_off}&sz={sub_sz or 0}&cm={cm}"
+            if start_sec > 2:
+                proxy_url += "&resume=1"
             final_target = proxy_url
 
     if not active_quality_label:

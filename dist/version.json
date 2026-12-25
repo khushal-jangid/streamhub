@@ -1,15 +1,15 @@
 {
-    "version": "7",
-    "apk_version": "7",
+    "version": "8",
+    "apk_version": "8",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.11/StreamHub.apk",
-    "apk_sha256": "d6fc2998065909c3da56d09c3e1b70798a6e62dad3038a6057bca840a8a37a03",
-    "apk_size_bytes": 82353427,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v7/streamhub_app.py",
-    "py_sha256": "4c0f9bd968a4c5b93cb5de7f1d0cdd68f4147749fe147994d8d8cff2c5bee36d",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v8/StreamHub.apk",
+    "apk_sha256": "2612136a45127d73abe9f7992125f42cd9f4aa425eb80220ff062fe89569fc1c",
+    "apk_size_bytes": 82363683,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v8/streamhub_app.py",
+    "py_sha256": "198e23e9e7487bc8b233d9f5f4890dcbb93878778e15ef4f4640374d0c6d6fc2",
     "min_apk_version_code": 56,
-    "notes": "v7: Benchmark-backed 4K jitter fixes \u2014 stops downgrading seekable R2 (falsely capped at 350KB/s) to 2-socket workers or unseekable Google CDN, caps single-host R2 at sweet-spot 16 sockets (avoids 20-socket collapse from 3.24 -> 1.58 MB/s) while allowing 20 on multi-host R2 (4.57 MB/s), requires 2 consecutive dips before backing off (floor=12 on 4K R2), disables Android _DiskRingCache flash I/O, restores 0.45 healthy mirror cutoff, and restores 7.5s idle / 3.8s TTFB grace above live R2 p50/max block times. Instant OTA for v4.0.9+."
+    "notes": "v8: Full Android APK + OTA update fixing 4K & resume jitter \u2014 skips byte-0 16-20 socket prefetch storm on resume (&resume=1), removes forced MediaCodec async queueing, disables forced display refresh-rate switching, raises 4K ExoPlayer forPlaybackMs to 3.5s & LibVLC default caching to 4.5s (without --drop-late-frames), and tightens auto LibVLC handoff to sustained stutter only (>=30 frames or 3 bursts, 4s post-seek grace). Includes v5-v7 fixes + 7-Day Free Trial (HD). Windows EXE remains v3.2.0."
 }
