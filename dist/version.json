@@ -1,15 +1,15 @@
 {
-    "version": "14",
-    "apk_version": "14",
+    "version": "15",
+    "apk_version": "15",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v14/StreamHub.apk",
-    "apk_sha256": "87746fc3826535f4a1056f1c57c745136ac5a0a8ecff603b9b4a7346e3a2ad5f",
-    "apk_size_bytes": 82391335,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v14/streamhub_app.py",
-    "py_sha256": "9b61a82380a6653775b0261c21c8021a682b66c1907c7d5d4cc58adc9d8c1562",
-    "min_apk_version_code": 63,
-    "notes": "v14: Exact Red Rounded redesign of Settings, Plans & Pricing (vertical radio stack with \u2713/\u2715), Alerts & Safety (subtitles, Change PIN, Biometric App Lock), NEW dedicated VIP Access & Orders page (Restore Key / Order Status tabs, Instant Sync, Google Passwords restore, Pending/Approved + Invoice), and NEW Profile page (Who's Watching? multi-profile switcher + Add, Membership card + progress bar, My List & Saved stats, quick settings rows) with unified Inter/DM Sans typography & pure #0D0D0F/#16161A/#E50914 palette."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v15/StreamHub.apk",
+    "apk_sha256": "f19a33f371958d82d6efcb891de494fdff6f484063e1a6bb7d76f856aee3e10b",
+    "apk_size_bytes": 82398103,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v15/streamhub_app.py",
+    "py_sha256": "57b83ce24b797a517b10f8d92a46f95274aedc609770a2b9457dddbc43f7e2f0",
+    "min_apk_version_code": 64,
+    "notes": "v15: True Per-Profile Isolation + Working In-App Profile Sheets + Airy Settings Spacing! Creating a new profile starts 100% fresh (separate history, My List, saved clips, and playback_progress_<id>.json). Replaces WebView-blocked prompt()/confirm() with sleek in-app sheets (Create Profile with Kids toggle & colors, My List viewer, Saved Moments, Kids PIN check, Sign Out confirm), and adds generous airy breathing room + inset dividers across Settings & sub-pages."
 }

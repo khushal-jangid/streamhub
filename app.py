@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "14"
+APP_VERSION = "15"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5239,24 +5239,66 @@ def vlc_remote_call(cmd=None, val=None):
 _PROGRESS_LOCK = threading.Lock()
 _PROGRESS_DATA = None
 
-def _read_progress_disk():
-    global _PROGRESS_DATA
-    with _PROGRESS_LOCK:
-        if _PROGRESS_DATA is not None:
-            return dict(_PROGRESS_DATA)
-        try:
-            if os.path.exists(_PROGRESS_FILE):
-                with open(_PROGRESS_FILE, 'r', encoding='utf-8') as f:
-                    raw = json.load(f)
-                if isinstance(raw, dict):
-                    _PROGRESS_DATA = raw
-                    return dict(_PROGRESS_DATA)
-        except Exception:
-            pass
-        _PROGRESS_DATA = {}
-        return {}
+_PROGRESS_DATA_BY_PROFILE = {}
 
-def _write_progress_disk(data):
+def _active_profile_id_safe():
+    try:
+        cfg = _load_app_config()
+        raw = str(cfg.get("active_profile_id") or "main").strip()
+        clean = "".join(ch for ch in raw if ch.isalnum() or ch in ("_", "-"))[:24]
+        return clean or "main"
+    except Exception:
+        return "main"
+
+def _progress_file_for(pid=None):
+    p = pid if pid else _active_profile_id_safe()
+    if p == "main":
+        return _PROGRESS_FILE
+    return os.path.join(_APP_DATA_DIR, f"playback_progress_{p}.json")
+
+def _read_progress_disk(pid=None):
+    global _PROGRESS_DATA
+    p = pid if pid else _active_profile_id_safe()
+    pf = _progress_file_for(p)
+    with _PROGRESS_LOCK:
+        if p in _PROGRESS_DATA_BY_PROFILE and isinstance(_PROGRESS_DATA_BY_PROFILE[p], dict):
+            if p == "main":
+                _PROGRESS_DATA = _PROGRESS_DATA_BY_PROFILE[p]
+            return _PROGRESS_DATA_BY_PROFILE[p]
+        data = {}
+        try:
+            if os.path.exists(pf):
+                with open(pf, 'r', encoding='utf-8') as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    data = loaded
+        except Exception:
+            data = {}
+        _PROGRESS_DATA_BY_PROFILE[p] = data
+        if p == "main":
+            _PROGRESS_DATA = data
+        return data
+
+def _write_progress_disk(data, pid=None):
+    p = pid if pid else _active_profile_id_safe()
+    pf = _progress_file_for(p)
+    try:
+        os.makedirs(os.path.dirname(pf), exist_ok=True)
+        trimmed = dict(sorted(
+            ((k, v) for k, v in (data or {}).items() if isinstance(v, dict)),
+            key=lambda kv: float(kv[1].get('updated_at', 0)),
+            reverse=True
+        )[:120])
+        tmp = pf + ".tmp"
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(trimmed, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, pf)
+        _PROGRESS_DATA_BY_PROFILE[p] = trimmed
+        return trimmed
+    except Exception:
+        return data
+
+def _unused_orig_write_progress_disk(data):
     try:
         items = sorted(data.items(), key=lambda kv: kv[1].get('updated_at', 0), reverse=True)[:200]
         trimmed = dict(items)
@@ -5297,28 +5339,37 @@ def save_playback_progress(payload):
         "sid": str(payload.get('sid', '') or ''),
         "updated_at": time.time(),
     }
-    data = _read_progress_disk()
+    pid = str(payload.get('profile_id') or '').strip() or _active_profile_id_safe()
+    pid = "".join(ch for ch in pid if ch.isalnum() or ch in ("_", "-"))[:24] or "main"
+    data = _read_progress_disk(pid)
     with _PROGRESS_LOCK:
-        if _PROGRESS_DATA is None:
-            _PROGRESS_DATA = data
-        _PROGRESS_DATA[key] = rec
+        cur_map = dict(data or {})
+        cur_map[key] = rec
         if parent_key and parent_key != key:
             parent_rec = dict(rec)
             parent_rec["key"] = parent_key
             parent_rec["active_ep_key"] = key
-            _PROGRESS_DATA[parent_key] = parent_rec
-        _PROGRESS_DATA = _write_progress_disk(_PROGRESS_DATA)
+            cur_map[parent_key] = parent_rec
+        saved = _write_progress_disk(cur_map, pid)
+        _PROGRESS_DATA_BY_PROFILE[pid] = saved
+        if pid == "main":
+            _PROGRESS_DATA = saved
     return rec
 
-def delete_playback_progress(key=None):
+def delete_playback_progress(key=None, pid=None):
     global _PROGRESS_DATA
-    _read_progress_disk()
+    p = str(pid or '').strip() or _active_profile_id_safe()
+    p = "".join(ch for ch in p if ch.isalnum() or ch in ("_", "-"))[:24] or "main"
+    cur_map = dict(_read_progress_disk(p) or {})
     with _PROGRESS_LOCK:
         if key:
-            _PROGRESS_DATA.pop(key, None)
+            cur_map.pop(key, None)
         else:
-            _PROGRESS_DATA = {}
-        _PROGRESS_DATA = _write_progress_disk(_PROGRESS_DATA)
+            cur_map = {}
+        saved = _write_progress_disk(cur_map, p)
+        _PROGRESS_DATA_BY_PROFILE[p] = saved
+        if p == "main":
+            _PROGRESS_DATA = saved
 
 _SUB_DIR = os.path.join(tempfile.gettempdir(), "streamhub_subs")
 _SUB_LOCK = threading.Lock()
@@ -12418,6 +12469,145 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 }
 .sh-v14-link-restore:hover { color: #f4f4f5; }
 
+
+/* === StreamHub v15: Airy Developer-Grade Spacing & Native Modal Sheets === */
+.sh-v14-head {
+    margin: 14px 18px 8px !important;
+    padding: 9px 12px !important;
+}
+.sh-v14-body {
+    padding: 16px 18px calc(128px + env(safe-area-inset-bottom)) !important;
+    gap: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+}
+.sh-v15-prof-row-card {
+    width: 100%; display: flex; align-items: center; gap: 14px;
+    padding: 16px 18px; border-radius: 24px; margin-bottom: 16px;
+    background: #16161a; border: 1px solid #27272e; color: #f4f4f5; cursor: pointer;
+}
+.sh-v15-av-sm {
+    width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+    background: #e50914; color: #fff; font-weight: 600; font-size: 1.05rem;
+    display: grid; place-items: center;
+}
+.sh-v14-plan-banner {
+    padding: 18px 20px !important;
+    border-radius: 24px !important;
+    margin-bottom: 24px !important;
+    gap: 14px !important;
+}
+.sh-v14-sec-lbl {
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.08em !important;
+    color: #8b8b96 !important;
+    margin: 22px 0 10px 10px !important;
+}
+.sh-v14-body > .sh-v14-sec-lbl:first-of-type { margin-top: 4px !important; }
+.sh-v14-ico-sec {
+    margin: 22px 0 10px 6px !important;
+}
+.sh-v14-group {
+    border-radius: 24px !important;
+    margin-bottom: 4px !important;
+    overflow: hidden !important;
+}
+.sh-v14-row {
+    min-height: 60px !important;
+    padding: 15px 18px !important;
+    gap: 14px !important;
+    position: relative !important;
+    border-bottom: none !important;
+}
+.sh-v14-row:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 64px;
+    right: 18px;
+    bottom: 0;
+    height: 1px;
+    background: #23232b;
+}
+.sh-v14-ico {
+    width: 34px !important;
+    height: 34px !important;
+}
+.sh-v14-row-title {
+    font-size: 0.93rem !important;
+    line-height: 1.3 !important;
+}
+.sh-v14-row-val {
+    font-size: 0.79rem !important;
+    margin-right: 2px !important;
+    flex-shrink: 0 !important;
+}
+.sh-v14-card {
+    padding: 20px !important;
+    border-radius: 24px !important;
+    margin-bottom: 18px !important;
+}
+.sh-v14-card-list {
+    padding: 6px 20px !important;
+}
+.sh-v14-switch-row {
+    padding: 16px 0 !important;
+    gap: 16px !important;
+}
+.sh-v14-signout {
+    margin-top: 26px !important;
+    min-height: 50px !important;
+}
+.sh-v14-footer-ver {
+    margin-top: 12px !important;
+    padding-bottom: 8px !important;
+}
+.sh-v14-tab-seg { margin-bottom: 20px !important; }
+.sh-v14-avatars { gap: 18px !important; padding: 6px 2px 6px !important; }
+.sh-v14-av-circle { width: 62px !important; height: 62px !important; }
+.sh-v14-stat-btn {
+    padding: 16px 14px !important;
+    margin-bottom: 18px !important;
+}
+
+/* Native-feel bottom/center modal sheets */
+.sh-v15-modal-bg {
+    display: none; position: fixed; inset: 0; z-index: 260;
+    background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    align-items: center; justify-content: center; padding: 20px;
+}
+.sh-v15-modal-bg.open { display: flex; animation: shV12OverlayFadeIn 0.18s ease both; }
+.sh-v15-sheet {
+    width: 100%; max-width: 400px; border-radius: 28px; padding: 24px 22px;
+    background: #16161a; border: 1px solid #2b2b34;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    animation: shV11StepIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sh-v15-sheet-title { font-size: 1.15rem; font-weight: 600; color: #f4f4f5; margin-bottom: 6px; }
+.sh-v15-sheet-sub { font-size: 0.82rem; color: #9a9aa2; line-height: 1.45; margin-bottom: 18px; }
+.sh-v15-input {
+    width: 100%; padding: 13px 16px; border-radius: 16px; border: 1px solid #32323d;
+    background: #0d0d0f; color: #f4f4f5; font-size: 0.94rem; outline: none;
+}
+.sh-v15-input:focus { border-color: #e50914; }
+.sh-v15-colors { display: flex; gap: 12px; margin-top: 14px; }
+.sh-v15-cdot {
+    width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;
+}
+.sh-v15-cdot.active { border-color: #ffffff; transform: scale(1.12); }
+.sh-v15-btn-ghost {
+    flex: 1; min-height: 46px; border-radius: 999px; border: 1px solid #343440;
+    background: transparent; color: #e4e4e7; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+}
+.sh-v15-btn-red {
+    flex: 1; min-height: 46px; border-radius: 999px; border: none;
+    background: #e50914; color: #ffffff; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+}
+.sh-v15-list-row {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+    border-radius: 18px; background: #1f1f25; border: 1px solid #2b2b34; cursor: pointer;
+}
+
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -13076,6 +13266,15 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             <span style="width:36px;flex-shrink:0;"></span>
         </div>
         <div class="settings-body sh-v14-body">
+            <button type="button" class="sh-v15-prof-row-card" onclick="openSettingsSubPage('profilePageModal')">
+                <span class="sh-v15-av-sm" id="settingsHeadAvatar">K</span>
+                <div style="flex:1;min-width:0;text-align:left;">
+                    <div id="settingsProfileName" style="font-size:0.96rem;font-weight:600;color:#f4f4f5;">Khushal</div>
+                    <div id="settingsHeadSub" style="font-size:0.78rem;color:#9a9aa2;margin-top:3px;">Active profile &bull; StreamHub v15</div>
+                </div>
+                <span class="sh-v14-chev">&#8250;</span>
+            </button>
+
             <div class="sh-v14-plan-banner" id="settingsVipCard">
                 <div style="min-width:0;flex:1;">
                     <div class="sh-v14-plan-title" id="settingsVipTitle">7-Day Free Trial &bull; HD</div>
@@ -13139,7 +13338,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 <button type="button" class="sh-v14-row" onclick="openUpdateModal(true)">
                     <span class="sh-v14-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg></span>
                     <span class="sh-v14-row-title">Updates &amp; Diagnostics</span>
-                    <span class="sh-v14-row-val" id="settingsUpdateBadge">v14 &bull; Up to date</span>
+                    <span class="sh-v14-row-val" id="settingsUpdateBadge">v15 &bull; Up to date</span>
                     <span class="sh-v14-chev">&#8250;</span>
                 </button>
                 <button type="button" class="sh-v14-row" onclick="clearAppCacheUi()">
@@ -13179,7 +13378,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             </div>
 
             <button type="button" class="sh-v14-signout" onclick="confirmSignOutSession()">Sign Out</button>
-            <div class="sh-v14-footer-ver">StreamHub v14 &bull; Android</div>
+            <div class="sh-v14-footer-ver">StreamHub v15 &bull; Android</div>
         </div>
     </div>
 </div>
@@ -13503,7 +13702,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 <button type="button" class="sh-v14-row" onclick="openUpdateModal(true)">
                     <span class="sh-v14-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="2"/></svg></span>
                     <span class="sh-v14-row-title">Check App Updates</span>
-                    <span class="sh-v14-row-val">v14 &bull; Latest</span>
+                    <span class="sh-v14-row-val">v15 &bull; Latest</span>
                     <span class="sh-v14-chev">&#8250;</span>
                 </button>
             </div>
@@ -13833,7 +14032,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
                     <div class="sh-v13-app-badge">S</div>
                     <div style="flex:1;min-width:0;">
-                        <div style="font-size:1.05rem;font-weight:800;color:#fff;">StreamHub Android v13</div>
+                        <div style="font-size:1.05rem;font-weight:800;color:#fff;">StreamHub Android v15</div>
                         <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
                             <span class="sh-upd-badge-pill" id="updCardPill">Up to date</span>
                             <span id="updateMetaLine" style="font-size:0.74rem;color:#9a9aa2;">Checking version...</span>
@@ -14802,14 +15001,30 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         }, typeof onClick === 'function' ? 6000 : 3200);
     }
 
+    const _SH_PROFILE_SCOPED_KEYS = {
+        '4kmovie_history': 1,
+        '4kmovie_favs': 1,
+        'streamhub_progress': 1,
+        'sh_saved_moments': 1
+    };
+    function _shActivePid() {
+        try {
+            if (typeof _v14ActiveProfileId === 'string' && _v14ActiveProfileId) return _v14ActiveProfileId;
+            return localStorage.getItem('sh_active_profile') || 'main';
+        } catch (e) { return 'main'; }
+    }
+    function _shScopedKey(key) {
+        const pid = _shActivePid();
+        return (pid !== 'main' && _SH_PROFILE_SCOPED_KEYS[key]) ? (key + '__' + pid) : key;
+    }
     function readStore(key, fallback) {
         try {
-            const raw = localStorage.getItem(key);
+            const raw = localStorage.getItem(_shScopedKey(key));
             return raw ? JSON.parse(raw) : fallback;
         } catch (e) { return fallback; }
     }
     function writeStore(key, val) {
-        try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+        try { localStorage.setItem(_shScopedKey(key), JSON.stringify(val)); } catch (e) {}
     }
     function getItemKey(item) {
         return (item && (item.permalink || item.url || item.sid || item.title)) || '';
@@ -14949,12 +15164,13 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
     async function syncProgressFromServer() {
         const local = readStore('streamhub_progress', {});
-        if (local && typeof local === 'object') progressMap = local;
+        progressMap = (local && typeof local === 'object') ? local : {};
         try {
-            const resp = await fetch('/api/progress');
+            const pid = encodeURIComponent(_shActivePid());
+            const resp = await fetch('/api/progress?profile_id=' + pid);
             const data = await resp.json();
             if (data && data.items && typeof data.items === 'object') {
-                progressMap = Object.assign({}, progressMap, data.items);
+                progressMap = Object.assign({}, data.items);
                 writeStore('streamhub_progress', progressMap);
             }
         } catch (e) {}
@@ -18529,7 +18745,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         const profNmEl = document.getElementById('settingsProfileName');
         if (profNmEl) profNmEl.textContent = nm;
         const hdSub = document.getElementById('settingsHeadSub');
-        if (hdSub) hdSub.textContent = `Audio: ${lg} • App v${userSettingsState.version || '13'}`;
+        if (hdSub) hdSub.textContent = `Audio: ${lg} • App v${userSettingsState.version || '15'}`;
         const mProf = document.getElementById('menuSubProfile');
         if (mProf) mProf.textContent = `${nm} • Audio: ${lg}`;
         const nmInp = document.getElementById('setProfileName');
@@ -22476,22 +22692,22 @@ function openHelpSupport() {
         openRemoteSupportUrl();
         return;
     }
-    const mail = 'mailto:streamhub842@gmail.com?subject=' + encodeURIComponent('StreamHub Support (v13)');
+    const mail = 'mailto:streamhub842@gmail.com?subject=' + encodeURIComponent('StreamHub Support (v15)');
     if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openEmailComposer === 'function') window.StreamHubAndroid.openEmailComposer(mail);
     else window.location.href = mail;
 }
 
 function reportPlaybackIssueEmail() {
     const did = (typeof vipState !== 'undefined' && vipState.device_id) || 'N/A';
-    const body = `App: StreamHub Android v13\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nDevice ID: ${did}\n\nMovie / Issue:\n`;
-    const mail = `mailto:streamhub842@gmail.com?subject=${encodeURIComponent('Playback Issue - StreamHub v13')}&body=${encodeURIComponent(body)}`;
+    const body = `App: StreamHub Android v15\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nDevice ID: ${did}\n\nMovie / Issue:\n`;
+    const mail = `mailto:streamhub842@gmail.com?subject=${encodeURIComponent('Playback Issue - StreamHub v15')}&body=${encodeURIComponent(body)}`;
     if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openEmailComposer === 'function') window.StreamHubAndroid.openEmailComposer(mail);
     else window.location.href = mail;
 }
 
 function shareDebugLogs() {
     const did = (typeof vipState !== 'undefined' && vipState.device_id) || 'N/A';
-    const report = `StreamHub v13 Diagnostics\nDevice ID: ${did}\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nQuality: ${userSettingsState?.download_prefs?.stream_quality || 'auto'}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nTime: ${new Date().toISOString()}`;
+    const report = `StreamHub v15 Diagnostics\nDevice ID: ${did}\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nQuality: ${userSettingsState?.download_prefs?.stream_quality || 'auto'}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nTime: ${new Date().toISOString()}`;
     if (window.StreamHubAndroid && typeof window.StreamHubAndroid.shareText === 'function') window.StreamHubAndroid.shareText('StreamHub Debug Logs', report);
     else copyTextFallback(report, 'Debug logs copied');
 }
@@ -22740,6 +22956,252 @@ if (typeof saveAlertSafetyPrefs === 'function') {
             notif_downloads: chk('alNotifDl'), notif_maintenance: chk('alNotifMaint'),
             app_lock: chk('alAppLock'), save_vip_google: chk('alSaveGoogle')
         }}, 'Safety preferences saved');
+    };
+}
+</script>
+
+<!-- v15 Native-Feel In-App Sheets (Replaces broken WebView prompt()/confirm()) -->
+<div class="sh-v15-modal-bg" id="addProfileSheet" onclick="if(event.target===this) closeV15Sheet('addProfileSheet')">
+    <div class="sh-v15-sheet">
+        <div class="sh-v15-sheet-title">Create New Profile</div>
+        <div class="sh-v15-sheet-sub">Starts completely fresh — empty history, watchlist &amp; continue watching.</div>
+        <input type="text" id="newProfNameInput" class="sh-v15-input" maxlength="16" placeholder="Profile name (e.g. Rahul, Mom)" autocomplete="off">
+        <label class="sh-v14-switch-row last" style="margin-top:12px;">
+            <div>
+                <div class="sh-v14-sw-t">Kids Profile</div>
+                <div class="sh-v14-sw-s">Protected by your Kids 4-digit PIN</div>
+            </div>
+            <input type="checkbox" id="newProfIsKids">
+        </label>
+        <div class="sh-v15-colors" id="newProfColors">
+            <button type="button" class="sh-v15-cdot active" data-c="#e50914" style="background:#e50914;" onclick="pickNewProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#2563eb" style="background:#2563eb;" onclick="pickNewProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#16a34a" style="background:#16a34a;" onclick="pickNewProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#d97706" style="background:#d97706;" onclick="pickNewProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#52525b" style="background:#52525b;" onclick="pickNewProfColor(this)"></button>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:20px;">
+            <button type="button" class="sh-v15-btn-ghost" onclick="closeV15Sheet('addProfileSheet')">Cancel</button>
+            <button type="button" class="sh-v15-btn-red" onclick="confirmCreateProfile()">Create Profile</button>
+        </div>
+    </div>
+</div>
+
+<div class="sh-v15-modal-bg" id="myListSheet" onclick="if(event.target===this) closeV15Sheet('myListSheet')">
+    <div class="sh-v15-sheet" style="max-height:78vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div class="sh-v15-sheet-title" style="margin:0;">My List</div>
+            <button type="button" class="sh-v14-sm-pill" onclick="closeV15Sheet('myListSheet')">Close</button>
+        </div>
+        <div id="myListSheetBody" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+</div>
+
+<div class="sh-v15-modal-bg" id="savedMomentsSheet" onclick="if(event.target===this) closeV15Sheet('savedMomentsSheet')">
+    <div class="sh-v15-sheet" style="max-height:78vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div class="sh-v15-sheet-title" style="margin:0;">Saved Moments</div>
+            <button type="button" class="sh-v14-sm-pill" onclick="closeV15Sheet('savedMomentsSheet')">Close</button>
+        </div>
+        <div id="savedMomentsSheetBody" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+</div>
+
+<div class="sh-v15-modal-bg" id="confirmSignOutSheet" onclick="if(event.target===this) closeV15Sheet('confirmSignOutSheet')">
+    <div class="sh-v15-sheet">
+        <div class="sh-v15-sheet-title">Lock VIP Session?</div>
+        <div class="sh-v15-sheet-sub">Your offline downloads, profiles, and watch history will stay safe on this device.</div>
+        <div style="display:flex;gap:10px;margin-top:20px;">
+            <button type="button" class="sh-v15-btn-ghost" onclick="closeV15Sheet('confirmSignOutSheet')">Cancel</button>
+            <button type="button" class="sh-v15-btn-red" onclick="doSignOutSessionNow()">Sign Out</button>
+        </div>
+    </div>
+</div>
+
+<div class="sh-v15-modal-bg" id="kidsPinSheet" onclick="if(event.target===this) closeV15Sheet('kidsPinSheet')">
+    <div class="sh-v15-sheet">
+        <div class="sh-v15-sheet-title">Enter Kids PIN</div>
+        <div class="sh-v15-sheet-sub">Enter your 4-digit PIN to switch out of the Kids profile.</div>
+        <input type="password" inputmode="numeric" maxlength="4" id="kidsPinUnlockInput" class="sh-v15-input" placeholder="••••" style="text-align:center;font-size:1.35rem;letter-spacing:0.4em;">
+        <div id="kidsPinUnlockErr" style="color:#ff5a64;font-size:0.78rem;margin-top:8px;display:none;">Incorrect PIN</div>
+        <div style="display:flex;gap:10px;margin-top:18px;">
+            <button type="button" class="sh-v15-btn-ghost" onclick="closeV15Sheet('kidsPinSheet')">Cancel</button>
+            <button type="button" class="sh-v15-btn-red" onclick="submitKidsPinSwitch()">Unlock</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/* StreamHub v15: True Per-Profile Isolation & Native In-App Sheets */
+let _newProfColor = '#e50914';
+let _pendingSwitchPid = '';
+
+function openV15Sheet(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('open');
+}
+function closeV15Sheet(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
+}
+function pickNewProfColor(btn) {
+    _newProfColor = btn.dataset.c || '#e50914';
+    document.querySelectorAll('#newProfColors .sh-v15-cdot').forEach(b => b.classList.toggle('active', b === btn));
+}
+
+/* Override Add Profile to open clean in-app sheet (Android WebView breaks window.prompt()) */
+addNewProfilePrompt = function() {
+    if (_v14Profiles.length >= 6) { showToast('Maximum 6 profiles allowed', 'err'); return; }
+    const inp = document.getElementById('newProfNameInput');
+    if (inp) inp.value = '';
+    const kc = document.getElementById('newProfIsKids');
+    if (kc) kc.checked = false;
+    openV15Sheet('addProfileSheet');
+    setTimeout(() => { if (inp) inp.focus(); }, 180);
+};
+
+async function confirmCreateProfile() {
+    const inp = document.getElementById('newProfNameInput');
+    const nm = (inp ? inp.value : '').trim().slice(0, 16);
+    if (!nm) { showToast('Enter a profile name first', 'err'); return; }
+    const isKids = Boolean(document.getElementById('newProfIsKids')?.checked) || /\bkids?\b/i.test(nm);
+    const id = 'p_' + Date.now().toString(36).slice(-5) + '_' + Math.floor(Math.random() * 90 + 10);
+    _v14Profiles.push({ id, name: nm, is_kids: isKids, color: _newProfColor });
+    closeV15Sheet('addProfileSheet');
+    await _applyActiveProfileSwitch(id, true, `Created fresh profile: ${nm}`);
+}
+
+/* Override Profile switcher with Kids PIN guard & TRUE data isolation */
+switchUserProfile = async function(pid) {
+    if (pid === _v14ActiveProfileId) return;
+    const curProf = _v14Profiles.find(x => x.id === _v14ActiveProfileId);
+    if (curProf && curProf.is_kids && _v13Alerts && _v13Alerts.kids_pin_enabled && _v13Alerts.has_kids_pin) {
+        _pendingSwitchPid = pid;
+        const inp = document.getElementById('kidsPinUnlockInput');
+        if (inp) inp.value = '';
+        const err = document.getElementById('kidsPinUnlockErr');
+        if (err) err.style.display = 'none';
+        openV15Sheet('kidsPinSheet');
+        setTimeout(() => { if (inp) inp.focus(); }, 180);
+        return;
+    }
+    const target = _v14Profiles.find(x => x.id === pid);
+    await _applyActiveProfileSwitch(pid, false, target ? `Switched to ${target.name}` : 'Profile switched');
+};
+
+async function submitKidsPinSwitch() {
+    const pin = (document.getElementById('kidsPinUnlockInput')?.value || '').replace(/\D/g, '');
+    const err = document.getElementById('kidsPinUnlockErr');
+    try {
+        const r = await fetch('/api/profiles/verify_pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+        const d = await r.json();
+        if (!d || !d.ok) {
+            if (err) err.style.display = 'block';
+            return;
+        }
+        closeV15Sheet('kidsPinSheet');
+        if (_pendingSwitchPid) {
+            const target = _v14Profiles.find(x => x.id === _pendingSwitchPid);
+            await _applyActiveProfileSwitch(_pendingSwitchPid, false, target ? `Switched to ${target.name}` : 'Profile switched');
+            _pendingSwitchPid = '';
+        }
+    } catch (e) { if (err) err.style.display = 'block'; }
+}
+
+async function _applyActiveProfileSwitch(pid, saveList, toastMsg) {
+    const target = _v14Profiles.find(x => x.id === pid);
+    if (!target) return;
+    _v14ActiveProfileId = pid;
+    try { localStorage.setItem('sh_active_profile', pid); } catch (e) {}
+    if (saveList) {
+        // Ensure brand-new profile starts 100% EMPTY with zero recent items!
+        try {
+            localStorage.removeItem('4kmovie_history__' + pid);
+            localStorage.removeItem('4kmovie_favs__' + pid);
+            localStorage.removeItem('streamhub_progress__' + pid);
+            localStorage.removeItem('sh_saved_moments__' + pid);
+        } catch (e) {}
+    }
+    const payload = { active_profile_id: pid, profile: { name: target.name } };
+    if (saveList) payload.profiles = _v14Profiles;
+    await _postV13Settings(payload, toastMsg);
+    // Reset in-memory progress and immediately re-sync ONLY this profile's data!
+    if (typeof progressMap !== 'undefined') progressMap = {};
+    if (typeof syncProgressFromServer === 'function') await syncProgressFromServer();
+    if (typeof renderLibraryShelf === 'function') renderLibraryShelf();
+    _syncV15ProfileBadges();
+}
+
+function _syncV15ProfileBadges() {
+    const active = _v14Profiles.find(x => x.id === _v14ActiveProfileId) || _v14Profiles[0];
+    const nm = (active && active.name) || 'Khushal';
+    const ini = nm.slice(0, 1).toUpperCase();
+    const av = document.getElementById('settingsHeadAvatar');
+    if (av) { av.textContent = ini; av.style.background = (active && active.color) || '#e50914'; }
+    const sn = document.getElementById('settingsProfileName');
+    if (sn) sn.textContent = nm;
+    const ss = document.getElementById('settingsHeadSub');
+    if (ss) ss.textContent = `${active && active.is_kids ? 'Kids Profile' : 'Active profile'} • StreamHub v15`;
+    if (typeof renderV14ProfileCard === 'function') renderV14ProfileCard();
+}
+
+/* Override My List & Saved Moments to open crisp dedicated sheets */
+openMyListFromProfile = function() {
+    const favs = typeof readStore === 'function' ? readStore('4kmovie_favs', []) : [];
+    const body = document.getElementById('myListSheetBody');
+    if (body) {
+        if (!favs.length) {
+            body.innerHTML = '<div style="text-align:center;color:#9a9aa2;font-size:0.86rem;padding:24px 8px;">Your watchlist is empty for this profile. Tap + List on any movie to save it here.</div>';
+        } else {
+            body.innerHTML = favs.map((m, idx) => `<div class="sh-v15-list-row" onclick="closeV15Sheet('myListSheet'); closeAllSettingsPages(); openMovieDetailPage(readStore('4kmovie_favs',[])[${idx}]);">
+                <div style="width:42px;height:56px;border-radius:10px;background:#27272e;overflow:hidden;flex-shrink:0;">${m.thumbnail ? `<img src="${esc(m.thumbnail)}" style="width:100%;height:100%;object-fit:cover;">` : ''}</div>
+                <div style="flex:1;min-width:0;">
+                    <div style="font-size:0.9rem;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.title || 'Movie')}</div>
+                    <div style="font-size:0.74rem;color:#9a9aa2;margin-top:2px;">${esc(m.badges || m.card_tag || 'Saved')}</div>
+                </div>
+                <span class="sh-v14-chev">&#8250;</span>
+            </div>`).join('');
+        }
+    }
+    openV15Sheet('myListSheet');
+};
+
+openSavedMomentsModal = function() {
+    const moms = typeof readStore === 'function' ? readStore('sh_saved_moments', []) : [];
+    const body = document.getElementById('savedMomentsSheetBody');
+    if (body) {
+        if (!moms.length) {
+            body.innerHTML = '<div style="text-align:center;color:#9a9aa2;font-size:0.86rem;padding:24px 8px;">No saved clips yet for this profile.</div>';
+        } else {
+            body.innerHTML = moms.map(m => `<div class="sh-v15-list-row">
+                <div style="flex:1;min-width:0;">
+                    <div style="font-size:0.88rem;font-weight:600;color:#fff;">${esc(m.title || 'Saved Clip')}</div>
+                    <div style="font-size:0.74rem;color:#9a9aa2;margin-top:2px;">${esc(m.time_label || '')}</div>
+                </div>
+            </div>`).join('');
+        }
+    }
+    openV15Sheet('savedMomentsSheet');
+};
+
+/* Override Sign Out to use crisp in-app sheet instead of browser confirm() */
+confirmSignOutSession = function() { openV15Sheet('confirmSignOutSheet'); };
+function doSignOutSessionNow() {
+    closeV15Sheet('confirmSignOutSheet');
+    if (typeof lockVipForTest === 'function') lockVipForTest();
+}
+
+/* Restore active profile ID from localStorage immediately on boot */
+try {
+    const savedPid = localStorage.getItem('sh_active_profile');
+    if (savedPid) _v14ActiveProfileId = savedPid;
+} catch (e) {}
+
+const _v14RenderWrap = typeof renderV13SettingsUi === 'function' ? renderV13SettingsUi : null;
+if (_v14RenderWrap) {
+    renderV13SettingsUi = function(d) {
+        _v14RenderWrap(d);
+        _syncV15ProfileBadges();
     };
 }
 </script>
@@ -24042,7 +24504,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         # Saved Playback Progress Store API
         if path == '/api/progress':
             key = qp.get('key', [''])[0].strip()
-            items = _read_progress_disk()
+            req_pid = qp.get('profile_id', [''])[0].strip() or None
+            items = _read_progress_disk(req_pid)
             if key:
                 self._json({"success": True, "item": items.get(key)})
             else:
@@ -24681,10 +25144,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             try:
                 body = json.loads(raw_body.decode('utf-8'))
                 if body.get('clear_all'):
-                    delete_playback_progress(None)
+                    delete_playback_progress(None, body.get('profile_id'))
                     self._json({"success": True})
                 elif body.get('delete') and body.get('key'):
-                    delete_playback_progress(str(body.get('key')))
+                    delete_playback_progress(str(body.get('key')), body.get('profile_id'))
                     self._json({"success": True})
                 else:
                     rec = save_playback_progress(body)
@@ -24766,6 +25229,19 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         if self.path == '/api/diagnostics/speedtest':
             self._json(run_diagnostics_speedtest())
+            return
+
+        if self.path == '/api/profiles/verify_pin':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                pin_in = "".join(ch for ch in str(body.get('pin') or '') if ch.isdigit())
+                al_cfg = (_load_app_config().get("alert_safety_prefs") or {})
+                saved_pin = str(al_cfg.get("kids_pin") or "").strip()
+                enabled = bool(al_cfg.get("kids_pin_enabled", False)) and bool(saved_pin)
+                ok = (not enabled) or (pin_in == saved_pin)
+                self._json({"success": True, "ok": ok, "required": enabled})
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
             return
 
         if self.path == '/api/debrid/test':

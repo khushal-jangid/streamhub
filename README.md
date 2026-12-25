@@ -47,11 +47,11 @@
 
 ---
 
-## 🚀 What's New in `v14`
+## 🚀 What's New in `v15`
 
-- **Exact 5-Screen Red Rounded Redesign (`#0D0D0F` / `#16161A` / `#27272E` / `#E50914`, `Inter / DM Sans`):** Unified font weights (`500/600/700`) and clean matte dark Cinema Red styling across **Settings** (`STREAMING / ACCOUNT / APP & SUPPORT` with inline right values & `Sign Out`), **Plans & Pricing** (vertical radio-select rounded-3xl cards with `Most Popular` red pill, strikethrough MRP, explicit `✓ / ✕` list, and `Have a VIP key? Restore here`), and **Alerts & Safety** (descriptions, `Change PIN`, `Biometric App Lock` toggle, red `Clear Watch History`).
-- **New Dedicated `VIP Access & Orders` Page:** `Restore Key` / `Order Status` pill tabs, `Instant Sync` badge, monospace input with Paste button, `Activate Key` pill, Google Passwords auto-restore row, and `Recent Orders` cards (`Pending Verification` / `Approved ✓` + `Invoice`).
-- **New `Profile` Page:** `Who's Watching?` multi-profile switcher (`Khushal`, `Family`, `Kids` + `+ Add`, persisted in `app_config`), `STREAMHUB MEMBERSHIP` card with live countdown bar & `Upgrade to VIP`, `My List` & `Saved` quick-stat tiles, and quick Settings rows.
+- **True Per-Profile Isolation (`app.py` + `localStorage`):** Every profile (`Khushal`, `Family`, `Kids`, or newly created profiles) now keeps its own separate **Watch History, My List, Continue Watching progress, and Saved Moments** (`playback_progress_<id>.json`). Creating a new profile starts 100% fresh with zero recent watches from another profile!
+- **Working In-App Profile Controls:** Replaced Android-WebView-incompatible browser `prompt()`/`confirm()` with clean rounded in-app sheets (**Create New Profile** with Kids toggle & avatar colors, **My List**, **Saved Moments**, **Kids 4-Digit PIN** check when leaving Kids profile, and **Sign Out** confirmation).
+- **Spacious Developer-Grade Settings & UI:** Added generous vertical breathing room (`margin-bottom: 22px–24px`), taller rows (`60px`) with inset hairlines (`left: 64px`), active Profile header card inside Settings, and crisp spacing across all sub-pages.
 
 ---
 
@@ -59,10 +59,10 @@
 
 | Platform | Version | Package | Link |
 | :--- | :--- | :--- | :--- |
-| **Android (8.0+)** | `v14` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v14/StreamHub.apk) |
+| **Android (8.0+)** | `v15` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v15/StreamHub.apk) |
 | **Windows PC (10/11 64-bit)** | `v3.2.0` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe) |
 
-> `v14` (`versionCode = 63`) requires installing the full **`StreamHub.apk`**. Releases follow simple major numbering (`v5`–`v14`…).
+> `v15` (`versionCode = 64`) requires installing the full **`StreamHub.apk`**. Releases follow simple major numbering (`v5`–`v15`…).
 
 ---
 
