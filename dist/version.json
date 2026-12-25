@@ -1,6 +1,6 @@
 {
-    "version": "5",
-    "apk_version": "5",
+    "version": "6",
+    "apk_version": "6",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.11/StreamHub.apk",
     "apk_sha256": "d6fc2998065909c3da56d09c3e1b70798a6e62dad3038a6057bca840a8a37a03",
     "apk_size_bytes": 82353427,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v5/streamhub_app.py",
-    "py_sha256": "beb22b573b00bd9994893e2d72779f6478541d1de5b7e8bcd195295d55707a13",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v6/streamhub_app.py",
+    "py_sha256": "3606064af1c121e01b43a4d6883befcffd0415e83af5641814ed100dff219288",
     "min_apk_version_code": 56,
-    "notes": "v5: Fixed TBOX hidden application/x-zip detection on workers.dev (fixes Deadpool/Deadpool 2 4K), added slow TBOX ZIP fallback, fixed adaptive socket auto-tuner runaway ramp-to-20 backoff, unlocked r2.dev parallel prefetch (removed 2-block cap), relaxed premature 1.4s 4K aborts, kept healthy R2 keep-alive sockets warm, added 2-strike mirror failure guard, reduced Android _DiskRingCache RAM/close race, and cut thread wake contention. Instant OTA for v4.0.9+."
+    "notes": "v6: Deep video-jitter bug hunt fixes \u2014 HTTP/1.1 HLS segment Connection: close & 502 header guard, HLS truncated-segment error propagation & anti-duplicate retry guard, keep-alive idle_ttl 8s, shutdown-only force_abort (no concurrent SSL close race), foreground seek bypass of bg prefetch cap, 4s idle deadline + LRU caching & early flush in block recovery, full lookahead_blocks prefetch in _pipe_and_cache, 2MB side-probe window (stops false seek-epoch aborts), zero-copy disk ring queue, hls.js 12s timeout + capped backoff retries, and Desktop LibVLC 4000-5000ms caching. Instant OTA for v4.0.9+."
 }

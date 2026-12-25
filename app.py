@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "5"
+APP_VERSION = "6"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -537,6 +537,7 @@ class _PooledHTTPResponse:
         self.headers = resp.headers
         self.url = final_url
         self._closed = False
+        self._aborted = False
         self._rx_bytes = 0
         self._rx_t0 = time.monotonic()
 
@@ -554,12 +555,9 @@ class _PooledHTTPResponse:
         return d
 
     def force_abort(self):
-        """Immediately aborts an active socket read on seek/epoch cancellation without pooling."""
-        self._closed = True
+        """Immediately wakes an active socket read via shutdown(SHUT_RDWR); reader thread closes safely."""
+        self._aborted = True
         conn = self._conn
-        resp = self._resp
-        self._conn = None
-        self._resp = None
         try:
             sock_obj = getattr(conn, 'sock', None) if conn is not None else None
             if sock_obj is not None:
@@ -567,16 +565,6 @@ class _PooledHTTPResponse:
                     sock_obj.shutdown(socket.SHUT_RDWR)
                 except Exception:
                     pass
-        except Exception:
-            pass
-        try:
-            if resp is not None:
-                resp.close()
-        except Exception:
-            pass
-        try:
-            if conn is not None:
-                conn.close()
         except Exception:
             pass
 
@@ -597,7 +585,8 @@ class _PooledHTTPResponse:
                 or (rx_dt >= 4.0 and rate < 60_000.0)
             )
             reusable = bool(
-                not throttled
+                not self._aborted
+                and not throttled
                 and conn is not None
                 and conn.sock is not None
                 and resp is not None
@@ -631,7 +620,7 @@ class _PooledHTTPResponse:
 class _HttpPool:
     """Thread-safe HTTP/1.1 keep-alive pool with shared SSL context, redirects, and stale-socket recovery."""
 
-    def __init__(self, max_per_host=80, max_hosts=64, idle_ttl=15.0):
+    def __init__(self, max_per_host=80, max_hosts=64, idle_ttl=8.0):
         self._lock = threading.Lock()
         self._idle = OrderedDict()
         self._max_per_host = max_per_host
@@ -1691,7 +1680,7 @@ class _DiskRingCache:
                 return
             if len(self._queue) >= (24 if _ON_ANDROID_RUNTIME else 64):
                 return  # Drop gracefully under heavy I/O pressure so RAM stays bounded
-            self._pending[blk_idx] = bytes(data)
+            self._pending[blk_idx] = data if isinstance(data, bytes) else bytes(data)
             self._queue.append(blk_idx)
             if not self._writer_running:
                 self._writer_running = True
@@ -3061,7 +3050,7 @@ class StreamSession:
                     return
                 deadline_bg = time.monotonic() + 12.0
                 with self._bg_cond:
-                    while self._bg_active_count >= self._prefetch_slots_limit():
+                    while self._bg_active_count >= self._prefetch_slots_limit() and not (slot.is_fg or is_foreground):
                         if _should_abort():
                             return
                         rem_bg = deadline_bg - time.monotonic()
@@ -3205,6 +3194,8 @@ class StreamSession:
                             slot.is_fg = True
                             if fg_abort_fn is not None:
                                 slot.abort_fns.append(fg_abort_fn)
+                        with self._bg_cond:
+                            self._bg_cond.notify_all()
                     return None, slot
                 slot.superseded = True
                 with slot.cond:
@@ -3746,6 +3737,9 @@ class HLSSession:
                 except Exception as exc:
                     last_exc = exc
                     stream_broken = True
+                if stream_broken and readers_active and probing_range:
+                    # Avoid splicing duplicate bytes on retry when partial parallel slices were already emitted
+                    break
                 if not complete_ok and _attempt < 2:
                     time.sleep(0.25 if stream_broken else 0.15)
             full_bytes = b''.join(slot.chunks)
@@ -3844,7 +3838,7 @@ class HLSSession:
             if new_chunks:
                 wfile.flush()
             if done:
-                return True
+                return err is None
             if not new_chunks and time.monotonic() >= idle_deadline:
                 return False
 
@@ -8391,16 +8385,23 @@ WATCH_PAGE = r"""<!DOCTYPE html>
           lowLatencyMode: false,
           backBufferLength: 90,
           maxBufferLength: 24,
-          fragLoadingTimeOut: 35000,
-          manifestLoadingTimeOut: 20000,
+          maxMaxBufferLength: 60,
+          fragLoadingTimeOut: 12000,
+          fragLoadingMaxRetry: 4,
+          manifestLoadingTimeOut: 10000,
         });
         hls.loadSource(streamUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+        let _hlsNetRetries = 0;
         hls.on(Hls.Events.ERROR, (_ev, data) => {
           if (data && data.fatal) {
-            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-            else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR && _hlsNetRetries < 4) {
+              _hlsNetRetries += 1;
+              setTimeout(() => hls.startLoad(), 400 * _hlsNetRetries);
+            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              hls.recoverMediaError();
+            }
           }
         });
       } else {
@@ -16931,16 +16932,23 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
                 lowLatencyMode: false,
                 backBufferLength: 60,
                 maxBufferLength: 24,
-                fragLoadingTimeOut: 35000,
-                manifestLoadingTimeOut: 20000,
+                maxMaxBufferLength: 60,
+                fragLoadingTimeOut: 12000,
+                fragLoadingMaxRetry: 4,
+                manifestLoadingTimeOut: 10000,
             });
             hls.loadSource(src);
             hls.attachMedia(vid);
             hls.on(Hls.Events.MANIFEST_PARSED, () => vid.play().catch(() => {}));
+            let _inlineHlsNetRetries = 0;
             hls.on(Hls.Events.ERROR, (_ev, data) => {
                 if (data && data.fatal) {
-                    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-                    else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+                    if (data.type === Hls.ErrorTypes.NETWORK_ERROR && _inlineHlsNetRetries < 4) {
+                        _inlineHlsNetRetries += 1;
+                        setTimeout(() => hls.startLoad(), 400 * _inlineHlsNetRetries);
+                    } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                        hls.recoverMediaError();
+                    }
                 }
             });
             window._inlineHls = hls;
@@ -21198,7 +21206,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 blk_target_len = (blk_limit - blk_idx * LRU_BLOCK_SIZE) + 1
                 chunk_cursor = 0
                 slot_byte_offset = 0
-                idle_deadline = time.monotonic() + 8.0
+                idle_deadline = time.monotonic() + 4.0
 
                 while cur_pos <= blk_limit:
                     if _aborted():
@@ -21226,7 +21234,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                         return None
 
                     if new_chunks:
-                        idle_deadline = time.monotonic() + 8.0
+                        idle_deadline = time.monotonic() + 4.0
                         for raw_c in new_chunks:
                             c_len = len(raw_c)
                             c_end = slot_byte_offset + c_len
@@ -21303,6 +21311,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                         raise _ClientDisconnectError() from c_exc
                                     headers_dispatched = True
                                 sess._register_epoch_conn(fg_epoch, rec_r)
+                                rec_buf = bytearray() if (cur_pos == blk_idx * LRU_BLOCK_SIZE and (blk_limit - cur_pos + 1) <= LRU_BLOCK_SIZE) else None
+                                rec_chunks = 0
                                 try:
                                     with rec_r:
                                         read_fn = getattr(rec_r, 'read1', rec_r.read)
@@ -21315,14 +21325,21 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                                 break
                                             try:
                                                 self.wfile.write(d_rec)
+                                                rec_chunks += 1
+                                                if rec_chunks <= 4:
+                                                    self.wfile.flush()
                                             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as c_exc:
                                                 raise _ClientDisconnectError() from c_exc
+                                            if rec_buf is not None:
+                                                rec_buf.extend(d_rec)
                                             chunks_written += 1
                                             cur_pos += len(d_rec)
                                             sess.note_foreground_progress(cur_pos)
                                 finally:
                                     sess._unregister_epoch_conn(fg_epoch, rec_r)
                                 if cur_pos > blk_limit:
+                                    if rec_buf is not None and (len(rec_buf) == LRU_BLOCK_SIZE or (sess.total_size and blk_limit >= sess.total_size - 1)):
+                                        sess.put_lru_bytes(blk_idx * LRU_BLOCK_SIZE, bytes(rec_buf))
                                     rec_done = True
                                     break
                             else:
@@ -21436,7 +21453,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                 sess.put_lru_bytes(blk_idx * LRU_BLOCK_SIZE, bytes(blk_buf))
                                 blk_buf = None
                                 if allow_prefetch and can_resume and not sess.is_rate_limited(upstream_url) and (end_byte is None or (end_byte - cur_pos) > LRU_BLOCK_SIZE):
-                                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, upstream_url, blocks=3, max_end=max_prefetch_end, epoch=epoch)
+                                    pf_n = 2 if sess._is_worker_only(upstream_url) else sess.lookahead_blocks()
+                                    sess.prefetch_ahead((blk_idx + 1) * LRU_BLOCK_SIZE, upstream_url, blocks=pf_n, max_end=max_prefetch_end, epoch=epoch)
                 except _ClientDisconnectError:
                     raise
                 except Exception as exc:
@@ -21729,7 +21747,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             not is_tail_probe
             and start_byte > 0
             and end_byte is not None
-            and (end_byte - start_byte + 1) <= 512 * 1024
+            and (end_byte - start_byte + 1) <= 2 * 1024 * 1024
             and sess.current_fg_pos() >= 0
             and abs(start_byte - sess.current_fg_pos()) > LRU_BLOCK_SIZE
         )
@@ -22467,21 +22485,31 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     seg_i = int(qp.get('i', ['0'])[0] or 0)
                 except Exception:
                     seg_i = -1
+                seg_headers_sent = False
                 def _send_seg_head(ctype, clen):
+                    nonlocal seg_headers_sent
                     self.send_response(200)
                     self.send_header('Content-Type', ctype or 'video/MP2T')
                     self.send_header('Access-Control-Allow-Origin', '*')
                     self.send_header('Cache-Control', 'private, max-age=300')
                     if clen is not None:
                         self.send_header('Content-Length', str(clen))
+                    else:
+                        self.send_header('Connection', 'close')
+                        self.close_connection = True
                     self.end_headers()
+                    seg_headers_sent = True
                 _stream_io_enter()
                 try:
                     ok = hsess.stream_segment_to(seg_i, _send_seg_head, self.wfile)
                     if not ok:
-                        self.send_response(502); self.end_headers()
+                        if not seg_headers_sent:
+                            self.send_response(502); self.end_headers()
+                        else:
+                            self.close_connection = True
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                    pass
+                    if seg_headers_sent:
+                        self.close_connection = True
                 except Exception:
                     pass
                 finally:
@@ -27560,8 +27588,8 @@ def launch_external_vlc(body, srv_port=None):
     _stop_previous_players()
 
     extra_opts = [
-        '--network-caching=2000',
-        '--file-caching=1500',
+        f'--network-caching={5000 if cfg.get("is_4k") else 4000}',
+        '--file-caching=2000',
         '--http-reconnect',
         '--avcodec-hw=any',
         '--avcodec-threads=0',
@@ -28756,7 +28784,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
             eq_loc = None
             try:
                 lib_loc = _get_cached_libvlc(vlc_dir, ctypes.POINTER(_TrackDesc))
-                vlc_args = [b"--no-video-title-show", b"--quiet", b"--http-reconnect", b"--avcodec-hw=any", b"--file-caching=1500", b"--network-caching=2000"]
+                vlc_args = [b"--no-video-title-show", b"--quiet", b"--http-reconnect", b"--avcodec-hw=any", b"--file-caching=2000", b"--network-caching=4000"]
                 if headless_test:
                     vlc_args.extend([b"--vout=dummy", b"--aout=dummy"])
                 c_args = (ctypes.c_char_p * len(vlc_args))(*vlc_args)
