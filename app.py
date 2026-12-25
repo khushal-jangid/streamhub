@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "8"
+APP_VERSION = "9"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1959,12 +1959,12 @@ class StreamSession:
         # only reject genuinely bounded short probes (< 4MB and ending before EOF).
         if end_byte is not None and end_byte < (self.total_size - 1) and (end_byte - max(0, int(start_byte or 0)) + 1) < 4 * 1024 * 1024:
             return False
+        # R2 throttles each TCP socket to ~100-430 KB/s (measured 1-sock 0.39-0.50 MB/s vs 16-sock 3.24-4.73 MB/s
+        # with zero 429s) on BOTH Android and Desktop. Only fall back to 1-socket continuous pipe on R2 when
+        # actively 429-limited and not ultra-4K.
+        if self._is_r2_storage(upstream_u):
+            return bool(self.is_rate_limited(upstream_u) and not self._is_ultra_4k())
         if _ON_ANDROID_RUNTIME:
-            # R2 throttles each TCP socket to ~100-350 KB/s (measured 1-sock 0.24MB/s vs 12-sock 4.01MB/s
-            # with zero 429s). Only fall back to 1-socket continuous pipe on R2 if actively 429-limited;
-            # otherwise keep clean 1MB/socket parallel striping for both HD and 27GB+ movies.
-            if self._is_r2_storage(upstream_u):
-                return bool(self.is_rate_limited(upstream_u) and not self._is_ultra_4k())
             if self.is_heavy_4k():
                 return False
             with self._mirror_bw_lock:
@@ -1977,13 +1977,10 @@ class StreamSession:
                     c != upstream_u and not self._is_worker_only(c) and float(self._mirror_bps.get(c, 0.0) or 0.0) >= 600_000.0
                     for c in healthy
                 )
-            if extra_fast or (not self._is_r2_storage(upstream_u) and not self.is_rate_limited(upstream_u)):
+            if extra_fast or not self.is_rate_limited(upstream_u):
                 return False
-        if (self._is_r2_storage(upstream_u) or self.is_rate_limited(upstream_u)) and not self._is_ultra_4k():
-            with self._mirror_bw_lock:
-                top_bps = max((float(v) for v in self._mirror_bps.values() if v > 0), default=0.0)
-            if self.is_rate_limited(upstream_u) or top_bps == 0.0 or top_bps >= 250_000.0:
-                return True
+        if self.is_rate_limited(upstream_u) and not self._is_ultra_4k():
+            return True
         with self._mirror_bw_lock:
             top_bps = max((float(v) for v in self._mirror_bps.values() if v > 0), default=0.0)
         return (
@@ -1997,9 +1994,9 @@ class StreamSession:
         with self._mirror_bw_lock:
             known = [float(v) for v in self._mirror_bps.values() if v > 0]
             top_bps = max(known) if known else 0.0
-        if _ON_ANDROID_RUNTIME:
-            # 1 socket per 1MB block (no sub-split storm): 16 sockets sustains ~2.8-4.5 MB/s on throttled R2
-            # so 27GB HQ 1080p (~2.42MB/s) & 4K remuxes play smoothly without 429s; smaller movies use 5-8 sockets.
+        if _ON_ANDROID_RUNTIME or self._is_r2_storage(self.seek_url or self.stream_url):
+            # 1 socket per 1MB block: 16 sockets sustains ~3.2-4.7 MB/s on throttled R2 (both Android & Desktop)
+            # so 4K/27GB HQ movies play smoothly without 429s; smaller movies use 5-8 sockets.
             if self._is_ultra_4k() or self.is_heavy_4k():
                 return 16
             if self.total_size and self.total_size >= 3 * 1024 * 1024 * 1024:
@@ -3253,6 +3250,10 @@ class StreamSession:
                 self._active_slots[b_idx] = slot
                 self._prefetch_inflight.add(b_idx)
                 to_fetch.append((b_idx, b_start, slot))
+        if not to_fetch:
+            with self._pf_roll_lock:
+                self._pf_roll_target = (cur_epoch, primary_seek, max_end)
+            return
         with self._pf_roll_lock:
             self._pf_roll_target = (cur_epoch, primary_seek, max_end)
         mirror_sched = self._weighted_mirror_schedule(stripe_cands, len(to_fetch))
@@ -8062,7 +8063,7 @@ def resolve_hubcloud(input_url):
                 fast_alt_futs = {fut for fut, idx in fut_map.items() if raw_specs[idx][0] in ('ovh_cdn', 'gofile', 'buzzheavier')}
                 pending = set(fut_map.keys())
                 results_by_idx = {}
-                hard_deadline = time.monotonic() + 4.4
+                hard_deadline = time.monotonic() + 3.2
                 grace_deadline = None
                 while pending:
                     now_m = time.monotonic()
@@ -21832,7 +21833,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     if (eff_end is None or first_blk_end < eff_end) and not (start_byte == 0 and is_worker_prim):
                         init_pf = sess.lookahead_blocks() if (sess.is_heavy_4k() or sess._is_r2_storage(range_primary)) else (2 if start_byte == 0 else sess.lookahead_blocks())
                         sess.prefetch_ahead(LRU_BLOCK_SIZE, range_primary, blocks=init_pf, max_end=max_pf_end, epoch=fg_epoch)
-                    n_b0_parts = sess.compute_parallel_parts(first_blk_end - cur_pos + 1, max_parts=3 if sess.is_heavy_4k() else 6, min_chunk=128 * 1024, primary_seek=range_primary)
+                    n_b0_parts = sess.compute_parallel_parts(first_blk_end - cur_pos + 1, max_parts=4 if sess.is_heavy_4k() else 6, min_chunk=128 * 1024, primary_seek=range_primary)
                     if n_b0_parts > 1:
                         b0_chunks = 0
                         b0_cache = bytearray() if (start_byte == 0 and first_blk_end == LRU_BLOCK_SIZE - 1) else None
@@ -22058,8 +22059,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if cur_blk_off > 256 * 1024 and not cur_blk_ready_or_active:
                 align_end = min(eff_end, (cur_blk_idx + 1) * LRU_BLOCK_SIZE - 1)
                 if align_end < eff_end:
-                    pf_resume = min(6, sess.lookahead_blocks()) if is_resume_init else sess.lookahead_blocks()
-                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=pf_resume, max_end=max_pf_end, epoch=fg_epoch)
+                    sess.prefetch_ahead(align_end + 1, seek_upstream, blocks=sess.lookahead_blocks(), max_end=max_pf_end, epoch=fg_epoch)
                 n_prefix_parts = sess.compute_parallel_parts(align_end - cur_pos + 1, max_parts=3 if sess.is_heavy_4k() else 6, min_chunk=128 * 1024, primary_seek=seek_upstream)
                 if n_prefix_parts > 1:
                     prefix_chunks = 0

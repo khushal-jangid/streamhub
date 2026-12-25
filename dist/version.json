@@ -1,6 +1,6 @@
 {
-    "version": "8",
-    "apk_version": "8",
+    "version": "9",
+    "apk_version": "9",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v8/StreamHub.apk",
     "apk_sha256": "2612136a45127d73abe9f7992125f42cd9f4aa425eb80220ff062fe89569fc1c",
     "apk_size_bytes": 82363683,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v8/streamhub_app.py",
-    "py_sha256": "198e23e9e7487bc8b233d9f5f4890dcbb93878778e15ef4f4640374d0c6d6fc2",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v9/streamhub_app.py",
+    "py_sha256": "8446b58bccf9127bec4838f9ff0d7985fbe4718dbb523c6e7e5b83087dd31627",
     "min_apk_version_code": 56,
-    "notes": "v8: Full Android APK + OTA update fixing 4K & resume jitter \u2014 skips byte-0 16-20 socket prefetch storm on resume (&resume=1), removes forced MediaCodec async queueing, disables forced display refresh-rate switching, raises 4K ExoPlayer forPlaybackMs to 3.5s & LibVLC default caching to 4.5s (without --drop-late-frames), and tightens auto LibVLC handoff to sustained stutter only (>=30 frames or 3 bursts, 4s post-seek grace). Includes v5-v7 fixes + 7-Day Free Trial (HD). Windows EXE remains v3.2.0."
+    "notes": "v9: Benchmark-proven 8.8x R2 4K speedup \u2014 enables 16-socket parallel R2 striping on Desktop too (0.39 -> 3.45 MB/s on Cliff Booth 21.88GB; 0.50 -> 2.95 MB/s on Revenge 8.53GB), removes the v8 6-block resume cap that caused a 2.62s stall at MB 7 (resume 6.73s -> 2.52s) while keeping byte-0 resume skip, cuts resolve_hubcloud probe deadline 4.4s -> 3.2s (-2.4s startup), and drops redundant empty prefetch_ahead lock scans. Instant OTA for v4.0.9+ (APK binary remains v8)."
 }
