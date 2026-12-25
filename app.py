@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "4.0.12"
+APP_VERSION = "5"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -593,8 +593,8 @@ class _PooledHTTPResponse:
             rx_dt = max(0.001, time.monotonic() - self._rx_t0)
             rate = self._rx_bytes / rx_dt
             throttled = (
-                (self._rx_bytes >= 65536 and rx_dt >= 0.35 and rate < 80_000.0)
-                or (rx_dt >= 1.8 and rate < 120_000.0)
+                (self._rx_bytes >= 65536 and rx_dt >= 1.0 and rate < 45_000.0)
+                or (rx_dt >= 4.0 and rate < 60_000.0)
             )
             reusable = bool(
                 not throttled
@@ -1245,14 +1245,48 @@ def check_link_alive(url, referer=None):
                 with resp:
                     if st not in (200, 206):
                         return False
+                    ct_w = str((resp.headers.get('Content-Type') or '')).lower()
+                    cd_w = str((resp.headers.get('Content-Disposition') or '')).lower()
+                    if 'zip' in ct_w or '.zip' in cd_w:
+                        _mark_known_zip_url(safe_url)
+                        if getattr(resp, 'url', None):
+                            _mark_known_zip_url(resp.url)
                     t_read = time.monotonic()
-                    data = resp.read(32768)
+                    t_rx_first = None
+                    first_len = 0
+                    chunks = []
+                    got = 0
+                    read_fn = getattr(resp, 'read1', resp.read)
+                    while got < 65536:
+                        d = read_fn(min(32768, 65536 - got))
+                        if not d:
+                            break
+                        if t_rx_first is None:
+                            t_rx_first = time.monotonic()
+                            first_len = len(d)
+                        chunks.append(d)
+                        got += len(d)
+                        if (time.monotonic() - t0) > 4.0:
+                            break
+                    data = b''.join(chunks)
                     if b'NotEntitled' in data or b'<Error>' in data or b'downloadQuotaExceeded' in data:
                         _mark_perm_dead_worker(safe_url)
                         return False
-                    dt = max(0.005, time.monotonic() - t_read)
+                    if data.startswith(b'PK\x03\x04'):
+                        _mark_known_zip_url(safe_url)
+                        if getattr(resp, 'url', None):
+                            _mark_known_zip_url(resp.url)
+                    if t_rx_first is not None and got > first_len and (time.monotonic() - t_rx_first) >= 0.015:
+                        dt = max(0.005, time.monotonic() - t_rx_first)
+                        rx_bytes = got - first_len
+                    else:
+                        dt = max(0.005, time.monotonic() - t_read)
+                        rx_bytes = got
                     if data:
-                        _record_probe_bps(safe_url, len(data) / dt)
+                        bps_w = rx_bytes / dt
+                        if got < 131072:
+                            bps_w = min(bps_w, 600_000.0)
+                        _record_probe_bps(safe_url, bps_w)
                     if safe_url.lower().split('?')[0].endswith('.zip'):
                         _mark_known_zip_url(safe_url)
                     return True
@@ -1655,7 +1689,7 @@ class _DiskRingCache:
         with self._lock:
             if self._closed or blk_idx in self._index or blk_idx in self._pending:
                 return
-            if len(self._queue) >= 64:
+            if len(self._queue) >= (24 if _ON_ANDROID_RUNTIME else 64):
                 return  # Drop gracefully under heavy I/O pressure so RAM stays bounded
             self._pending[blk_idx] = bytes(data)
             self._queue.append(blk_idx)
@@ -1685,6 +1719,9 @@ class _DiskRingCache:
             try:
                 with open(tmp, "wb") as fp:
                     fp.write(data)
+                with self._lock:
+                    if self._closed or not self._dir:
+                        raise _ClientDisconnectError("Ring cache closed")
                 os.replace(tmp, path)
             except Exception:
                 try:
@@ -1788,13 +1825,14 @@ class StreamSession:
         self._tuner_last_429 = 0.0
         self._prefetch_sem_cap = 5
         self._prefetch_sem = threading.Semaphore(self._prefetch_sem_cap)
-        self._disk_ring = _DiskRingCache(f"{stream_url}|{base_offset}|{sub_size}", max_blocks=500)
+        self._disk_ring = _DiskRingCache(f"{stream_url}|{base_offset}|{sub_size}", max_blocks=256 if _ON_ANDROID_RUNTIME else 500)
         self._mirror_verified_size = {}
         self._pf_roll_lock = threading.Lock()
         self._pf_roll_target = None
         self._mirror_bw_lock = threading.Lock()
         self._mirror_bps = {}
         self._mirror_fail_at = {}
+        self._mirror_fail_streak = {}
         self._rate_limit_until = {}
         self._tail_started = False
         self._tail_done = threading.Event()
@@ -2028,26 +2066,36 @@ class StreamSession:
             dur = float((self.media_info or {}).get("duration_sec") or 0)
             req_bps = (float(self.total_size) / dur) if (self.total_size and dur > 0) else 0.0
             if (now_m - self._tuner_last_429) < 10.0:
-                self._tuner_prev_bps = agg_bps
+                self._tuner_prev_bps = agg_bps if prev <= 0.0 else (prev * 0.5 + agg_bps * 0.5)
                 return
             if prev <= 0.0:
                 self._tuner_prev_bps = agg_bps
                 if req_bps > 0 and agg_bps < req_bps * 1.35 and cur < max_cap:
                     self._tuned_slots = min(max_cap, cur + 2)
-                return
-            if agg_bps >= prev * 1.08 or (req_bps > 0 and agg_bps < req_bps * 1.35 and cur < max_cap):
+                    need_notify = True
+                else:
+                    need_notify = False
+            elif agg_bps >= prev * 1.08:
+                need_notify = (cur < max_cap)
                 self._tuned_slots = min(max_cap, cur + 2)
                 self._tuner_stale_steps = 0
-                self._tuner_prev_bps = max(prev, agg_bps)
-            elif agg_bps < prev * 1.02:
+                self._tuner_prev_bps = prev * 0.5 + agg_bps * 0.5
+            elif agg_bps < prev * 0.94:
+                # Throughput regressed under congestion — back off immediately instead of ramping to 20 sockets
+                self._tuned_slots = max(min_cap, cur - 2)
+                self._tuner_stale_steps = 0
+                self._tuner_prev_bps = agg_bps
+                need_notify = False
+            else:
                 self._tuner_stale_steps += 1
+                self._tuner_prev_bps = prev * 0.65 + agg_bps * 0.35
                 if self._tuner_stale_steps >= 2 and cur > max(min_cap, base // 2):
                     self._tuned_slots = max(min_cap, cur - 2)
                     self._tuner_stale_steps = 0
-                    self._tuner_prev_bps = agg_bps
-            else:
-                self._tuner_stale_steps = 0
-                self._tuner_prev_bps = max(prev, agg_bps)
+                need_notify = False
+        if need_notify:
+            with self._bg_cond:
+                self._bg_cond.notify_all()
 
     def _refresh_4k_concurrency(self):
         target = self._prefetch_slots_limit()
@@ -2134,13 +2182,17 @@ class StreamSession:
             prev = self._mirror_bps.get(u, 0.0)
             self._mirror_bps[u] = float(bps_val) if prev <= 0 else (prev * 0.55 + float(bps_val) * 0.45)
             self._mirror_fail_at.pop(u, None)
+            self._mirror_fail_streak.pop(u, None)
 
-    def mark_mirror_failed(self, url):
+    def mark_mirror_failed(self, url, force=False):
         u = str(url or '').strip()
         if u:
             with self._mirror_bw_lock:
-                self._mirror_fail_at[u] = time.monotonic()
-                self._mirror_bps[u] = 0.0
+                streak = int(self._mirror_fail_streak.get(u, 0) or 0) + 1
+                self._mirror_fail_streak[u] = streak
+                if force or streak >= 2:
+                    self._mirror_fail_at[u] = time.monotonic()
+                    self._mirror_bps[u] = 0.0
 
     def note_rate_limited(self, url, sec=4.0):
         u = str(url or '').strip()
@@ -2327,12 +2379,13 @@ class StreamSession:
                     pass
             except Exception as exc:
                 is_429 = isinstance(exc, urllib.error.HTTPError) and getattr(exc, 'code', 0) == 429
+                is_perm = isinstance(exc, urllib.error.HTTPError) and getattr(exc, 'code', 0) in (403, 404, 410)
                 if is_429:
                     self.note_rate_limited(cand_url, sec=4.0)
-                    if len(cands) > 1:
-                        self.mark_mirror_failed(cand_url)
+                elif is_perm:
+                    self.mark_mirror_failed(cand_url, force=True)
                 else:
-                    self.mark_mirror_failed(cand_url)
+                    self.mark_mirror_failed(cand_url, force=False)
                 last_err = exc
         if last_416 is not None:
             return last_416
@@ -2898,10 +2951,10 @@ class StreamSession:
                         emitted += len(d)
                         on_bytes(d)
                         elapsed_s = time.monotonic() - t0
-                        if first_got < first_exp and elapsed_s >= 3.5 and (first_got / elapsed_s) < 20_000.0 and len(cands_all) > 1:
+                        if first_got < first_exp and elapsed_s >= 4.5 and (first_got / elapsed_s) < 20_000.0 and len(cands_all) > 1:
                             stalled_out = True
                             break
-                        if first_got < first_exp and elapsed_s >= 7.5:
+                        if first_got < first_exp and elapsed_s >= 9.0:
                             stalled_out = True
                             break
                     if stalled_out:
@@ -2933,8 +2986,8 @@ class StreamSession:
             _abort_all_boxes()
 
         if extra_threads and first_got >= first_exp:
-            stall_limit = (min(float(timeout), 1.55) if self.is_heavy_4k() else min(float(timeout), 2.2)) if float(timeout) >= 3.0 else max(float(timeout), 1.8)
-            hard_slice_cap = max(float(timeout) * 1.4, 7.0)
+            stall_limit = (min(float(timeout), 3.0) if self.is_heavy_4k() else min(float(timeout), 3.2)) if float(timeout) >= 3.5 else max(float(timeout), 2.5)
+            hard_slice_cap = max(float(timeout) * 1.6, 8.5)
             for th_s, (p_start, p_end, p_exp, p_box) in zip(extra_threads, extra_boxes):
                 if check_abort and check_abort():
                     _abort_all_boxes()
@@ -2949,7 +3002,7 @@ class StreamSession:
                     with p_box['lock']:
                         idle_for = now_j - p_box['last_rx']
                         got_so_far = p_box['got']
-                    cur_stall = min(stall_limit, 1.4) if got_so_far == 0 and stall_limit > 1.4 else stall_limit
+                    cur_stall = min(stall_limit, 2.8) if got_so_far == 0 and stall_limit > 2.8 else stall_limit
                     if idle_for >= cur_stall or (now_j - wait_start) >= hard_slice_cap:
                         slice_stalled = True
                         break
@@ -3022,6 +3075,8 @@ class StreamSession:
                 if self.is_rate_limited(primary_seek):
                     rl_rem = _host_rate_limit_remaining(primary_seek)
                     if rl_rem > 0.5:
+                        with slot.cond:
+                            slot.err = RuntimeError("Rate-limited")
                         return
                     if rl_rem > 0:
                         time.sleep(min(0.5, rl_rem * 0.25))
@@ -3091,7 +3146,7 @@ class StreamSession:
             if acquired:
                 with self._bg_cond:
                     self._bg_active_count = max(0, self._bg_active_count - 1)
-                    self._bg_cond.notify_all()
+                    self._bg_cond.notify(2)
             with self.lru_lock:
                 if self._active_slots.get(blk_idx) is slot:
                     self._active_slots.pop(blk_idx, None)
@@ -3180,12 +3235,11 @@ class StreamSession:
         if not stripe_cands:
             return
         worker_only = all('.workers.dev/' in u for u in stripe_cands)
-        r2dev_only = all('.r2.dev/' in u for u in stripe_cands)
         heavy_4k = self.is_heavy_4k()
         rate_limited = self.is_rate_limited(primary_seek) or any(self.is_rate_limited(u) for u in stripe_cands)
         req_blocks = self.lookahead_blocks() if blocks is None else int(blocks)
-        if worker_only or r2dev_only:
-            eff_blocks = 2 if worker_only else min(max(1, req_blocks), 2)
+        if worker_only:
+            eff_blocks = 2
         elif rate_limited:
             eff_blocks = min(max(1, req_blocks), 2)
         else:
@@ -4166,7 +4220,8 @@ def _resolve_hubcloud_tbox_url(tbox_url, referer=None):
         if not raw_lnk or not raw_lnk.startswith('http'):
             return None
         eff = make_safe_url(raw_lnk.replace('\\/', '/'))
-        if eff.lower().split('?')[0].endswith('.zip') or '.mkv.zip' in str(s_data.get('name') or '').lower():
+        tbox_meta_s = f"{s_data.get('name') or ''} {s_data.get('mime') or ''} {s_data.get('type') or ''}".lower()
+        if eff.lower().split('?')[0].endswith('.zip') or '.mkv.zip' in tbox_meta_s or 'zip' in str(s_data.get('mime') or s_data.get('type') or '').lower():
             _mark_known_zip_url(eff)
         return eff
     except Exception:
@@ -24127,6 +24182,12 @@ def _prepare_play_target(body, srv_port=None):
                 if fallback_first is None:
                     fallback_first = (r_try, idx_q, c_link)
                 last_err = 'Compressed ZIP stream (unseekable) — trying direct stream'
+                continue
+            cand_bps_val = float(next((m.get('bps') or 0.0 for m in (r_try.get('mirrors') or []) if str(m.get('url') or '').strip() == cand_url), 0.0) or _get_probe_bps(cand_url) or 0.0)
+            if r_try.get('is_zip') and '.workers.dev/' in cand_url and (0.0 < cand_bps_val < 350_000.0) and len(cand_links) > 1:
+                if fallback_first is None:
+                    fallback_first = (r_try, idx_q, c_link)
+                last_err = 'Slow TBOX ZIP mirror — trying alternate quality/mirror'
                 continue
             is_gcdn_unseekable = ('googleusercontent.com' in cand_url.lower() and not cand_seek)
             if is_gcdn_unseekable and len(cand_links) > 1:

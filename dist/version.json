@@ -1,6 +1,6 @@
 {
-    "version": "4.0.12",
-    "apk_version": "4.0.12",
+    "version": "5",
+    "apk_version": "5",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.11/StreamHub.apk",
     "apk_sha256": "d6fc2998065909c3da56d09c3e1b70798a6e62dad3038a6057bca840a8a37a03",
     "apk_size_bytes": 82353427,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v4.0.12/streamhub_app.py",
-    "py_sha256": "2afb66b0103b61e9d46e107bab9e92e3c0550d7c08fd338a5cd8dc121aa80a33",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v5/streamhub_app.py",
+    "py_sha256": "beb22b573b00bd9994893e2d72779f6478541d1de5b7e8bcd195295d55707a13",
     "min_apk_version_code": 56,
-    "notes": "v4.0.12: Added auto-start 7-Day Free Trial (HD/1080p streaming only; Downloads & 4K require VIP upgrade) backed by write-once Firestore free_trials/{deviceId} rules. Requires one-time Firebase Console rules publish. Instant OTA enabled for v4.0.9+."
+    "notes": "v5: Fixed TBOX hidden application/x-zip detection on workers.dev (fixes Deadpool/Deadpool 2 4K), added slow TBOX ZIP fallback, fixed adaptive socket auto-tuner runaway ramp-to-20 backoff, unlocked r2.dev parallel prefetch (removed 2-block cap), relaxed premature 1.4s 4K aborts, kept healthy R2 keep-alive sockets warm, added 2-strike mirror failure guard, reduced Android _DiskRingCache RAM/close race, and cut thread wake contention. Instant OTA for v4.0.9+."
 }
