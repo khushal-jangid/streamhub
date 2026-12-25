@@ -47,11 +47,11 @@
 
 ---
 
-## 🚀 What's New in `v13`
+## 🚀 What's New in `v14`
 
-- **Full Stitch Feature Parity (`7889375013919166202`):** Added dedicated Red Rounded **`Playback & Quality`** page (`Auto/4K/1080p/720p`, `ExoPlayer HW / LibVLC / Auto` wired to `PlayerActivity`, `Buffer Mode` scaling `Fast Start / Balanced / Smooth 4K`, `Wi-Fi Only 4K`, `Auto-switch Mirror`, `Auto-Play Next`, `Auto-Skip Intro`), **`Audio & Subtitles`** page (language chips, `Dialogue Boost`, `Night Volume Normalization`, live subtitle preview + size/style/auto-load), **`Alerts & Safety`** page (notification prefs, `Kids 4-Digit PIN`, content rating `U`–`A 18+`, Google Passwords toggle, `Clear Watch History`), and upgraded **`Updates & Diagnostics`** page (live `Run Speed Test` Mbps, real `Cache MB` + `Clear` incl. WebView cache, `Telegram Support`, `Report Playback Issue`, `Share Debug Logs`, `Copy Device ID`, `Privacy Policy`).
-- **Plans & Orders Polish:** Added `Free Trial • 7 Days • ₹0` reference card (`✓/✕` list) inside VIP Plans, real **Payment History** cards (`Pending` / `Approved`) under Redeem Key, and `Lock / Sign Out` footer inside Settings.
-- **Includes `v12` Fixes:** Clean Matte Black + Cinema Red Rounded UI (`#0D0D0F` / `#16161A` / `#E50914`), persisted theme migration, full tactile motion + native `HapticFeedbackConstants` + `PlayerActivity` enter/exit transitions, `android:largeHeap="true"`, and `v9`–`v10` (`55.6 Mbps`) 4K engine.
+- **Exact 5-Screen Red Rounded Redesign (`#0D0D0F` / `#16161A` / `#27272E` / `#E50914`, `Inter / DM Sans`):** Unified font weights (`500/600/700`) and clean matte dark Cinema Red styling across **Settings** (`STREAMING / ACCOUNT / APP & SUPPORT` with inline right values & `Sign Out`), **Plans & Pricing** (vertical radio-select rounded-3xl cards with `Most Popular` red pill, strikethrough MRP, explicit `✓ / ✕` list, and `Have a VIP key? Restore here`), and **Alerts & Safety** (descriptions, `Change PIN`, `Biometric App Lock` toggle, red `Clear Watch History`).
+- **New Dedicated `VIP Access & Orders` Page:** `Restore Key` / `Order Status` pill tabs, `Instant Sync` badge, monospace input with Paste button, `Activate Key` pill, Google Passwords auto-restore row, and `Recent Orders` cards (`Pending Verification` / `Approved ✓` + `Invoice`).
+- **New `Profile` Page:** `Who's Watching?` multi-profile switcher (`Khushal`, `Family`, `Kids` + `+ Add`, persisted in `app_config`), `STREAMHUB MEMBERSHIP` card with live countdown bar & `Upgrade to VIP`, `My List` & `Saved` quick-stat tiles, and quick Settings rows.
 
 ---
 
@@ -59,10 +59,10 @@
 
 | Platform | Version | Package | Link |
 | :--- | :--- | :--- | :--- |
-| **Android (8.0+)** | `v13` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v13/StreamHub.apk) |
+| **Android (8.0+)** | `v14` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v14/StreamHub.apk) |
 | **Windows PC (10/11 64-bit)** | `v3.2.0` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe) |
 
-> `v13` (`versionCode = 62`) requires installing the full **`StreamHub.apk`** for native player/buffer/cache/share hooks. Releases follow simple major numbering (`v5`–`v13`…).
+> `v14` (`versionCode = 63`) requires installing the full **`StreamHub.apk`**. Releases follow simple major numbering (`v5`–`v14`…).
 
 ---
 
