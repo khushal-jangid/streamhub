@@ -1,6 +1,6 @@
 {
-    "version": "9",
-    "apk_version": "9",
+    "version": "10",
+    "apk_version": "10",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v8/StreamHub.apk",
     "apk_sha256": "2612136a45127d73abe9f7992125f42cd9f4aa425eb80220ff062fe89569fc1c",
     "apk_size_bytes": 82363683,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v9/streamhub_app.py",
-    "py_sha256": "8446b58bccf9127bec4838f9ff0d7985fbe4718dbb523c6e7e5b83087dd31627",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v10/streamhub_app.py",
+    "py_sha256": "268dd8d426a6050d385a765637ec54482b8763d0bc2d3a6630c1e885c631c7bc",
     "min_apk_version_code": 56,
-    "notes": "v9: Benchmark-proven 8.8x R2 4K speedup \u2014 enables 16-socket parallel R2 striping on Desktop too (0.39 -> 3.45 MB/s on Cliff Booth 21.88GB; 0.50 -> 2.95 MB/s on Revenge 8.53GB), removes the v8 6-block resume cap that caused a 2.62s stall at MB 7 (resume 6.73s -> 2.52s) while keeping byte-0 resume skip, cuts resolve_hubcloud probe deadline 4.4s -> 3.2s (-2.4s startup), and drops redundant empty prefetch_ahead lock scans. Instant OTA for v4.0.9+ (APK binary remains v8)."
+    "notes": "v10: Eliminated the 17MB periodic saw-tooth stall wave on sustained 4K streaming \u2014 raised staggered 4K lookahead from 16 to 28 blocks (64MB sustained jumped 4.43 -> 6.63 MB/s [37.1 -> 55.6 Mbps], max stall cut 3.65s -> 2.17s, avg 0.22s -> 0.15s/MB). Instant OTA for v4.0.9+ (APK binary remains v8)."
 }

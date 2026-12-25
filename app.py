@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "9"
+APP_VERSION = "10"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -2093,18 +2093,14 @@ class StreamSession:
 
     def lookahead_blocks(self):
         if _ON_ANDROID_RUNTIME:
-            if self._is_ultra_4k():
-                return 18
-            if self.is_heavy_4k():
-                return 16
+            if self._is_ultra_4k() or self.is_heavy_4k():
+                return 28
             if self.total_size and self.total_size >= 3 * 1024 * 1024 * 1024:
-                return 10
-            return 6
-        if self._is_ultra_4k():
-            return 20
-        if self.is_heavy_4k():
-            return 10
-        return 8
+                return 14
+            return 8
+        if self._is_ultra_4k() or self.is_heavy_4k():
+            return 28
+        return 10
 
     def _background_split_parts(self, pref_u, idx_in_batch):
         if _ON_ANDROID_RUNTIME:
@@ -3231,7 +3227,7 @@ class StreamSession:
         elif rate_limited:
             eff_blocks = min(max(1, req_blocks), 2)
         else:
-            eff_blocks = min(max(1, req_blocks), max(self._prefetch_slots_limit(), 20 if self._is_ultra_4k() else (16 if heavy_4k else 10)))
+            eff_blocks = min(max(1, req_blocks), max(self._prefetch_slots_limit(), 28 if (self._is_ultra_4k() or heavy_4k) else 14))
         cur_epoch = self.current_seek_epoch() if epoch is None else epoch
         base_idx = max(0, int(start_offset) // LRU_BLOCK_SIZE)
         to_fetch = []
