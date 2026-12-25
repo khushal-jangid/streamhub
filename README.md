@@ -47,11 +47,12 @@
 
 ---
 
-## 🚀 What's New in `v8`
+## 🚀 What's New in `v11`
 
-- **Fixed Resume Jitter (`app.py`):** Skips launching 16–20 byte-0 R2 prefetch threads when resuming past `2s` (`&resume=1`), eliminating the 36-socket abort/reconnect storm on resume, and gently ramps initial resume prefetch.
-- **Fixed Android APK Jitter (`PlayerActivity.kt`):** Removed `.forceEnableMediaCodecAsynchronousQueueing()`, disabled forced display refresh-rate switching (`VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF`), raised 4K startup buffering (`forPlaybackMs = 3.5s`, LibVLC default `4.5s` without `--drop-late-frames`), and tightened auto LibVLC handoff (`>= 30` frames or `3` bursts, `4s` post-seek grace).
-- **Includes `v5`–`v7` Fixes:** 7-Day Free Trial (HD), TBOX hidden `application/x-zip` detection & slow-ZIP fallback, R2 `350 KB/s` downgrade fix, HLS HTTP/1.1 `Connection: close` & truncation guard, shutdown-only `force_abort`, and Android `_DiskRingCache` flash I/O disabled.
+- **Clean Red Rounded UI (`#0D0D0F` + `#16161A` + `#E50914`):** Switched default theme from blue glass to a matte dark Cinema Red look with smooth rounded-3xl cards, rounded-full pill buttons/switches, floating pill mobile header & red active pill dock, and clean matte VIP plan cards (explicit `✓ / ✕` benefits inside every tier).
+- **Real-App Tactile Motion & Native Haptics (`v11` APK):** Horizontal push/pop page transitions with depth recess on Home, bottom-sheet glide for VIP/Updates, staggered card entrances, crisp press-rebound physics, subtle pointer-origin ripple, smooth native `PlayerActivity` enter/exit animations, and Android `HapticFeedbackConstants` on taps, switches, and back presses (respects `prefers-reduced-motion`).
+- **4K Stability (`AndroidManifest.xml`):** Added `android:largeHeap="true"` and synced all **`v9`–`v10`** speed upgrades (`55.6 Mbps` sustained 4K with 28-block rolling lookahead, desktop 16-socket R2 striping, `3.2s` faster resolve deadline).
+- **Includes `v5`–`v10` Fixes:** 7-Day Free Trial (HD), TBOX hidden ZIP fallback, resume `&resume=1` byte-0 skip, safe MediaCodec default queueing, and deeper 4K buffers.
 
 ---
 
@@ -59,10 +60,10 @@
 
 | Platform | Version | Package | Link |
 | :--- | :--- | :--- | :--- |
-| **Android (8.0+)** | `v8` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v8/StreamHub.apk) |
+| **Android (8.0+)** | `v11` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v11/StreamHub.apk) |
 | **Windows PC (10/11 64-bit)** | `v3.2.0` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe) |
 
-> Android `v4.0.9+` users receive **Instant OTA** for engine updates, while `v8` also ships a **fresh `StreamHub.apk`** for the native player (`PlayerActivity.kt`) fixes. Releases now follow simple major numbering (`v5`, `v6`, `v7`, `v8`…).
+> `v11` ships both a **fresh signed `StreamHub.apk` (`versionCode = 60`)** for native transitions/haptics/`largeHeap` and **Instant OTA (`streamhub_app.py`)** for existing `v4.0.9+` users. Releases follow simple major numbering (`v5`–`v11`…).
 
 ---
 

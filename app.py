@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "10"
+APP_VERSION = "11"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8577,7 +8577,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <title>StreamHub — 4K Cinema &amp; Frosted Glass OTT</title>
-<script>try{if(!localStorage.getItem('sh_ui_v3')){localStorage.setItem('sh_ui_v3','1');var _lt=localStorage.getItem('sh_theme');if(!_lt||_lt==='netflix')localStorage.setItem('sh_theme','glass');}var _t=localStorage.getItem('sh_theme');if(_t&&_t!=='glass')document.documentElement.setAttribute('data-theme',_t);}catch(e){}</script>
+<script>try{if(!localStorage.getItem('sh_ui_v4')){localStorage.setItem('sh_ui_v4','1');localStorage.setItem('sh_theme','netflix');}var _t=localStorage.getItem('sh_theme')||'netflix';if(_t&&_t!=='glass')document.documentElement.setAttribute('data-theme',_t);}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 <style>
 :root {
@@ -11560,6 +11560,471 @@ body[data-sh-subview="1"]::before {
 .sh-remote-gate-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .sh-remote-gate-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
+
+/* === StreamHub v11: Clean Red Rounded UI & Tactile Motion === */
+html[data-theme="netflix"] {
+    --bg: #0d0d0f;
+    --bg-elevated: #16161a;
+    --surface: #16161a;
+    --surface-solid: #16161a;
+    --surface-2: #1f1f25;
+    --surface-hover: #24242b;
+    --border: #27272e;
+    --border-strong: #36363f;
+    --netflix: #e50914;
+    --netflix-dark: #c20710;
+    --accent: #e50914;
+    --accent-hover: #f41824;
+    --cta-fg: #ffffff;
+    --text: #f4f4f5;
+    --text-muted: #9a9aa2;
+    --radius-lg: 26px;
+    --radius-md: 20px;
+    --radius-sm: 14px;
+    --shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.52);
+}
+html[data-theme="netflix"] body {
+    background-color: #0d0d0f !important;
+    background-image: none !important;
+}
+html[data-theme="netflix"] body[data-sh-subview="1"]::before,
+html[data-theme="netflix"] #settingsModalOverlay .settings-dialog,
+html[data-theme="netflix"] #comingSoonPageModal .settings-dialog,
+html[data-theme="netflix"] .modal-overlay.sh-full-page .settings-dialog,
+html[data-theme="netflix"] .modal-overlay.sh-full-page .settings-dialog.sh-detail-shell {
+    background: #0d0d0f !important;
+    background-image: none !important;
+}
+
+/* Smooth rounded geometry & disciplined solid surfaces */
+html[data-theme="netflix"] .topbar {
+    background: rgba(22, 22, 26, 0.90) !important;
+    border-bottom: 1px solid #27272e !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    transition: background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+html[data-theme="netflix"] .topbar.sh-scrolled {
+    background: rgba(18, 18, 22, 0.96) !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55) !important;
+}
+html[data-theme="netflix"] .hero-card {
+    border-radius: 28px !important;
+    border: 1px solid #27272e !important;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.48) !important;
+}
+html[data-theme="netflix"] .glass-card,
+html[data-theme="netflix"] .settings-card {
+    background: #16161a !important;
+    border: 1px solid #27272e !important;
+    border-radius: 24px !important;
+    box-shadow: none !important;
+}
+html[data-theme="netflix"] .sh-settings-prof-card,
+html[data-theme="netflix"] .sh-settings-vip-card,
+html[data-theme="netflix"] .sh-settings-group {
+    background: #16161a !important;
+    border: 1px solid #27272e !important;
+    border-radius: 24px !important;
+    box-shadow: none !important;
+}
+html[data-theme="netflix"] .sh-settings-av {
+    background: #e50914 !important;
+}
+html[data-theme="netflix"] .sh-settings-vip-card {
+    border-color: rgba(229, 9, 20, 0.42) !important;
+}
+html[data-theme="netflix"] .sh-settings-vip-card .sh-vip-pill-badge,
+html[data-theme="netflix"] .sh-settings-vip-card.locked .sh-vip-pill-badge {
+    background: #e50914 !important;
+    border-color: #e50914 !important;
+    color: #ffffff !important;
+}
+html[data-theme="netflix"] .sh-settings-group .settings-menu-item {
+    border-bottom: 1px solid #23232a !important;
+    padding: 14px 16px !important;
+}
+html[data-theme="netflix"] .sh-settings-group .settings-menu-ico {
+    border-radius: 999px !important;
+    background: #23232a !important;
+    color: #e4e4e7 !important;
+}
+html[data-theme="netflix"] .sh-settings-close,
+html[data-theme="netflix"] .btn-close-card {
+    border-radius: 999px !important;
+    background: #222228 !important;
+    border: 1px solid #2f2f38 !important;
+    color: #f4f4f5 !important;
+}
+html[data-theme="netflix"] .cw-glass-card {
+    background: #16161a !important;
+    border: 1px solid #27272e !important;
+    border-radius: 22px !important;
+    box-shadow: none !important;
+}
+html[data-theme="netflix"] .cw-prog-fill,
+html[data-theme="netflix"] .storage-bar-fill,
+html[data-theme="netflix"] .sh-ep-prog-fill,
+html[data-theme="netflix"] .hero-dot.active {
+    background: #e50914 !important;
+}
+html[data-theme="netflix"] .rail-card,
+html[data-theme="netflix"] .movie-card {
+    border-radius: 20px !important;
+    border: 1px solid #24242b !important;
+    background: #16161a !important;
+}
+html[data-theme="netflix"] .btn-nf-play,
+html[data-theme="netflix"] .btn-primary,
+html[data-theme="netflix"] .vip-nf-main-cta,
+html[data-theme="netflix"] .vlc-banner {
+    background: #e50914 !important;
+    color: #ffffff !important;
+    border-radius: 999px !important;
+    border: none !important;
+    box-shadow: 0 8px 20px rgba(229, 9, 20, 0.24) !important;
+}
+html[data-theme="netflix"] .btn-nf-glass,
+html[data-theme="netflix"] .btn-sm,
+html[data-theme="netflix"] .sh-q-chip,
+html[data-theme="netflix"] .sh-cs-chip,
+html[data-theme="netflix"] .filter-btn,
+html[data-theme="netflix"] .cat-chip {
+    border-radius: 999px !important;
+}
+html[data-theme="netflix"] .btn-nf-glass {
+    background: #23232a !important;
+    border: 1px solid #32323b !important;
+    color: #f4f4f5 !important;
+}
+html[data-theme="netflix"] .filter-pills {
+    background: #16161a !important;
+    border: 1px solid #27272e !important;
+    border-radius: 999px !important;
+}
+html[data-theme="netflix"] .filter-btn.active {
+    background: #e50914 !important;
+    color: #ffffff !important;
+}
+html[data-theme="netflix"] .vip-nav-pill {
+    border-radius: 999px !important;
+    background: #1f1f25 !important;
+    border: 1px solid #32323b !important;
+    color: #f4f4f5 !important;
+}
+html[data-theme="netflix"] .vip-nav-pill.unlocked {
+    border-color: rgba(34, 197, 94, 0.45) !important;
+}
+html[data-theme="netflix"] .vip-nav-pill.hd-only {
+    border-color: rgba(229, 9, 20, 0.45) !important;
+}
+html[data-theme="netflix"] .input-control,
+html[data-theme="netflix"] .select-control,
+html[data-theme="netflix"] .vip-field-input,
+html[data-theme="netflix"] .vip-field-input-row,
+html[data-theme="netflix"] .vip-key-input {
+    border-radius: 16px !important;
+    background: #1f1f25 !important;
+    border-color: #2f2f38 !important;
+    color: #f4f4f5 !important;
+}
+html[data-theme="netflix"] .vip-field-input:focus,
+html[data-theme="netflix"] .vip-field-input-row:focus-within,
+html[data-theme="netflix"] .vip-key-input:focus {
+    border-color: #e50914 !important;
+}
+
+/* Clean rounded matte VIP plan cards (no rainbow gradients) */
+html[data-theme="netflix"] .vip-dev-seg {
+    background: #16161a !important;
+    border: 1px solid #27272e !important;
+    border-radius: 999px !important;
+    padding: 4px !important;
+}
+html[data-theme="netflix"] .vip-dev-btn {
+    border-radius: 999px !important;
+    color: #a1a1aa !important;
+}
+html[data-theme="netflix"] .vip-dev-btn.active {
+    background: #e50914 !important;
+    border-color: #e50914 !important;
+    color: #ffffff !important;
+}
+html[data-theme="netflix"] .vip-dev-btn.active .vip-dev-sub { color: #ffe4e6 !important; }
+html[data-theme="netflix"] .vip-nf-tab {
+    border-radius: 999px !important;
+    border-color: #27272e !important;
+    background: #16161a !important;
+}
+html[data-theme="netflix"] .vip-nf-tab.active {
+    background: #e50914 !important;
+    border-color: #e50914 !important;
+    color: #ffffff !important;
+}
+html[data-theme="netflix"] .vip-plan-item {
+    background: #16161a !important;
+    border: 1px solid #27272e !important;
+    border-radius: 26px !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+}
+html[data-theme="netflix"] .vip-plan-item.selected,
+html[data-theme="netflix"] .vip-plan-item.tier-1y.selected,
+html[data-theme="netflix"] .vip-plan-item.tier-6m.selected,
+html[data-theme="netflix"] .vip-plan-item.tier-3m.selected {
+    border: 1.5px solid #e50914 !important;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42) !important;
+}
+html[data-theme="netflix"] .vip-nf-banner {
+    background: transparent !important;
+    border-radius: 24px 24px 0 0 !important;
+    border-bottom: 1px solid #24242b !important;
+    padding: 18px 18px 14px !important;
+}
+html[data-theme="netflix"] .vip-nf-watermark { display: none !important; }
+html[data-theme="netflix"] .vip-nf-rec-pill {
+    background: #e50914 !important;
+    box-shadow: none !important;
+    top: -12px !important;
+    padding: 4px 12px !important;
+    font-size: 0.7rem !important;
+}
+html[data-theme="netflix"] .vip-nf-save-pill {
+    border-radius: 999px !important;
+    background: #23232a !important;
+    border: 1px solid #32323b !important;
+    color: #e4e4e7 !important;
+}
+html[data-theme="netflix"] .vip-plan-item.selected .vip-nf-check {
+    background: #e50914 !important;
+    border-color: #e50914 !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+}
+html[data-theme="netflix"] .vip-feat-yes .vip-feat-ico { color: #e50914 !important; }
+html[data-theme="netflix"] .vip-nf-tier-box { border-bottom-color: #24242b !important; }
+html[data-theme="netflix"] .vip-plan-buy-btn {
+    border-radius: 999px !important;
+    background: #23232a !important;
+    border: 1px solid #32323b !important;
+    color: #f4f4f5 !important;
+    min-height: 40px !important;
+}
+html[data-theme="netflix"] .vip-plan-item.selected .vip-plan-buy-btn {
+    background: #e50914 !important;
+    border-color: #e50914 !important;
+    color: #ffffff !important;
+}
+html[data-theme="netflix"] .vip-qr-card { border-radius: 26px !important; }
+html[data-theme="netflix"] .vip-qr-box { border-radius: 18px !important; }
+html[data-theme="netflix"] .vip-upi-app-btn {
+    border-radius: 999px !important;
+    min-height: 42px !important;
+}
+
+/* Smooth rounded checkboxes rendered as real iOS/Material pill switches */
+html[data-theme="netflix"] #settingsModalOverlay input[type="checkbox"],
+html[data-theme="netflix"] #dlSettingsPageModal input[type="checkbox"],
+html[data-theme="netflix"] #debridPageModal input[type="checkbox"] {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    width: 46px !important;
+    height: 27px !important;
+    border-radius: 999px !important;
+    background: #2b2b33 !important;
+    border: 1px solid #383842 !important;
+    position: relative !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease !important;
+}
+html[data-theme="netflix"] #settingsModalOverlay input[type="checkbox"]::after,
+html[data-theme="netflix"] #dlSettingsPageModal input[type="checkbox"]::after,
+html[data-theme="netflix"] #debridPageModal input[type="checkbox"]::after {
+    content: "" !important;
+    position: absolute !important;
+    top: 2px !important;
+    left: 2px !important;
+    width: 21px !important;
+    height: 21px !important;
+    border-radius: 50% !important;
+    background: #e4e4e7 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease !important;
+}
+html[data-theme="netflix"] #settingsModalOverlay input[type="checkbox"]:checked,
+html[data-theme="netflix"] #dlSettingsPageModal input[type="checkbox"]:checked,
+html[data-theme="netflix"] #debridPageModal input[type="checkbox"]:checked {
+    background: #e50914 !important;
+    border-color: #e50914 !important;
+}
+html[data-theme="netflix"] #settingsModalOverlay input[type="checkbox"]:checked::after,
+html[data-theme="netflix"] #dlSettingsPageModal input[type="checkbox"]:checked::after,
+html[data-theme="netflix"] #debridPageModal input[type="checkbox"]:checked::after {
+    transform: translate3d(19px, 0, 0) !important;
+    background: #ffffff !important;
+}
+
+/* Mobile floating rounded pill header & floating red-pill dock */
+@media (max-width: 767px) {
+    html[data-theme="netflix"] .topbar {
+        margin: 10px 14px 0 !important;
+        width: auto !important;
+        border-radius: 999px !important;
+        border: 1px solid #27272e !important;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
+    }
+    html[data-theme="netflix"] .mobile-dock {
+        background: rgba(22, 22, 26, 0.94) !important;
+        border: 1px solid #27272e !important;
+        border-radius: 999px !important;
+        padding: 6px !important;
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.62) !important;
+        backdrop-filter: blur(12px) !important;
+        -webkit-backdrop-filter: blur(12px) !important;
+    }
+    html[data-theme="netflix"] .dock-slider {
+        background: rgba(229, 9, 20, 0.16) !important;
+        border: 1px solid rgba(229, 9, 20, 0.34) !important;
+        box-shadow: none !important;
+        transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    html[data-theme="netflix"] .dock-btn {
+        color: #9a9aa2 !important;
+    }
+    html[data-theme="netflix"] .dock-btn.active {
+        color: #ff444f !important;
+    }
+    html[data-theme="netflix"] .modal-overlay.sh-full-page .settings-head {
+        margin: 10px 14px 4px !important;
+        border-radius: 999px !important;
+        background: #16161a !important;
+        border: 1px solid #27272e !important;
+        padding: 10px 14px !important;
+    }
+}
+
+/* === StreamHub v11 Tactile Real-App Motion System (60fps GPU-only) === */
+@keyframes shV11PushIn {
+    0% { opacity: 0; transform: translate3d(34px, 0, 0) scale(0.985); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes shV11PopOut {
+    0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    100% { opacity: 0; transform: translate3d(38px, 0, 0) scale(0.985); }
+}
+@keyframes shV11SheetUp {
+    0% { opacity: 0; transform: translate3d(0, 48px, 0) scale(0.975); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes shV11SheetDown {
+    0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    100% { opacity: 0; transform: translate3d(0, 48px, 0) scale(0.975); }
+}
+@keyframes shV11StepIn {
+    0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes shV11CardIn {
+    0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.97); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes shV11Ripple {
+    0% { transform: scale(0); opacity: 0.34; }
+    100% { transform: scale(2.6); opacity: 0; }
+}
+
+/* Smooth depth recess on underlying home canvas when opening any page */
+.hero-stage, .app-shell {
+    transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+    transform-origin: center top;
+}
+body[data-sh-subview="1"] .hero-stage,
+body[data-sh-subview="1"] .app-shell {
+    transform: scale(0.972);
+    opacity: 0.68;
+}
+
+/* Page push/pop choreography (horizontal for sub-pages, bottom sheet for modals) */
+.modal-overlay.sh-full-page.sh-page-visible {
+    animation: shV11PushIn 0.29s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+    will-change: transform, opacity;
+}
+.modal-overlay.sh-full-page.sh-page-visible.sh-page-closing {
+    animation: shV11PopOut 0.21s cubic-bezier(0.4, 0, 1, 1) both !important;
+}
+#vipUnlockModal.sh-page-visible,
+#startupUpdateModal.sh-page-visible,
+#updateModalOverlay.sh-page-visible {
+    animation: shV11SheetUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+#vipUnlockModal.sh-page-visible.sh-page-closing,
+#startupUpdateModal.sh-page-visible.sh-page-closing,
+#updateModalOverlay.sh-page-visible.sh-page-closing {
+    animation: shV11SheetDown 0.22s cubic-bezier(0.4, 0, 1, 1) both !important;
+}
+.modal-overlay.sh-full-page.sh-page-visible.sh-tab-swap {
+    animation: shV11StepIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+/* Staggered card & settings row entrances (subtle, snappy — max 180ms offset) */
+.modal-overlay.sh-full-page.sh-page-visible .sh-settings-group .settings-menu-item,
+.modal-overlay.sh-full-page.sh-page-visible .vip-plan-item,
+.sh-stagger-in {
+    animation: shV11CardIn 0.30s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.modal-overlay.sh-full-page.sh-page-visible .sh-settings-group .settings-menu-item:nth-child(2),
+.modal-overlay.sh-full-page.sh-page-visible .vip-plan-item:nth-child(2) { animation-delay: 28ms; }
+.modal-overlay.sh-full-page.sh-page-visible .sh-settings-group .settings-menu-item:nth-child(3),
+.modal-overlay.sh-full-page.sh-page-visible .vip-plan-item:nth-child(3) { animation-delay: 56ms; }
+.modal-overlay.sh-full-page.sh-page-visible .sh-settings-group .settings-menu-item:nth-child(4),
+.modal-overlay.sh-full-page.sh-page-visible .vip-plan-item:nth-child(4) { animation-delay: 84ms; }
+.modal-overlay.sh-full-page.sh-page-visible .sh-settings-group .settings-menu-item:nth-child(5),
+.modal-overlay.sh-full-page.sh-page-visible .vip-plan-item:nth-child(5) { animation-delay: 112ms; }
+
+/* Crisp non-wobbly physical press physics on every interactive control */
+button, a.btn-sm, .rail-card, .movie-card, .cw-glass-card, .vip-plan-item,
+.settings-menu-item, .sh-settings-prof-card, .sh-settings-vip-card, .dock-btn, .sh-ep-card {
+    transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.25, 1), background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease !important;
+}
+button:active, a.btn-sm:active, .sh-settings-close:active, .vip-upi-app-btn:active, .vip-dev-btn:active {
+    transition-duration: 0.07s !important;
+    transform: scale(0.935) !important;
+}
+.rail-card:active, .movie-card:active, .cw-glass-card:active, .vip-plan-item:active,
+.settings-menu-item:active, .sh-settings-prof-card:active, .sh-settings-vip-card:active, .sh-ep-card:active {
+    transition-duration: 0.07s !important;
+    transform: scale(0.968) !important;
+}
+.dock-btn:active {
+    transition-duration: 0.07s !important;
+    transform: scale(0.91) !important;
+}
+
+/* Pointer-origin subtle ink ripple (injected by delegated v11 JS) */
+.sh-rip-host { position: relative; overflow: hidden; }
+.sh-ripple {
+    position: absolute; border-radius: 50%; pointer-events: none; z-index: 5;
+    background: rgba(255, 255, 255, 0.14);
+    transform: scale(0); opacity: 0.34;
+    animation: shV11Ripple 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* VIP step swap smooth glide */
+.sh-v11-step-enter {
+    animation: shV11StepIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Respect accessibility reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+    .sh-ripple { display: none !important; }
+}
+
 </style>
 </head>
 <body>
@@ -17309,7 +17774,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
 
     const THEME_META = {
         glass: { name: 'Apple Glass', color: '#060911' },
-        netflix: { name: 'Netflix Crimson', color: '#09070b' },
+        netflix: { name: 'Cinema Red', color: '#0d0d0f' },
         amoled: { name: 'AMOLED Pure Black', color: '#000000' },
         prime: { name: 'Prime Sapphire', color: '#060b14' },
         gold: { name: 'Royal Theater Gold', color: '#09080c' }
@@ -17336,7 +17801,7 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
     }
 
     function applyThemeUi(themeId) {
-        const th = THEME_META[themeId] ? themeId : 'glass';
+        const th = THEME_META[themeId] ? themeId : 'netflix';
         if (th === 'glass') document.documentElement.removeAttribute('data-theme');
         else document.documentElement.setAttribute('data-theme', th);
         const mc = document.querySelector('meta[name="theme-color"]');
@@ -17530,11 +17995,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             const resp = await fetch('/api/settings');
             const data = await resp.json();
             if (data && data.success) {
-                let effTheme = data.theme || 'glass';
+                let effTheme = data.theme || 'netflix';
                 try {
-                    if (!localStorage.getItem('sh_ui_v3_srv')) {
-                        localStorage.setItem('sh_ui_v3_srv', '1');
-                        if (effTheme === 'netflix') effTheme = 'glass';
+                    if (!localStorage.getItem('sh_ui_v4_srv')) {
+                        localStorage.setItem('sh_ui_v4_srv', '1');
+                        effTheme = 'netflix';
                     }
                 } catch (e) {}
                 data.theme = effTheme;
@@ -18979,11 +19444,11 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
             const resp = await fetch('/api/settings');
             const data = await resp.json();
             if (data && data.success) {
-                let effTheme = data.theme || 'glass';
+                let effTheme = data.theme || 'netflix';
                 try {
-                    if (!localStorage.getItem('sh_ui_v3_srv')) {
-                        localStorage.setItem('sh_ui_v3_srv', '1');
-                        if (effTheme === 'netflix') effTheme = 'glass';
+                    if (!localStorage.getItem('sh_ui_v4_srv')) {
+                        localStorage.setItem('sh_ui_v4_srv', '1');
+                        effTheme = 'netflix';
                     }
                 } catch (e) {}
                 data.theme = effTheme;
@@ -20992,6 +21457,110 @@ nav.mobile-dock.sh-view-hidden, .sh-view-hidden { display: none !important; }
         }
         copyTextFallback(url, 'Stream URL copied');
     }
+</script>
+<script>
+/* StreamHub v11 Motion & Native Haptics Controller */
+(function(){
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function shHaptic(kind) {
+        try {
+            if (window.StreamHubAndroid && typeof window.StreamHubAndroid.haptic === 'function') {
+                window.StreamHubAndroid.haptic(kind || 'tick');
+            } else if (navigator.vibrate) {
+                navigator.vibrate(kind === 'confirm' ? 18 : 8);
+            }
+        } catch (e) {}
+    }
+    window.__shHaptic = shHaptic;
+
+    var HOST_SEL = 'button, .dock-btn, .settings-menu-item, .sh-settings-prof-card, .sh-settings-vip-card, .vip-plan-item, .rail-card, .movie-card, .cw-glass-card, .cat-chip, .filter-btn, .sh-q-chip, .sh-cs-chip, .sh-ep-card';
+    document.addEventListener('pointerdown', function(ev) {
+        var el = ev.target && ev.target.closest ? ev.target.closest(HOST_SEL) : null;
+        if (!el || el.disabled) return;
+        var kind = el.matches('.btn-nf-play, .vip-nf-main-cta, .btn-primary, .vlc-banner, .sh-white-play-pill') ? 'tap'
+            : (el.matches('.dock-btn, .vip-dev-btn, .filter-btn, .cat-chip, .sh-q-chip, .vip-plan-item') ? 'tick' : 'tick');
+        shHaptic(kind);
+        if (reduceMotion) return;
+        if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+        var rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        var size = Math.max(rect.width, rect.height);
+        if (size > 380) size = 380;
+        var rip = document.createElement('span');
+        rip.className = 'sh-ripple';
+        rip.style.width = size + 'px';
+        rip.style.height = size + 'px';
+        rip.style.left = (ev.clientX - rect.left - size / 2) + 'px';
+        rip.style.top = (ev.clientY - rect.top - size / 2) + 'px';
+        if (getComputedStyle(el).overflow === 'visible') {
+            el.classList.add('sh-rip-host');
+            el.dataset.shTempClip = '1';
+        }
+        el.appendChild(rip);
+        setTimeout(function() {
+            if (rip.parentNode) rip.parentNode.removeChild(rip);
+            if (el.dataset.shTempClip === '1' && !el.querySelector('.sh-ripple')) {
+                el.classList.remove('sh-rip-host');
+                delete el.dataset.shTempClip;
+            }
+        }, 460);
+    }, { passive: true });
+
+    document.addEventListener('change', function(ev) {
+        if (ev.target && ev.target.matches && ev.target.matches('input[type="checkbox"]')) {
+            shHaptic('tap');
+        }
+    }, { passive: true });
+
+    var lastScrolled = false;
+    function syncHeaderScroll() {
+        var tb = document.querySelector('.topbar');
+        if (!tb) return;
+        var sc = (window.scrollY || window.pageYOffset || 0) > 22;
+        if (sc !== lastScrolled) {
+            lastScrolled = sc;
+            tb.classList.toggle('sh-scrolled', sc);
+        }
+    }
+    window.addEventListener('scroll', syncHeaderScroll, { passive: true });
+    syncHeaderScroll();
+
+    /* Subtle glide when switching VIP steps (plans <-> checkout <-> active_pass) */
+    ['vipPlansStepWrap', 'vipCheckoutStepWrap', 'vipActivePassWrap'].forEach(function(id) {
+        var node = document.getElementById(id);
+        if (!node || typeof MutationObserver === 'undefined') return;
+        var wasVisible = node.style.display !== 'none';
+        new MutationObserver(function() {
+            var nowVisible = node.style.display !== 'none';
+            if (nowVisible && !wasVisible && !reduceMotion) {
+                node.classList.remove('sh-v11-step-enter');
+                void node.offsetWidth;
+                node.classList.add('sh-v11-step-enter');
+            }
+            wasVisible = nowVisible;
+        }).observe(node, { attributes: true, attributeFilter: ['style'] });
+    });
+
+    /* Subtle staggered entrance for dynamically rendered movie cards */
+    if (!reduceMotion && typeof MutationObserver !== 'undefined') {
+        ['browseGrid', 'resultsGrid', 'hub4kGrid'].forEach(function(gid) {
+            var g = document.getElementById(gid);
+            if (!g) return;
+            new MutationObserver(function(muts) {
+                var idx = 0;
+                muts.forEach(function(m) {
+                    m.addedNodes.forEach(function(n) {
+                        if (n.nodeType === 1 && idx < 10) {
+                            n.style.animationDelay = (idx * 22) + 'ms';
+                            n.classList.add('sh-stagger-in');
+                            idx++;
+                        }
+                    });
+                });
+            }).observe(g, { childList: true });
+        });
+    }
+})();
 </script>
 </body>
 </html>"""

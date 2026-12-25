@@ -1,15 +1,15 @@
 {
-    "version": "10",
-    "apk_version": "10",
+    "version": "11",
+    "apk_version": "11",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v8/StreamHub.apk",
-    "apk_sha256": "2612136a45127d73abe9f7992125f42cd9f4aa425eb80220ff062fe89569fc1c",
-    "apk_size_bytes": 82363683,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v10/streamhub_app.py",
-    "py_sha256": "268dd8d426a6050d385a765637ec54482b8763d0bc2d3a6630c1e885c631c7bc",
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v11/StreamHub.apk",
+    "apk_sha256": "a66fad3aff1871e9ff321c031eccc7e9f4b81e1343aad9f3ca3ba4d25ad559fe",
+    "apk_size_bytes": 82370395,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v11/streamhub_app.py",
+    "py_sha256": "e226d8231b83048ff1322fa2fc5336022ff80cea8700ed06a689f11c1969b9d3",
     "min_apk_version_code": 56,
-    "notes": "v10: Eliminated the 17MB periodic saw-tooth stall wave on sustained 4K streaming \u2014 raised staggered 4K lookahead from 16 to 28 blocks (64MB sustained jumped 4.43 -> 6.63 MB/s [37.1 -> 55.6 Mbps], max stall cut 3.65s -> 2.17s, avg 0.22s -> 0.15s/MB). Instant OTA for v4.0.9+ (APK binary remains v8)."
+    "notes": "v11: Fresh signed Android APK + Instant OTA \u2014 Clean Red Rounded UI (#0D0D0F / #16161A / #E50914, floating pill header & dock, matte rounded-3xl VIP plan cards with explicit \u2713/\u2715 benefits, animated red pill switches), full tactile motion & native haptics (horizontal push/pop page transitions with Home depth recess, bottom-sheet glides, staggered card reveals, pointer-origin ink ripple, native PlayerActivity enter/exit transitions, HapticFeedbackConstants), plus android:largeHeap=true and all v9-v10 55.6 Mbps 4K streaming optimizations. Windows EXE remains v3.2.0."
 }
