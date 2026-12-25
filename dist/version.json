@@ -1,15 +1,15 @@
 {
-    "version": "11",
-    "apk_version": "11",
+    "version": "12",
+    "apk_version": "12",
     "exe_version": "3.2.0",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
     "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
     "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v11/StreamHub.apk",
-    "apk_sha256": "a66fad3aff1871e9ff321c031eccc7e9f4b81e1343aad9f3ca3ba4d25ad559fe",
-    "apk_size_bytes": 82370395,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v11/streamhub_app.py",
-    "py_sha256": "e226d8231b83048ff1322fa2fc5336022ff80cea8700ed06a689f11c1969b9d3",
-    "min_apk_version_code": 56,
-    "notes": "v11: Fresh signed Android APK + Instant OTA \u2014 Clean Red Rounded UI (#0D0D0F / #16161A / #E50914, floating pill header & dock, matte rounded-3xl VIP plan cards with explicit \u2713/\u2715 benefits, animated red pill switches), full tactile motion & native haptics (horizontal push/pop page transitions with Home depth recess, bottom-sheet glides, staggered card reveals, pointer-origin ink ripple, native PlayerActivity enter/exit transitions, HapticFeedbackConstants), plus android:largeHeap=true and all v9-v10 55.6 Mbps 4K streaming optimizations. Windows EXE remains v3.2.0."
+    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v12/StreamHub.apk",
+    "apk_sha256": "97a32e7f3057ea31572bf924b6a209fd76b181b2b90781ac2a4089cb2e4cea2c",
+    "apk_size_bytes": 82371179,
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v12/streamhub_app.py",
+    "py_sha256": "8dff5b67e9a28cee7de1aa9f18c5a92a6c36107df98d124ad33bc3c525568dc0",
+    "min_apk_version_code": 61,
+    "notes": "v12: Full Android APK Update (required) \u2014 Fixes v11 theme reset & OTA-only skip! Persists Cinema Red Rounded (#0D0D0F / #16161A / #E50914) on both backend & frontend, cleans all leftover cyan/indigo badges, delivers full tactile motion & native Android PlayerActivity transitions + HapticFeedbackConstants + android:largeHeap=true. Windows EXE remains v3.2.0."
 }

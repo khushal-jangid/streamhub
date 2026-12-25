@@ -47,12 +47,12 @@
 
 ---
 
-## 🚀 What's New in `v11`
+## 🚀 What's New in `v12`
 
-- **Clean Red Rounded UI (`#0D0D0F` + `#16161A` + `#E50914`):** Switched default theme from blue glass to a matte dark Cinema Red look with smooth rounded-3xl cards, rounded-full pill buttons/switches, floating pill mobile header & red active pill dock, and clean matte VIP plan cards (explicit `✓ / ✕` benefits inside every tier).
-- **Real-App Tactile Motion & Native Haptics (`v11` APK):** Horizontal push/pop page transitions with depth recess on Home, bottom-sheet glide for VIP/Updates, staggered card entrances, crisp press-rebound physics, subtle pointer-origin ripple, smooth native `PlayerActivity` enter/exit animations, and Android `HapticFeedbackConstants` on taps, switches, and back presses (respects `prefers-reduced-motion`).
+- **Fixed Theme Persistence & Forced Full APK Update:** Migrates saved `"glass"` config to **Cinema Red Rounded (`#0D0D0F` / `#16161A` / `#E50914`)** on both backend (`app_config`) and frontend (`sh_ui_v5`), removes leftover cyan/indigo accents, and sets `min_apk_version_code: 61` so existing phones install the full **`v12` APK** (native transitions, haptics, `largeHeap`).
+- **Clean Red Rounded UI (`#0D0D0F` + `#16161A` + `#E50914`):** Smooth rounded-3xl cards, rounded-full pill buttons/switches, floating pill mobile header & red active pill dock, and clean matte VIP plan cards (explicit `✓ / ✕` benefits inside every tier).
+- **Real-App Tactile Motion & Native Haptics (`v12` APK):** Horizontal push/pop page transitions with depth recess on Home, bottom-sheet glide for VIP/Updates, staggered card entrances, crisp press-rebound physics, subtle pointer-origin ripple, smooth native `PlayerActivity` enter/exit animations, and Android `HapticFeedbackConstants` on taps, switches, and back presses (respects `prefers-reduced-motion`).
 - **4K Stability (`AndroidManifest.xml`):** Added `android:largeHeap="true"` and synced all **`v9`–`v10`** speed upgrades (`55.6 Mbps` sustained 4K with 28-block rolling lookahead, desktop 16-socket R2 striping, `3.2s` faster resolve deadline).
-- **Includes `v5`–`v10` Fixes:** 7-Day Free Trial (HD), TBOX hidden ZIP fallback, resume `&resume=1` byte-0 skip, safe MediaCodec default queueing, and deeper 4K buffers.
 
 ---
 
@@ -60,10 +60,10 @@
 
 | Platform | Version | Package | Link |
 | :--- | :--- | :--- | :--- |
-| **Android (8.0+)** | `v11` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v11/StreamHub.apk) |
+| **Android (8.0+)** | `v12` | `StreamHub.apk` | [Download APK](https://github.com/khushal-jangid/streamhub/releases/download/v12/StreamHub.apk) |
 | **Windows PC (10/11 64-bit)** | `v3.2.0` | `StreamHub.exe` | [Download EXE](https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe) |
 
-> `v11` ships both a **fresh signed `StreamHub.apk` (`versionCode = 60`)** for native transitions/haptics/`largeHeap` and **Instant OTA (`streamhub_app.py`)** for existing `v4.0.9+` users. Releases follow simple major numbering (`v5`–`v11`…).
+> `v12` (`versionCode = 61`) requires installing the full **`StreamHub.apk`** so native `PlayerActivity` animations, haptics, and `android:largeHeap="true"` take effect. Releases follow simple major numbering (`v5`–`v12`…).
 
 ---
 

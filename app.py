@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "11"
+APP_VERSION = "12"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8577,7 +8577,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <title>StreamHub — 4K Cinema &amp; Frosted Glass OTT</title>
-<script>try{if(!localStorage.getItem('sh_ui_v4')){localStorage.setItem('sh_ui_v4','1');localStorage.setItem('sh_theme','netflix');}var _t=localStorage.getItem('sh_theme')||'netflix';if(_t&&_t!=='glass')document.documentElement.setAttribute('data-theme',_t);}catch(e){}</script>
+<script>try{if(!localStorage.getItem('sh_ui_v5')){localStorage.setItem('sh_ui_v5','1');localStorage.setItem('sh_theme','netflix');}var _t=localStorage.getItem('sh_theme')||'netflix';if(_t==='glass'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',_t);}}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 <style>
 :root {
@@ -12015,6 +12015,141 @@ button:active, a.btn-sm:active, .sh-settings-close:active, .vip-upi-app-btn:acti
     animation: shV11StepIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+
+/* === StreamHub v12: Complete Red Rounded Polish (Kill Leftover Cyan/Indigo) === */
+html[data-theme="netflix"] .sh-cs-pill,
+html[data-theme="netflix"] .sh-cs-chip.active,
+html[data-theme="netflix"] .sh-cs-status.st-in_progress,
+html[data-theme="netflix"] .sh-deb-prov-btn.active {
+    background: rgba(229, 9, 20, 0.18) !important;
+    border-color: rgba(229, 9, 20, 0.55) !important;
+    color: #ffccd0 !important;
+    box-shadow: none !important;
+}
+html[data-theme="netflix"] .sh-cs-banner {
+    background: #16161a !important;
+    border: 1px solid rgba(229, 9, 20, 0.36) !important;
+    border-radius: 24px !important;
+}
+html[data-theme="netflix"] .sh-cs-card,
+html[data-theme="netflix"] .sh-cs-footer {
+    background: #16161a !important;
+    border-color: #27272e !important;
+    border-radius: 22px !important;
+}
+html[data-theme="netflix"] .sh-cs-footer code { color: #ff6b74 !important; }
+html[data-theme="netflix"] .sh-cs-ico { border-radius: 999px !important; }
+html[data-theme="netflix"] .sh-deb-prov-btn { border-radius: 16px !important; }
+html[data-theme="netflix"] .btn-indigo-sm,
+html[data-theme="netflix"] .btn-copy-sm,
+html[data-theme="netflix"] .btn-vlc-sm,
+html[data-theme="netflix"] .smart-pill,
+html[data-theme="netflix"] .startup-ver-pill {
+    border-radius: 999px !important;
+}
+html[data-theme="netflix"] .btn-vlc-sm {
+    background: #e50914 !important;
+    border-color: #e50914 !important;
+    color: #ffffff !important;
+}
+html[data-theme="netflix"] .btn-indigo-sm {
+    background: #23232a !important;
+    border: 1px solid #353540 !important;
+    color: #f4f4f5 !important;
+}
+html[data-theme="netflix"] .btn-copy-sm {
+    background: #1e1e24 !important;
+    border: 1px solid #32323c !important;
+    color: #e4e4e7 !important;
+}
+html[data-theme="netflix"] .modal-dialog,
+html[data-theme="netflix"] .modal-box,
+html[data-theme="netflix"] .sh-remote-gate-card {
+    background: #16161a !important;
+    border: 1px solid #27272e !important;
+    border-radius: 28px !important;
+}
+html[data-theme="netflix"] .brand-s-mark,
+html[data-theme="netflix"] .btn-search-go,
+html[data-theme="netflix"] .hero-nav-arrow:hover {
+    background-color: #e50914 !important;
+}
+html[data-theme="netflix"] .nav-search,
+html[data-theme="netflix"] .mobile-search-bar .nav-search {
+    border-radius: 999px !important;
+    background: #16161a !important;
+    border: 1px solid #2c2c35 !important;
+}
+html[data-theme="netflix"] .theme-card {
+    border-radius: 22px !important;
+    background: #16161a !important;
+    border: 1px solid #27272e !important;
+}
+html[data-theme="netflix"] .theme-card.active {
+    border: 1.5px solid #e50914 !important;
+    box-shadow: 0 0 0 1px rgba(229, 9, 20, 0.35) !important;
+}
+html[data-theme="netflix"] .sh-detail-pill.red,
+html[data-theme="netflix"] .sh-detail-tab.active::after {
+    background: #e50914 !important;
+}
+html[data-theme="netflix"] .sh-detail-sheet-overlay {
+    background: rgba(13, 13, 15, 0.96) !important;
+    border-radius: 28px 28px 0 0 !important;
+}
+html[data-theme="netflix"] .sh-q-chip.active {
+    background: #e50914 !important;
+    border-color: #e50914 !important;
+    color: #ffffff !important;
+}
+html[data-theme="netflix"] .sh-white-play-pill {
+    background: #e50914 !important;
+    color: #ffffff !important;
+    border-radius: 999px !important;
+    box-shadow: 0 10px 24px rgba(229, 9, 20, 0.30) !important;
+}
+html[data-theme="netflix"] .sh-circle-action,
+html[data-theme="netflix"] .sh-glass-circle {
+    background: rgba(22, 22, 26, 0.88) !important;
+    border-color: #34343f !important;
+}
+html[data-theme="netflix"] .sh-ep-thumb-wrap {
+    border-radius: 16px !important;
+    border-color: #27272e !important;
+}
+html[data-theme="netflix"] .vip-pending-box {
+    border-radius: 22px !important;
+}
+html[data-theme="netflix"] .vip-active-pass-card {
+    border-radius: 26px !important;
+    background: #16161a !important;
+    border: 1.5px solid rgba(34, 197, 94, 0.45) !important;
+}
+html[data-theme="netflix"] .toast {
+    border-radius: 999px !important;
+    background: #1e1e24 !important;
+    border: 1px solid #34343f !important;
+}
+/* Stronger, unmistakably smooth modal backdrop fade & dock icon settle */
+@keyframes shV12OverlayFadeIn {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+}
+@keyframes shV12PlanSelectPop {
+    0% { transform: scale(0.975); }
+    60% { transform: scale(1.015); }
+    100% { transform: scale(1); }
+}
+.modal-overlay.open:not(.sh-full-page) {
+    animation: shV12OverlayFadeIn 0.22s ease both;
+}
+.vip-plan-item.selected {
+    animation: shV12PlanSelectPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sh-ripple {
+    background: rgba(255, 255, 255, 0.20) !important;
+}
+
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -12891,17 +13026,17 @@ button:active, a.btn-sm:active, .sh-settings-close:active, .vip-upi-app-btn:acti
             <section class="settings-card">
                 <div class="settings-card-title">
                     <span>Select App Theme</span>
-                    <span id="activeThemeBadge" style="font-size:0.74rem;color:var(--text-muted);font-weight:600;">Netflix Crimson</span>
+                    <span id="activeThemeBadge" style="font-size:0.74rem;color:var(--text-muted);font-weight:600;">Cinema Red</span>
                 </div>
                 <div class="theme-grid" id="themePickerGrid">
-                    <button type="button" class="theme-card active" data-theme-id="glass" onclick="applyAndSaveTheme('glass')">
+                    <button type="button" class="theme-card" data-theme-id="glass" onclick="applyAndSaveTheme('glass')">
                         <div class="theme-dots"><span class="theme-dot" style="background:#060911;"></span><span class="theme-dot" style="background:#38bdf8;"></span></div>
                         <div class="theme-name">Apple Glass</div>
                         <div class="theme-desc">Midnight slate &amp; frosted glass</div>
                     </button>
-                    <button type="button" class="theme-card" data-theme-id="netflix" onclick="applyAndSaveTheme('netflix')">
+                    <button type="button" class="theme-card active" data-theme-id="netflix" onclick="applyAndSaveTheme('netflix')">
                         <div class="theme-dots"><span class="theme-dot" style="background:#09090b;"></span><span class="theme-dot" style="background:#e50914;"></span></div>
-                        <div class="theme-name">Netflix Crimson</div>
+                        <div class="theme-name">Cinema Red</div>
                         <div class="theme-desc">Matte obsidian with red accent</div>
                     </button>
                     <button type="button" class="theme-card" data-theme-id="amoled" onclick="applyAndSaveTheme('amoled')">
@@ -13855,7 +13990,7 @@ button:active, a.btn-sm:active, .sh-settings-close:active, .vip-upi-app-btn:acti
     let currentDetailsQualities = [];
     let userSettingsState = {
         profile: { name: "StreamHub User", avatar: "film", preferred_language: "Auto" },
-        theme: "glass",
+        theme: "netflix",
         download_prefs: { storage_limit_gb: 4, auto_delete_watched: true, auto_expire_days: 7, default_quality: "720p" },
         storage: { used_bytes: 0, limit_gb: 4, limit_bytes: 4294967296, active_count: 0, completed_count: 0, paused_count: 0, total_count: 0 }
     };
@@ -17997,9 +18132,14 @@ button:active, a.btn-sm:active, .sh-settings-close:active, .vip-upi-app-btn:acti
             if (data && data.success) {
                 let effTheme = data.theme || 'netflix';
                 try {
-                    if (!localStorage.getItem('sh_ui_v4_srv')) {
-                        localStorage.setItem('sh_ui_v4_srv', '1');
+                    if (!localStorage.getItem('sh_ui_v5_srv')) {
+                        localStorage.setItem('sh_ui_v5_srv', '1');
                         effTheme = 'netflix';
+                        fetch('/api/settings', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ theme: 'netflix' })
+                        }).catch(() => {});
                     }
                 } catch (e) {}
                 data.theme = effTheme;
@@ -19446,9 +19586,14 @@ button:active, a.btn-sm:active, .sh-settings-close:active, .vip-upi-app-btn:acti
             if (data && data.success) {
                 let effTheme = data.theme || 'netflix';
                 try {
-                    if (!localStorage.getItem('sh_ui_v4_srv')) {
-                        localStorage.setItem('sh_ui_v4_srv', '1');
+                    if (!localStorage.getItem('sh_ui_v5_srv')) {
+                        localStorage.setItem('sh_ui_v5_srv', '1');
                         effTheme = 'netflix';
+                        fetch('/api/settings', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ theme: 'netflix' })
+                        }).catch(() => {});
                     }
                 } catch (e) {}
                 data.theme = effTheme;
@@ -26825,9 +26970,16 @@ def get_user_settings():
         for k in _DEFAULT_PROFILE:
             if cfg["profile"].get(k) is not None and str(cfg["profile"].get(k)).strip() != "":
                 prof[k] = str(cfg["profile"][k]).strip()[:48]
-    theme = str(cfg.get("theme", "glass") or "glass").strip().lower()
+    if not cfg.get("ui_v5_red_migrated"):
+        try:
+            cfg["theme"] = "netflix"
+            cfg["ui_v5_red_migrated"] = True
+            _save_app_config(cfg)
+        except Exception:
+            pass
+    theme = str(cfg.get("theme", "netflix") or "netflix").strip().lower()
     if theme not in _VALID_THEMES:
-        theme = "glass"
+        theme = "netflix"
     prefs = dict(_DEFAULT_DOWNLOAD_PREFS)
     if isinstance(cfg.get("download_prefs"), dict):
         dp = cfg["download_prefs"]
