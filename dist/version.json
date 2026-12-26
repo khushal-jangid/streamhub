@@ -1,15 +1,15 @@
 {
-    "version":  "30",
-    "apk_version":  "30",
+    "version":  "31",
+    "apk_version":  "31",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v30/StreamHub.apk",
-    "apk_sha256":  "087d0bdafd63058dcc6c34adbbf4aeca8ede77c1107bf74392bd574693f3238b",
-    "apk_size_bytes":  83263509,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v30/streamhub_app.py",
-    "py_sha256":  "4fb8504621c123e8f5cd22b503177fed0a1a6022c719c2daa67bb89e260b106a",
-    "min_apk_version_code":  80,
-    "notes":  "Built-In QR Scanner (Camera2 + ZXing offline scanner inside AirBeam Share), Auto Private Hotspot P2P (Share across different phones without same Wi-Fi or internet), 3M+ VIP Lock for LAN Share (Unlocked on 3 Months, 6 Months \u0026 1 Year plans + crisp square UPI QR box)"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v31/StreamHub.apk",
+    "apk_sha256":  "ebf22c39dd0e7335a1fd264a4741a288d472a4d5e28166052d2d4a067b6cb28c",
+    "apk_size_bytes":  83281365,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v31/streamhub_app.py",
+    "py_sha256":  "c5f9664d7d5ab96b94dbbfb14a7619fad6b36224180459bad40fd07ab3108adf",
+    "min_apk_version_code":  81,
+    "notes":  "App Doctor \u0026 Self-Heal Diagnostics (Live health score, 1-tap cache/part/vault/mirror repairs \u0026 permission matrix), Privacy Shield (Incognito mode, Auto-Masked safe logs, Hide Posters in Recents \u0026 SHA-256 local backup), Official FAQ \u0026 Troubleshooting Link (khushal-jangid.github.io/streamhub/#faq)"
 }

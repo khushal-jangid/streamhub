@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "30"
+APP_VERSION = "31"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5421,6 +5421,12 @@ def _unused_orig_write_progress_disk(data):
 
 def save_playback_progress(payload):
     global _PROGRESS_DATA
+    try:
+        priv = (_load_app_config().get("privacy_prefs") or {})
+        if bool(priv.get("incognito_mode", False)):
+            return {}
+    except Exception:
+        pass
     key = str(payload.get('key', '') or '').strip()
     if not key:
         return {}
@@ -11580,7 +11586,7 @@ body[data-sh-subview="1"]::before {
     padding: 0 0 32px !important;
 }
 #movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal, #vipOrdersPageModal, #playbackPageModal, #audioSubsPageModal, #alertsPageModal,
-#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal {
+#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal {
     z-index: 140 !important;
 }
 #downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
@@ -13676,6 +13682,33 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     color: #fff; font-size: 13px; outline: none;
 }
 .lan-inp:focus { border-color: #e50914; }
+/* App Doctor & Privacy Shield (doctor-01..06) */
+#appDoctorModal .settings-dialog { background: #000; max-width: 520px !important; }
+#appDoctorModal .settings-body { padding: 12px 18px calc(30px + env(safe-area-inset-bottom)) !important; gap: 13px !important; }
+.doc-pane { display: none; flex-direction: column; gap: 12px; }
+.doc-pane.active { display: flex; }
+.doc-tabs { display: flex; gap: 5px; overflow-x: auto; padding: 4px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); }
+.doc-tab { flex: 1 0 auto; height: 31px; padding: 0 11px; border: none; border-radius: 999px; background: transparent; color: #94a3b8; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.doc-tab.active { background: #e50914; color: #fff; }
+.doc-ring { margin: 4px auto 0; width: 204px; height: 204px; border-radius: 999px; display: grid; place-items: center; background: conic-gradient(#22c55e 0deg 360deg, rgba(255,255,255,0.10) 360deg 360deg); box-shadow: 0 0 46px rgba(34,197,94,0.22); }
+.doc-ring-in { width: 176px; height: 176px; border-radius: 999px; background: #05070a; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.doc-score { font-size: 48px; font-weight: 900; letter-spacing: -0.04em; color: #fff; line-height: 1.02; }
+.doc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.doc-tile { background: rgba(13,16,23,0.96); border: 1px solid rgba(255,255,255,0.09); border-radius: 18px; padding: 12px 13px; }
+.doc-tk { font-size: 10.5px; font-weight: 700; color: #94a3b8; }
+.doc-tv { font-size: 14px; font-weight: 900; margin-top: 4px; color: #4ade80; }
+.doc-ts { font-size: 10px; color: #64748b; margin-top: 2px; }
+.doc-nav { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: rgba(13,16,23,0.96); border: 1px solid rgba(255,255,255,0.09); cursor: pointer; text-align: left; width: 100%; color: inherit; }
+.doc-ico { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: grid; place-items: center; }
+.doc-chk { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border-radius: 16px; background: rgba(13,16,23,0.96); border: 1px solid rgba(255,255,255,0.08); }
+.doc-chk.err { border-color: rgba(239,68,68,0.44); background: rgba(239,68,68,0.07); }
+.doc-chk.warn { border-color: rgba(245,158,11,0.40); background: rgba(245,158,11,0.06); }
+.doc-pill-green { padding: 4px 10px; border-radius: 99px; font-size: 10px; font-weight: 800; background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.36); white-space: nowrap; }
+.doc-pill-amber { padding: 4px 10px; border-radius: 99px; font-size: 10px; font-weight: 800; background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.38); white-space: nowrap; }
+.doc-pill-err { padding: 4px 10px; border-radius: 99px; font-size: 10px; font-weight: 800; background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.38); white-space: nowrap; }
+.doc-tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 17px; background: rgba(13,16,23,0.96); border: 1px solid rgba(255,255,255,0.09); }
+.doc-mask-box { padding: 11px 13px; border-radius: 15px; background: #090b10; border: 1px solid rgba(255,255,255,0.1); font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: #94a3b8; line-height: 1.6; }
+.doc-eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; color: #94a3b8; text-transform: uppercase; padding: 2px 2px 0; }
 
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
@@ -14435,10 +14468,22 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 
             <div class="sh-v14-sec-lbl">APP &amp; SUPPORT</div>
             <div class="sh-v14-group">
+                <button type="button" class="sh-v14-row" onclick="openAppDoctorModal('hub')">
+                    <span class="sh-v14-ico" style="color:#4ade80;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                    <span class="sh-v14-row-title">App Doctor &amp; Privacy</span>
+                    <span class="sh-v14-row-val" id="settingsDoctorBadge">Self-Heal</span>
+                    <span class="sh-v14-chev">&#8250;</span>
+                </button>
                 <button type="button" class="sh-v14-row" onclick="openUpdateModal(true)">
                     <span class="sh-v14-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg></span>
                     <span class="sh-v14-row-title">Updates &amp; Diagnostics</span>
                     <span class="sh-v14-row-val" id="settingsUpdateBadge">v15 &bull; Up to date</span>
+                    <span class="sh-v14-chev">&#8250;</span>
+                </button>
+                <button type="button" class="sh-v14-row" onclick="openStreamHubFaq()">
+                    <span class="sh-v14-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+                    <span class="sh-v14-row-title">Help &amp; Website FAQ</span>
+                    <span class="sh-v14-row-val">Guide</span>
                     <span class="sh-v14-chev">&#8250;</span>
                 </button>
                 <button type="button" class="sh-v14-row" onclick="clearAppCacheUi()">
@@ -15290,6 +15335,167 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             <div class="storage-bar-track" style="height:3px;margin:-6px 0 2px;background:rgba(255,255,255,0.08);"><div class="storage-bar-fill" id="dlModalStorageFill"></div></div>
             <span id="dlModalPolicyText" style="display:none;"></span>
             <div id="downloadsListWrap"></div>
+        </div>
+    </div>
+</div>
+
+<!-- App Doctor & Privacy Shield Full-Page Hub (doctor-01..06) -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="appDoctorModal" onclick="if(event.target===this) closeAppDoctorModal()" role="dialog" aria-modal="true" aria-labelledby="appDoctorTitle">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                <button type="button" class="sh-glass-circle" style="width:36px;height:36px;min-width:36px;" onclick="closeAppDoctorModal()" aria-label="Back">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                </button>
+                <div style="min-width:0;">
+                    <h2 id="appDoctorTitle" style="font-size:1.05rem;font-weight:900;color:#fff;letter-spacing:-0.02em;">App Doctor &amp; Privacy</h2>
+                    <div id="docHeaderSub" style="font-size:0.68rem;color:#94a3b8;font-weight:700;">Self-Heal Diagnostics &bull; Local Only</div>
+                </div>
+            </div>
+            <span class="doc-pill-green">PRIVATE</span>
+        </div>
+        <div class="settings-body">
+            <div class="doc-tabs" id="docViewTabs">
+                <button type="button" class="doc-tab active" data-doc-tab="hub" onclick="switchDocView('hub')">Hub</button>
+                <button type="button" class="doc-tab" data-doc-tab="checks" onclick="switchDocView('checks')">Checks</button>
+                <button type="button" class="doc-tab" data-doc-tab="perms" onclick="switchDocView('perms')">Perms</button>
+                <button type="button" class="doc-tab" data-doc-tab="privacy" onclick="switchDocView('privacy')">Privacy</button>
+                <button type="button" class="doc-tab" data-doc-tab="errors" onclick="switchDocView('errors')">Errors</button>
+                <button type="button" class="doc-tab" data-doc-tab="backup" onclick="switchDocView('backup')">Backup</button>
+            </div>
+
+            <!-- 01: Doctor Hub -->
+            <div class="doc-pane active" id="docPaneHub">
+                <div class="doc-ring" id="docHealthRing">
+                    <div class="doc-ring-in">
+                        <span style="font-size:0.62rem;font-weight:800;letter-spacing:0.12em;color:#94a3b8;">HEALTH SCORE</span>
+                        <div class="doc-score" id="docHealthScore">--</div>
+                        <span id="docHealthStatus" style="font-size:0.72rem;font-weight:800;color:#4ade80;margin-top:3px;">Tap scan to check</span>
+                    </div>
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" class="lan-pill red lg" style="flex:1.25;" onclick="runAppDoctorScanUi(true)">Run Full Scan</button>
+                    <button type="button" id="docFixAllBtn" class="lan-pill white lg" style="flex:1;" onclick="runAppDoctorFixUi('fix_all')">Fix All</button>
+                </div>
+                <div class="doc-grid">
+                    <div class="doc-tile"><div class="doc-tk">Stream Engine</div><div class="doc-tv" id="docTileEngine">Checking</div><div class="doc-ts">localhost</div></div>
+                    <div class="doc-tile"><div class="doc-tk">DNS &amp; Mirrors</div><div class="doc-tv" id="docTileMirrors">Checking</div><div class="doc-ts" id="docTileDnsSub">Reachability</div></div>
+                    <div class="doc-tile"><div class="doc-tk">Cache &amp; Parts</div><div class="doc-tv" id="docTileCache">0 MB</div><div class="doc-ts" id="docTilePartsSub">Temp files</div></div>
+                    <div class="doc-tile"><div class="doc-tk">Offline Storage</div><div class="doc-tv" id="docTileStorage">--</div><div class="doc-ts">Free space</div></div>
+                </div>
+                <button type="button" class="doc-nav" onclick="switchDocView('privacy')">
+                    <span class="doc-ico" style="color:#4ade80;background:rgba(34,197,94,0.14);"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                    <div style="flex:1;"><div style="font-size:0.86rem;font-weight:800;color:#fff;">Privacy Shield</div><div style="font-size:0.68rem;color:#94a3b8;">Incognito Mode &bull; Auto-Mask Logs &bull; Recents Blur</div></div>
+                    <span style="color:#64748b;font-size:1.2rem;">&#8250;</span>
+                </button>
+                <button type="button" class="doc-nav" onclick="switchDocView('perms')">
+                    <span class="doc-ico" style="color:#38bdf8;background:rgba(56,189,248,0.14);"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+                    <div style="flex:1;"><div style="font-size:0.86rem;font-weight:800;color:#fff;">Permissions &amp; Battery</div><div style="font-size:0.68rem;color:#94a3b8;">Notifications, Camera QR, Hotspot &amp; Battery</div></div>
+                    <span style="color:#64748b;font-size:1.2rem;">&#8250;</span>
+                </button>
+                <button type="button" class="doc-nav" onclick="switchDocView('errors')">
+                    <span class="doc-ico" style="color:#ff6b72;background:rgba(229,9,20,0.14);"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
+                    <div style="flex:1;"><div style="font-size:0.86rem;font-weight:800;color:#fff;">Smart Error Replay</div><div style="font-size:0.68rem;color:#94a3b8;">Plain fix cards for last 20 errors</div></div>
+                    <span style="color:#64748b;font-size:1.2rem;">&#8250;</span>
+                </button>
+                <button type="button" class="doc-nav" onclick="openStreamHubFaq()">
+                    <span class="doc-ico" style="color:#fcd34d;background:rgba(245,158,11,0.14);"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+                    <div style="flex:1;"><div style="font-size:0.86rem;font-weight:800;color:#fff;">Official FAQ &amp; Troubleshooting</div><div style="font-size:0.68rem;color:#94a3b8;">khushal-jangid.github.io/streamhub/#faq</div></div>
+                    <span style="color:#64748b;font-size:1.2rem;">&#8250;</span>
+                </button>
+                <div style="text-align:center;font-size:0.68rem;color:#64748b;margin-top:2px;">All diagnostics run 100% locally on your phone &bull; Zero tracking</div>
+            </div>
+
+            <!-- 02: Live Auto Checks -->
+            <div class="doc-pane" id="docPaneChecks">
+                <div class="settings-card" style="padding:13px 15px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,rgba(229,9,20,0.20),rgba(14,17,24,0.96));border-color:rgba(229,9,20,0.36);">
+                    <div><div id="docChecksSummary" style="font-size:0.86rem;font-weight:900;color:#fff;">Running health scan...</div><div style="font-size:0.68rem;color:#cbd5e1;">Tap Fix Now on any warning or error</div></div>
+                    <button type="button" class="lan-pill red" onclick="runAppDoctorFixUi('fix_all')">Fix All</button>
+                </div>
+                <div id="docChecksList" style="display:flex;flex-direction:column;gap:9px;"></div>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" class="lan-pill dark lg" style="flex:1;" onclick="runAppDoctorScanUi(true)">Rescan</button>
+                    <button type="button" class="lan-pill white lg" style="flex:1;" onclick="shareMaskedDoctorReport()">Share Safe Log</button>
+                </div>
+            </div>
+
+            <!-- 03: Permissions & Battery -->
+            <div class="doc-pane" id="docPanePerms">
+                <div style="padding:12px 14px;border-radius:16px;background:rgba(34,197,94,0.10);border:1px solid rgba(34,197,94,0.32);font-size:0.73rem;color:#bbf7d0;line-height:1.45;">
+                    <b>Minimal Permissions Only.</b> StreamHub never asks for Contacts, SMS, Call Logs, or Background Location.
+                </div>
+                <div id="docPermsList" style="display:flex;flex-direction:column;gap:10px;"></div>
+                <button type="button" class="lan-pill dark lg" style="width:100%;" onclick="docRequestPerm('app_info')">Open Android App Info</button>
+            </div>
+
+            <!-- 04: Privacy Shield -->
+            <div class="doc-pane" id="docPanePrivacy">
+                <div style="padding:14px;border-radius:20px;background:linear-gradient(135deg,rgba(34,197,94,0.18),rgba(10,14,20,0.98));border:1px solid rgba(34,197,94,0.34);">
+                    <div style="font-size:0.95rem;font-weight:900;color:#fff;">Zero Tracking Active</div>
+                    <div style="font-size:0.71rem;color:#bbf7d0;margin-top:2px;">No Ads &bull; No Watch History Upload &bull; Local First</div>
+                </div>
+                <div class="doc-tog">
+                    <div><div style="font-size:0.84rem;font-weight:800;color:#fff;">Incognito Watch Mode</div><div style="font-size:0.68rem;color:#94a3b8;">Pause watch history &amp; resume logging</div></div>
+                    <input type="checkbox" id="docPrivIncognito" onchange="saveDocPrivacyToggles()" style="width:20px;height:20px;accent-color:#e50914;">
+                </div>
+                <div class="doc-tog">
+                    <div><div style="font-size:0.84rem;font-weight:800;color:#fff;">Auto-Mask Debug Logs</div><div style="font-size:0.68rem;color:#94a3b8;">Hide VIP Key, Email, Phone &amp; IP before sharing</div></div>
+                    <input type="checkbox" id="docPrivMask" checked onchange="saveDocPrivacyToggles()" style="width:20px;height:20px;accent-color:#22c55e;">
+                </div>
+                <div class="doc-tog">
+                    <div><div style="font-size:0.84rem;font-weight:800;color:#fff;">Hide Posters in Recents</div><div style="font-size:0.68rem;color:#94a3b8;">Blank app preview in Android task switcher</div></div>
+                    <input type="checkbox" id="docPrivHideRecents" onchange="saveDocPrivacyToggles()" style="width:20px;height:20px;accent-color:#22c55e;">
+                </div>
+                <div class="doc-eyebrow">Log Masking Preview</div>
+                <div class="doc-mask-box">
+                    <div>VIP Key: <span style="color:#4ade80;">SH-****-9F2A</span> (masked)</div>
+                    <div>Email: <span style="color:#4ade80;">k***@gmail.com</span> (masked)</div>
+                    <div>Phone: <span style="color:#4ade80;">98******10</span> (masked)</div>
+                    <div>LAN IP: <span style="color:#4ade80;">192.168.*.*</span> (masked)</div>
+                </div>
+                <button type="button" class="lan-pill dark lg" style="width:100%;border-color:rgba(245,158,11,0.42);color:#fcd34d;" onclick="runAppDoctorFixUi('wipe_history')">Wipe Search &amp; Watch History</button>
+                <button type="button" class="lan-pill red lg" style="width:100%;" onclick="runAppDoctorFixUi('clear_cache')">Clear Cache &amp; Trace (Keep Movies)</button>
+            </div>
+
+            <!-- 05: Smart Error Replay -->
+            <div class="doc-pane" id="docPaneErrors">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span class="doc-eyebrow">Recent Issues (Last 20)</span>
+                    <button type="button" class="lan-pill dark" style="height:26px;font-size:10.5px;" onclick="runAppDoctorFixUi('clear_errors')">Clear</button>
+                </div>
+                <div id="docErrorsList" style="display:flex;flex-direction:column;gap:10px;"></div>
+                <button type="button" class="lan-pill white lg" style="width:100%;" onclick="shareMaskedDoctorReport()">Share Masked Report to Support</button>
+                <button type="button" class="lan-pill dark lg" style="width:100%;" onclick="openStreamHubFaq()">Open Troubleshooting FAQ</button>
+            </div>
+
+            <!-- 06: Safe Mode & Local Backup -->
+            <div class="doc-pane" id="docPaneBackup">
+                <div class="doc-tog">
+                    <div><div style="font-size:0.84rem;font-weight:800;color:#fff;">Safe Boot Mode</div><div style="font-size:0.68rem;color:#94a3b8;">Reduce animations if app lags on low-RAM phone</div></div>
+                    <input type="checkbox" id="docPrivSafeBoot" onchange="saveDocPrivacyToggles()" style="width:20px;height:20px;accent-color:#e50914;">
+                </div>
+                <div class="settings-card" style="padding:14px;border-color:rgba(56,189,248,0.34);">
+                    <div style="font-size:0.88rem;font-weight:800;color:#fff;">Rebuild Offline Vault Index</div>
+                    <div style="font-size:0.72rem;color:#94a3b8;margin-top:3px;line-height:1.45;">Scans offline_movies/ and restores missing entries inside Offline Cinema. <b>0 movies deleted.</b></div>
+                    <button type="button" class="lan-pill dark" style="margin-top:10px;border-color:rgba(56,189,248,0.45);color:#7dd3fc;" onclick="runAppDoctorFixUi('rebuild_vault')">Scan &amp; Rebuild Index</button>
+                </div>
+                <div class="settings-card" style="padding:14px;border-color:rgba(245,158,11,0.34);">
+                    <div style="font-size:0.88rem;font-weight:800;color:#fff;">Reset App Settings Safely</div>
+                    <div style="font-size:0.72rem;color:#94a3b8;margin-top:3px;line-height:1.45;">Fixes broken themes or toggles while keeping VIP Pass &amp; all downloaded movies safe.</div>
+                    <button type="button" class="lan-pill dark" style="margin-top:10px;border-color:rgba(245,158,11,0.45);color:#fcd34d;" onclick="runAppDoctorFixUi('reset_prefs')">Reset Prefs Only</button>
+                </div>
+                <div class="settings-card" style="padding:14px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div><div style="font-size:0.88rem;font-weight:800;color:#fff;">Local Profile Backup</div><div style="font-size:0.68rem;color:#94a3b8;">Saved locally only &bull; SHA-256 verified</div></div>
+                        <span class="doc-pill-green">NO CLOUD</span>
+                    </div>
+                    <div style="display:flex;gap:10px;margin-top:12px;">
+                        <button type="button" class="lan-pill red lg" style="flex:1;" onclick="exportDocBackup()">Export Backup</button>
+                        <button type="button" class="lan-pill dark lg" style="flex:1;" onclick="document.getElementById('docImportFileInp').click()">Import File</button>
+                        <input type="file" id="docImportFileInp" accept=".json,application/json" style="display:none;" onchange="importDocBackupFile(this)">
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -16354,6 +16560,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             else if (topPageId === 'movieDetailPageModal') closeMovieDetailPage();
             else if (topPageId === 'hub4kPageModal') closeHub4kModal();
             else if (topPageId === 'updateModalOverlay') closeUpdateModal();
+            else if (topPageId === 'appDoctorModal') closeAppDoctorModal();
             else if (topPageId === 'lanShareModal') closeLanShareModal();
             else if (topPageId === 'downloadsModalOverlay') closeDownloadsModal();
             else if (topPageId === 'settingsModalOverlay') closeSettingsModal();
@@ -20419,7 +20626,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
         'vipOrdersPageModal', 'playbackPageModal', 'audioSubsPageModal', 'alertsPageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
-        'lanShareModal', 'vipUnlockModal', 'startupUpdateModal'
+        'lanShareModal', 'appDoctorModal', 'vipUnlockModal', 'startupUpdateModal'
     ];
 
     let vipState = {
@@ -25231,6 +25438,282 @@ let _v14Profiles = [
 let _v14ActiveProfileId = 'main';
 let _v14OrderTab = 'restore';
 
+// ---- App Doctor, Self-Heal Diagnostics, Privacy Shield & Website FAQ ----
+let _lastDoctorScan = null;
+const STREAMHUB_FAQ_URL = 'https://khushal-jangid.github.io/streamhub/#faq';
+
+function openStreamHubFaq() {
+    try {
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openExternalUrl === 'function') {
+            window.StreamHubAndroid.openExternalUrl(STREAMHUB_FAQ_URL);
+        } else {
+            window.open(STREAMHUB_FAQ_URL, '_blank', 'noopener');
+        }
+    } catch (e) {
+        copyTextFallback(STREAMHUB_FAQ_URL, 'FAQ link copied');
+    }
+}
+
+function openAppDoctorModal(initialView) {
+    dismissIntro();
+    const ov = document.getElementById('appDoctorModal');
+    if (ov && !ov.classList.contains('open')) {
+        _markModalOpened(ov, true);
+        _syncFullPageView();
+    }
+    switchDocView(initialView || 'hub');
+    runAppDoctorScanUi(false);
+    _renderDocPerms();
+}
+
+function closeAppDoctorModal() {
+    _closeFullPageAnimated('appDoctorModal');
+}
+
+function switchDocView(view) {
+    const map = { hub: 'docPaneHub', checks: 'docPaneChecks', perms: 'docPanePerms', privacy: 'docPanePrivacy', errors: 'docPaneErrors', backup: 'docPaneBackup' };
+    Object.keys(map).forEach(k => {
+        const el = document.getElementById(map[k]);
+        if (el) el.classList.toggle('active', k === view);
+    });
+    document.querySelectorAll('#docViewTabs .doc-tab').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-doc-tab') === view);
+    });
+    if (view === 'perms') _renderDocPerms();
+    if (view === 'errors' && _lastDoctorScan) _renderDocErrors(_lastDoctorScan.errors || []);
+}
+
+async function runAppDoctorScanUi(showNotice) {
+    const stEl = document.getElementById('docHealthStatus');
+    if (stEl) stEl.textContent = 'Scanning...';
+    try {
+        const r = await fetch('/api/doctor/scan');
+        const d = await r.json();
+        if (!d || !d.success) return;
+        _lastDoctorScan = d;
+        _renderDoctorScan(d);
+        if (showNotice) showToast(`Scan complete: Score ${d.score}/100`, d.issues ? 'warn' : 'ok');
+    } catch (e) {
+        if (stEl) stEl.textContent = 'Scan error';
+    }
+}
+
+function _renderDoctorScan(d) {
+    const score = Math.max(0, Math.min(100, Number(d.score || 0)));
+    const ring = document.getElementById('docHealthRing');
+    const col = score >= 85 ? '#22c55e' : (score >= 60 ? '#f59e0b' : '#ef4444');
+    if (ring) ring.style.background = `conic-gradient(${col} 0deg ${Math.round(score * 3.6)}deg, rgba(255,255,255,0.10) ${Math.round(score * 3.6)}deg 360deg)`;
+    const scEl = document.getElementById('docHealthScore');
+    if (scEl) scEl.textContent = String(score);
+    const stEl = document.getElementById('docHealthStatus');
+    const fixCnt = Number(d.issues || 0) + Number(d.warnings || 0);
+    if (stEl) {
+        stEl.style.color = col;
+        stEl.textContent = fixCnt === 0 ? 'All Systems Healthy' : `${fixCnt} Quick Fix${fixCnt === 1 ? '' : 'es'} Found`;
+    }
+    const fixBtn = document.getElementById('docFixAllBtn');
+    if (fixBtn) fixBtn.textContent = fixCnt ? `Fix All (${fixCnt})` : 'Healthy';
+    const bdg = document.getElementById('settingsDoctorBadge');
+    if (bdg) bdg.textContent = fixCnt ? `${score}/100 • ${fixCnt} Fix` : 'Healthy';
+
+    const tEng = document.getElementById('docTileEngine');
+    if (tEng) { tEng.textContent = '● Healthy'; tEng.style.color = '#4ade80'; }
+    const tMir = document.getElementById('docTileMirrors');
+    const tDns = document.getElementById('docTileDnsSub');
+    if (tMir) {
+        tMir.textContent = d.mirror_ok ? '● Live' : '● Slow/Warn';
+        tMir.style.color = d.mirror_ok ? '#4ade80' : '#fcd34d';
+    }
+    if (tDns) tDns.textContent = d.dns_ms >= 0 ? `DNS ${d.dns_ms}ms` : 'DNS offline';
+    const tCache = document.getElementById('docTileCache');
+    const tParts = document.getElementById('docTilePartsSub');
+    if (tCache) {
+        const cm = Number(d.cache_mb || 0);
+        tCache.textContent = `${cm.toFixed(1)} MB`;
+        tCache.style.color = (d.orphan_count > 0 || cm >= 180) ? '#ff6b72' : '#4ade80';
+    }
+    if (tParts) tParts.textContent = d.orphan_count ? `${d.orphan_count} stuck part(s)` : 'Clean';
+    const tSt = document.getElementById('docTileStorage');
+    if (tSt && d.free_bytes > 0) {
+        const gb = (d.free_bytes / (1024 * 1024 * 1024)).toFixed(1);
+        tSt.textContent = `${gb} GB`;
+        tSt.style.color = d.free_bytes < (1024 ** 3) ? '#fcd34d' : '#4ade80';
+    }
+
+    const sum = document.getElementById('docChecksSummary');
+    if (sum) sum.textContent = `${d.passed} Passed • ${d.warnings} Warning • ${d.issues} Issue`;
+    const list = document.getElementById('docChecksList');
+    if (list) {
+        list.innerHTML = (d.checks || []).map(c => {
+            const cls = c.status === 'err' ? ' err' : (c.status === 'warn' ? ' warn' : '');
+            const ico = c.status === 'pass'
+                ? '<span style="color:#4ade80;font-weight:900;">&#10003;</span>'
+                : (c.status === 'warn' ? '<span style="color:#fcd34d;font-weight:900;">!</span>' : '<span style="color:#ff6b72;font-weight:900;">&times;</span>');
+            const act = c.fix_action
+                ? `<button type="button" class="lan-pill ${c.status === 'err' ? 'red' : 'dark'}" style="height:28px;font-size:10.5px;" onclick="runAppDoctorFixUi('${esc(c.fix_action)}')">${esc(c.fix_label || 'Fix Now')}</button>`
+                : `<span class="doc-pill-green">PASS</span>`;
+            return `<div class="doc-chk${cls}"><div style="width:26px;height:26px;border-radius:99px;background:rgba(255,255,255,0.06);display:grid;place-items:center;flex-shrink:0;">${ico}</div><div style="flex:1;min-width:0;"><div style="font-size:0.8rem;font-weight:800;color:#fff;">${esc(c.title)}</div><div style="font-size:0.66rem;color:#94a3b8;margin-top:1px;">${esc(c.detail)}</div></div>${act}</div>`;
+        }).join('');
+    }
+    if (d.privacy) {
+        const inc = document.getElementById('docPrivIncognito');
+        const msk = document.getElementById('docPrivMask');
+        const hrc = document.getElementById('docPrivHideRecents');
+        const sb = document.getElementById('docPrivSafeBoot');
+        if (inc) inc.checked = Boolean(d.privacy.incognito_mode);
+        if (msk) msk.checked = Boolean(d.privacy.auto_mask_logs);
+        if (hrc) hrc.checked = Boolean(d.privacy.hide_recents);
+        if (sb) sb.checked = Boolean(d.privacy.safe_boot);
+    }
+    _renderDocErrors(d.errors || []);
+}
+
+async function runAppDoctorFixUi(action) {
+    try {
+        const r = await fetch('/api/doctor/fix', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action })
+        });
+        const d = await r.json();
+        if (d && d.success) {
+            if (d.scan) {
+                _lastDoctorScan = d.scan;
+                _renderDoctorScan(d.scan);
+            }
+            if (typeof refreshDownloadsState === 'function') refreshDownloadsState(false);
+            showToast(d.summary || 'Repair complete!', 'ok');
+        }
+    } catch (e) {
+        showToast('Fix error: ' + e.message, 'err');
+    }
+}
+
+async function saveDocPrivacyToggles() {
+    const payload = {
+        incognito_mode: Boolean((document.getElementById('docPrivIncognito') || {}).checked),
+        auto_mask_logs: Boolean((document.getElementById('docPrivMask') || {}).checked),
+        hide_recents: Boolean((document.getElementById('docPrivHideRecents') || {}).checked),
+        safe_boot: Boolean((document.getElementById('docPrivSafeBoot') || {}).checked),
+    };
+    try {
+        await fetch('/api/doctor/privacy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.docSetHideRecents === 'function') {
+            window.StreamHubAndroid.docSetHideRecents(payload.hide_recents);
+        }
+        showToast('Privacy settings saved', 'ok');
+    } catch (e) {
+        showToast('Could not save privacy settings', 'err');
+    }
+}
+
+function _renderDocPerms() {
+    const wrap = document.getElementById('docPermsList');
+    if (!wrap) return;
+    const br = window.StreamHubAndroid;
+    if (!br || typeof br.docGetPermissionsJson !== 'function') {
+        wrap.innerHTML = `<div class="settings-card" style="font-size:0.78rem;color:#94a3b8;text-align:center;">Permission checks are available inside StreamHub Android APK v31+.</div>`;
+        return;
+    }
+    let p = {};
+    try { p = JSON.parse(br.docGetPermissionsJson()); } catch (e) {}
+    const rows = [
+        { k: 'notifications', t: 'Notifications', s: 'OTT drop alerts & download progress', ok: Boolean(p.notifications), btn: 'Allow' },
+        { k: 'camera', t: 'Camera (QR Scanner)', s: 'Only active inside Scan QR screen', ok: Boolean(p.camera), btn: 'Allow' },
+        { k: 'nearby_wifi', t: 'Nearby Wi-Fi / Hotspot', s: 'Required for offline Auto-Hotspot share', ok: Boolean(p.nearby_wifi), btn: 'Allow' },
+        { k: 'battery', t: 'Battery Optimization', s: p.battery_unrestricted ? 'Unrestricted — downloads stay alive' : 'Restricted — may kill background downloads', ok: Boolean(p.battery_unrestricted), btn: 'Open Settings' },
+        { k: 'install_apks', t: 'Install Unknown APKs', s: 'Needed for smooth in-app updates', ok: Boolean(p.install_apks), btn: 'Open Settings' },
+    ];
+    wrap.innerHTML = rows.map(r => {
+        const cls = r.ok ? '' : (r.k === 'battery' ? ' err' : ' warn');
+        const right = r.ok
+            ? `<span class="doc-pill-green">ALLOWED</span>`
+            : `<button type="button" class="lan-pill ${r.k === 'battery' ? 'red' : 'dark'}" style="height:28px;font-size:10.5px;" onclick="docRequestPerm('${r.k}')">${r.btn}</button>`;
+        return `<div class="doc-chk${cls}"><div style="flex:1;min-width:0;"><div style="font-size:0.84rem;font-weight:800;color:#fff;">${esc(r.t)}</div><div style="font-size:0.68rem;color:#94a3b8;margin-top:2px;">${esc(r.s)}</div></div>${right}</div>`;
+    }).join('');
+}
+
+function docRequestPerm(kind) {
+    const br = window.StreamHubAndroid;
+    if (br && typeof br.docRequestPermission === 'function') br.docRequestPermission(kind);
+}
+
+window.__shRefreshDoctorPerms = function() { _renderDocPerms(); };
+
+function _renderDocErrors(errors) {
+    const wrap = document.getElementById('docErrorsList');
+    if (!wrap) return;
+    if (!errors || !errors.length) {
+        wrap.innerHTML = `<div class="settings-card" style="text-align:center;padding:24px 14px;"><div style="font-size:0.9rem;font-weight:800;color:#4ade80;">No Recent Errors</div><div style="font-size:0.72rem;color:#94a3b8;margin-top:4px;">Your app is running smoothly.</div></div>`;
+        return;
+    }
+    wrap.innerHTML = errors.map(er => {
+        const btn = er.fix_action
+            ? `<button type="button" class="lan-pill red" style="height:28px;font-size:10.5px;margin-top:8px;" onclick="runAppDoctorFixUi('${esc(er.fix_action)}')">${esc(er.fix_label || 'Fix Now')}</button>`
+            : '';
+        return `<div class="settings-card" style="padding:13px;"><div style="display:flex;justify-content:space-between;align-items:center;"><span class="doc-pill-err">${esc(er.kind || 'ISSUE')}</span><span style="font-size:0.65rem;color:#64748b;">Logged</span></div><div style="font-size:0.84rem;font-weight:800;color:#fff;margin-top:7px;">${esc(er.title)}</div><div style="font-size:0.71rem;color:#94a3b8;margin-top:3px;line-height:1.4;">${esc(er.detail || '')}</div>${btn}</div>`;
+    }).join('');
+}
+
+function shareMaskedDoctorReport() {
+    const d = _lastDoctorScan || {};
+    const raw = `StreamHub App Doctor Report\nScore: ${d.score || '--'}/100\nPassed: ${d.passed || 0} | Warn: ${d.warnings || 0} | Issues: ${d.issues || 0}\nCache: ${d.cache_mb || 0} MB | DNS: ${d.dns_ms || -1}ms\nMirrors OK: ${Boolean(d.mirror_ok)}\nOrphan Parts: ${d.orphan_count || 0}\nPrivacy: Auto-Masked (VIP Key, Email, Phone & IP hidden)\nFAQ: ${STREAMHUB_FAQ_URL}`;
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.shareText === 'function') {
+        window.StreamHubAndroid.shareText('StreamHub Safe Diagnostics', raw);
+    } else {
+        copyTextFallback(raw, 'Safe diagnostics report copied');
+    }
+}
+
+async function exportDocBackup() {
+    try {
+        const r = await fetch('/api/doctor/backup');
+        const d = await r.json();
+        if (!d || !d.success || !d.backup) return;
+        const jsonTxt = JSON.stringify(d.backup, null, 2);
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.shareText === 'function') {
+            window.StreamHubAndroid.shareText('StreamHub Local Backup JSON', jsonTxt);
+        } else {
+            const blob = new Blob([jsonTxt], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'streamhub_backup.json';
+            a.click();
+        }
+        showToast('Local backup ready (no cloud upload)', 'ok');
+    } catch (e) {
+        showToast('Backup error: ' + e.message, 'err');
+    }
+}
+
+async function importDocBackupFile(inp) {
+    const file = inp && inp.files && inp.files[0];
+    if (!file) return;
+    try {
+        const parsed = JSON.parse(await file.text());
+        const r = await fetch('/api/doctor/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(parsed)
+        });
+        const d = await r.json();
+        if (d && d.success) {
+            showToast(d.message || 'Backup restored!', 'ok');
+            runAppDoctorScanUi(false);
+        } else {
+            showToast((d && d.error) || 'Invalid backup file', 'err');
+        }
+    } catch (e) {
+        showToast('Import error: ' + e.message, 'err');
+    } finally {
+        inp.value = '';
+    }
+}
+
 function openVipAccessOrdersPage(tab) {
     _v14OrderTab = tab === 'orders' ? 'orders' : 'restore';
     switchVipOrdersTab(_v14OrderTab);
@@ -27567,6 +28050,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._json(get_diagnostics_cache_info())
             return
 
+        if path == '/api/doctor/scan':
+            self._json(run_app_doctor_scan())
+            return
+
+        if path == '/api/doctor/errors':
+            self._json({"success": True, "errors": get_doctor_errors()})
+            return
+
+        if path == '/api/doctor/backup':
+            self._json(export_local_backup_json())
+            return
+
         if path == '/api/debrid/status':
             self._json({"success": True, "debrid": get_debrid_config(include_secret=False)})
             return
@@ -27819,6 +28314,46 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         if self.path == '/api/diagnostics/speedtest':
             self._json(run_diagnostics_speedtest())
+            return
+
+        if self.path == '/api/doctor/fix':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                self._json(run_app_doctor_fix(str(body.get('action') or 'fix_all')))
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/doctor/privacy':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                self._json(save_privacy_prefs(body))
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/doctor/restore':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                res = restore_local_backup_json(body)
+                self._json(res, status=200 if res.get("success") else 400)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/doctor/log_error':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                record_doctor_error(
+                    body.get('kind', 'app'),
+                    body.get('title', 'Unexpected Issue'),
+                    body.get('detail', ''),
+                    body.get('fix_action', ''),
+                    body.get('fix_label', ''),
+                )
+                self._json({"success": True})
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
             return
 
         if self.path == '/api/profiles/verify_pin':
@@ -31299,6 +31834,398 @@ def clear_diagnostics_cache():
         "cache_bytes": int(after),
         "cache_mb": round(after / (1024 * 1024), 1),
     }
+
+_DOCTOR_ERR_FILE = os.path.join(_APP_DATA_DIR, "doctor_errors.json")
+_DOCTOR_LOCK = threading.Lock()
+_DEFAULT_PRIVACY_PREFS = {
+    "incognito_mode": False,
+    "auto_mask_logs": True,
+    "hide_recents": False,
+    "safe_boot": False,
+}
+
+def get_privacy_prefs():
+    cfg = _load_app_config()
+    raw = cfg.get("privacy_prefs") if isinstance(cfg.get("privacy_prefs"), dict) else {}
+    out = dict(_DEFAULT_PRIVACY_PREFS)
+    for k in out:
+        if k in raw:
+            out[k] = bool(raw[k])
+    return out
+
+def save_privacy_prefs(body):
+    cur = get_privacy_prefs()
+    if isinstance(body, dict):
+        for k in _DEFAULT_PRIVACY_PREFS:
+            if k in body:
+                cur[k] = bool(body[k])
+    _save_app_config({"privacy_prefs": cur})
+    return {"success": True, "privacy": cur}
+
+def _mask_sensitive_text(text):
+    s = str(text or "")
+    s = re.sub(r'\b(SH-[A-Z0-9]{2,6})-[A-Z0-9-]{4,}-([A-Z0-9]{2,4})\b', r'\1-****-\2', s, flags=re.I)
+    s = re.sub(r'\b([A-Za-z0-9])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b', r'\1***@\2', s)
+    s = re.sub(r'(?<!\d)(\d{2})\d{6}(\d{2})(?!\d)', r'\1******\2', s)
+    s = re.sub(r'\b(192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b', r'\1.*.*', s)
+    return s
+
+def record_doctor_error(kind, title, detail="", fix_action="", fix_label=""):
+    rec = {
+        "id": uuid.uuid4().hex[:8],
+        "kind": str(kind or "app").upper()[:20],
+        "title": _mask_sensitive_text(title)[:120],
+        "detail": _mask_sensitive_text(detail)[:260],
+        "fix_action": str(fix_action or "")[:40],
+        "fix_label": str(fix_label or "")[:32],
+        "ts": time.time(),
+    }
+    with _DOCTOR_LOCK:
+        items = _load_doctor_errors_unlocked()
+        items.insert(0, rec)
+        items = items[:20]
+        try:
+            os.makedirs(_APP_DATA_DIR, exist_ok=True)
+            tmp = _DOCTOR_ERR_FILE + ".tmp"
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(items, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, _DOCTOR_ERR_FILE)
+        except Exception:
+            pass
+    return rec
+
+def _load_doctor_errors_unlocked():
+    try:
+        if os.path.isfile(_DOCTOR_ERR_FILE):
+            with open(_DOCTOR_ERR_FILE, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                return [x for x in data if isinstance(x, dict)]
+    except Exception:
+        pass
+    return []
+
+def get_doctor_errors():
+    with _DOCTOR_LOCK:
+        return list(_load_doctor_errors_unlocked())
+
+def _find_orphan_part_files():
+    orphans = []
+    if not os.path.isdir(_OFFLINE_DIR):
+        return orphans
+    with _OFFLINE_LOCK:
+        items = _load_offline_db_unlocked()
+    active_names = set()
+    for it in items:
+        fn = os.path.basename(str(it.get("file_name") or ""))
+        if fn and it.get("status") in ("downloading", "queued", "paused"):
+            active_names.add(fn + ".part")
+            active_names.add(f"{it.get('id')}.segs.json")
+    for name in os.listdir(_OFFLINE_DIR):
+        if (name.endswith(".part") or name.endswith(".tmp") or name.endswith(".migrating")) and name not in active_names:
+            full = os.path.join(_OFFLINE_DIR, name)
+            if os.path.isfile(full):
+                orphans.append((full, os.path.getsize(full)))
+    return orphans
+
+def _rebuild_offline_vault_index():
+    _ensure_offline_dir()
+    restored = 0
+    with _OFFLINE_LOCK:
+        items = _load_offline_db_unlocked()
+        known = {os.path.basename(str(it.get("file_name") or "")) for it in items}
+        for name in sorted(os.listdir(_OFFLINE_DIR)):
+            low = name.lower()
+            if not (low.endswith(".mkv") or low.endswith(".mp4")):
+                continue
+            if name in known:
+                continue
+            full = os.path.join(_OFFLINE_DIR, name)
+            if not os.path.isfile(full):
+                continue
+            sz = os.path.getsize(full)
+            if sz < 65536:
+                continue
+            stem = os.path.splitext(name)[0]
+            now = time.time()
+            items.append({
+                "id": f"rec_{uuid.uuid4().hex[:8]}",
+                "title": stem.replace("_", " ").strip() or "Recovered Offline Movie",
+                "ep_label": "",
+                "poster": "",
+                "media_key": stem,
+                "parent_key": "",
+                "quality_label": "Offline File",
+                "size_label": "",
+                "language": "Auto",
+                "hdhub_link": "",
+                "fallback_links": [],
+                "fallback_qualities": [],
+                "stream_url": "",
+                "seek_url": "",
+                "base_off": 0,
+                "sub_size": sz,
+                "compress_method": 0,
+                "backup_urls": [],
+                "zip_index": -1,
+                "file_name": name,
+                "total_bytes": sz,
+                "downloaded_bytes": sz,
+                "status": "completed",
+                "error": "",
+                "speed_bps": 0,
+                "audio_tracks": [],
+                "preferred_audio_track": 1,
+                "last_watched_pct": 0.0,
+                "watched_done_at": 0,
+                "created_at": now,
+                "completed_at": now,
+                "expires_at": 0,
+            })
+            restored += 1
+        if restored:
+            _save_offline_db_unlocked(items)
+    return {"restored": restored, "total": len(items)}
+
+def run_app_doctor_scan():
+    checks = []
+    # 1. Stream Engine
+    checks.append({
+        "id": "engine",
+        "title": "Local 4K Stream Engine",
+        "detail": f"Running v{APP_VERSION} on localhost",
+        "status": "pass",
+        "fix_action": "",
+        "fix_label": "",
+    })
+    # 2. Internet & DNS
+    dns_ms = -1
+    dns_ok = False
+    try:
+        import socket
+        t0 = time.monotonic()
+        socket.getaddrinfo("github.com", 443)
+        dns_ms = int((time.monotonic() - t0) * 1000)
+        dns_ok = True
+    except Exception:
+        pass
+    checks.append({
+        "id": "dns",
+        "title": "Internet & DNS Resolver",
+        "detail": f"Resolved in {dns_ms}ms • No DNS block" if dns_ok else "DNS lookup failed — check Wi-Fi or mobile data",
+        "status": "pass" if dns_ok else "err",
+        "fix_action": "" if dns_ok else "refresh_mirrors",
+        "fix_label": "" if dns_ok else "Retry",
+    })
+    # 3. Movie Mirrors / Release Endpoint
+    mirror_ok = False
+    mirror_ms = 0
+    if dns_ok:
+        try:
+            t0 = time.monotonic()
+            req = urllib.request.Request(
+                "https://raw.githubusercontent.com/khushal-jangid/streamhub/main/dist/version.json",
+                headers={"User-Agent": f"StreamHub/{APP_VERSION}", "Cache-Control": "no-cache"},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                mirror_ok = (200 <= resp.status < 400)
+            mirror_ms = int((time.monotonic() - t0) * 1000)
+        except Exception:
+            mirror_ok = False
+    checks.append({
+        "id": "mirrors",
+        "title": "Update & Mirror Reachability",
+        "detail": f"GitHub CDN reachable ({mirror_ms}ms)" if mirror_ok else "Upstream mirror slow or blocked — refresh pool",
+        "status": "pass" if mirror_ok else "warn",
+        "fix_action": "" if mirror_ok else "refresh_mirrors",
+        "fix_label": "" if mirror_ok else "Refresh",
+    })
+    # 4. Temp Cache
+    cache_info = get_diagnostics_cache_info()
+    cache_mb = float(cache_info.get("cache_mb") or 0.0)
+    cache_big = cache_mb >= 180.0
+    checks.append({
+        "id": "cache",
+        "title": f"Temp Cache ({cache_mb:.1f} MB)",
+        "detail": "Clean & lightweight" if not cache_big else "Large cache may slow down UI — safe to clear",
+        "status": "warn" if cache_big else "pass",
+        "fix_action": "clear_cache" if cache_big else "",
+        "fix_label": "Fix Now" if cache_big else "",
+    })
+    # 5. Orphan .part / stuck temp files
+    orphans = _find_orphan_part_files()
+    orphan_mb = round(sum(sz for _, sz in orphans) / (1024 * 1024), 1)
+    checks.append({
+        "id": "parts",
+        "title": "Stuck Download Part Files",
+        "detail": "No stuck temporary files" if not orphans else f"{len(orphans)} orphan file(s) ({orphan_mb} MB) safe to clean",
+        "status": "err" if orphans else "pass",
+        "fix_action": "repair_parts" if orphans else "",
+        "fix_label": "Repair" if orphans else "",
+    })
+    # 6. Offline Vault DB consistency
+    vault_valid = True
+    unindexed = 0
+    item_cnt = 0
+    try:
+        with _OFFLINE_LOCK:
+            items = _load_offline_db_unlocked()
+            item_cnt = len(items)
+            known = {os.path.basename(str(it.get("file_name") or "")) for it in items}
+        if os.path.isdir(_OFFLINE_DIR):
+            for fn in os.listdir(_OFFLINE_DIR):
+                if fn.lower().endswith((".mkv", ".mp4")) and fn not in known:
+                    full = os.path.join(_OFFLINE_DIR, fn)
+                    if os.path.isfile(full) and os.path.getsize(full) >= 65536:
+                        unindexed += 1
+    except Exception:
+        vault_valid = False
+    checks.append({
+        "id": "vault",
+        "title": "Offline Downloads Database",
+        "detail": (
+            f"Valid ({item_cnt} items indexed)" if (vault_valid and unindexed == 0)
+            else f"{unindexed} unindexed movie file(s) found — safe rebuild"
+        ),
+        "status": "pass" if (vault_valid and unindexed == 0) else "warn",
+        "fix_action": "" if (vault_valid and unindexed == 0) else "rebuild_vault",
+        "fix_label": "" if (vault_valid and unindexed == 0) else "Rebuild",
+    })
+    # 7. Free Storage
+    free_b = 0
+    try:
+        free_b = shutil.disk_usage(_APP_DATA_DIR).free
+    except Exception:
+        pass
+    low_space = 0 < free_b < (1024 ** 3)
+    checks.append({
+        "id": "storage",
+        "title": "Device Free Storage",
+        "detail": f"{round(free_b / (1024**3), 1)} GB free" + (" — low space!" if low_space else " • Healthy"),
+        "status": "warn" if low_space else "pass",
+        "fix_action": "clear_cache" if low_space else "",
+        "fix_label": "Free Cache" if low_space else "",
+    })
+    # 8. Privacy Shield
+    priv = get_privacy_prefs()
+    checks.append({
+        "id": "privacy",
+        "title": "Privacy & Safe Logs",
+        "detail": f"Masking {'ON' if priv['auto_mask_logs'] else 'OFF'} • Incognito {'ON' if priv['incognito_mode'] else 'OFF'}",
+        "status": "pass" if priv["auto_mask_logs"] else "warn",
+        "fix_action": "" if priv["auto_mask_logs"] else "enable_mask",
+        "fix_label": "" if priv["auto_mask_logs"] else "Enable",
+    })
+
+    passed = sum(1 for c in checks if c["status"] == "pass")
+    warns = sum(1 for c in checks if c["status"] == "warn")
+    errs = sum(1 for c in checks if c["status"] == "err")
+    score = max(15, min(100, 100 - (errs * 18) - (warns * 8)))
+    return {
+        "success": True,
+        "score": score,
+        "passed": passed,
+        "warnings": warns,
+        "issues": errs,
+        "dns_ms": dns_ms,
+        "mirror_ok": mirror_ok,
+        "cache_mb": cache_mb,
+        "free_bytes": free_b,
+        "orphan_count": len(orphans),
+        "unindexed_count": unindexed,
+        "checks": checks,
+        "privacy": priv,
+        "errors": get_doctor_errors()[:8],
+    }
+
+def run_app_doctor_fix(action):
+    act = str(action or "fix_all").strip().lower()
+    messages = []
+    if act in ("clear_cache", "fix_all"):
+        res = clear_diagnostics_cache()
+        mb = round(res.get("freed_bytes", 0) / (1024 * 1024), 1)
+        messages.append(f"Cleared {mb} MB cache")
+    if act in ("repair_parts", "fix_all"):
+        orphans = _find_orphan_part_files()
+        removed = 0
+        for p, _ in orphans:
+            try:
+                os.remove(p)
+                removed += 1
+            except Exception:
+                pass
+        messages.append(f"Removed {removed} stuck temp file(s)")
+    if act in ("rebuild_vault", "fix_all"):
+        rb = _rebuild_offline_vault_index()
+        messages.append(f"Vault checked ({rb['restored']} recovered, 0 deleted)")
+    if act in ("refresh_mirrors", "fix_all"):
+        try:
+            _RESOLVED_CACHE.clear()
+        except Exception:
+            pass
+        messages.append("Mirror cache refreshed")
+    if act == "enable_mask":
+        save_privacy_prefs({"auto_mask_logs": True})
+        messages.append("Auto-Mask Debug Logs enabled")
+    if act == "wipe_history":
+        try:
+            delete_playback_progress(None, None)
+        except Exception:
+            pass
+        messages.append("Watch history cleared (movies safe)")
+    if act == "reset_prefs":
+        _save_app_config({
+            "theme": "netflix",
+            "privacy_prefs": dict(_DEFAULT_PRIVACY_PREFS),
+        })
+        messages.append("Preferences reset safely (VIP & movies safe)")
+    if act == "clear_errors":
+        with _DOCTOR_LOCK:
+            try:
+                if os.path.isfile(_DOCTOR_ERR_FILE):
+                    os.remove(_DOCTOR_ERR_FILE)
+            except Exception:
+                pass
+        messages.append("Smart Error Log cleared")
+    scan = run_app_doctor_scan()
+    return {"success": True, "summary": " • ".join(messages) or "No repair needed", "scan": scan}
+
+def export_local_backup_json():
+    cfg = _load_app_config()
+    safe_payload = {
+        "schema": "streamhub_backup_v1",
+        "exported_at": time.time(),
+        "app_version": APP_VERSION,
+        "theme": cfg.get("theme", "netflix"),
+        "profile": cfg.get("profile", _DEFAULT_PROFILE),
+        "profiles": cfg.get("profiles", []),
+        "download_prefs": cfg.get("download_prefs", {}),
+        "playback_prefs": cfg.get("playback_prefs", {}),
+        "privacy_prefs": get_privacy_prefs(),
+        "alert_safety_prefs": {
+            k: v for k, v in (cfg.get("alert_safety_prefs") or {}).items()
+            if k not in ("kids_pin",)
+        },
+    }
+    raw = json.dumps(safe_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    digest = hashlib.sha256(raw).hexdigest()
+    return {"success": True, "backup": {**safe_payload, "sha256": digest}}
+
+def restore_local_backup_json(body):
+    if not isinstance(body, dict) or body.get("schema") != "streamhub_backup_v1":
+        return {"success": False, "error": "Invalid StreamHub backup file"}
+    exp_sha = str(body.get("sha256") or "").strip().lower()
+    check_obj = {k: v for k, v in body.items() if k != "sha256"}
+    raw = json.dumps(check_obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    act_sha = hashlib.sha256(raw).hexdigest().lower()
+    if exp_sha and exp_sha != act_sha:
+        return {"success": False, "error": "Backup file integrity check failed (modified or corrupted)"}
+    updates = {}
+    for k in ("theme", "profile", "profiles", "download_prefs", "playback_prefs", "privacy_prefs"):
+        if k in check_obj:
+            updates[k] = check_obj[k]
+    _save_app_config(updates)
+    return {"success": True, "message": "Backup restored safely! (VIP Pass & offline movies untouched)"}
 
 def run_diagnostics_speedtest():
     probes = [
