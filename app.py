@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "38"
+APP_VERSION = "39"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -24265,6 +24265,8 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
     const SH_OVERLAY_MODALS = ['downloadPickerModal', 'inlineWebPlayerModal', 'trailerModalOverlay', 'qrModalOverlay', 'remoteModalOverlay', 'remoteMaintenanceOverlay', 'remoteForceUpdateOverlay'];
 
     function _hasBlockingModalOpen() {
+        const kmPin = document.getElementById('katMoviesPinOverlay');
+        if (kmPin && kmPin.classList.contains('show')) return true;
         const fullOpen = SH_FULL_PAGES.some(id => {
             if (id === 'startupUpdateModal') return false;
             const el = document.getElementById(id);
@@ -24277,10 +24279,29 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
         });
     }
 
+    let _deferredFlushTimer = null;
+    function _ensureDeferredFlushWatcher() {
+        if (_deferredFlushTimer) return;
+        _deferredFlushTimer = setInterval(() => {
+            if (!deferredUpdatePopupData) {
+                clearInterval(_deferredFlushTimer);
+                _deferredFlushTimer = null;
+                return;
+            }
+            if (document.visibilityState === 'visible' && !_hasBlockingModalOpen()) {
+                _flushDeferredUpdatePopup();
+            }
+        }, 2500);
+    }
+
     function _flushDeferredUpdatePopup() {
         if (!deferredUpdatePopupData || _hasBlockingModalOpen()) return;
         const queued = deferredUpdatePopupData;
         deferredUpdatePopupData = null;
+        if (_deferredFlushTimer) {
+            clearInterval(_deferredFlushTimer);
+            _deferredFlushTimer = null;
+        }
         openStartupUpdatePopup(queued);
     }
 
@@ -24336,8 +24357,11 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
         if (lv && startupPopupShownForVer === lv) return;
         if (_hasBlockingModalOpen()) {
             deferredUpdatePopupData = data;
+            _ensureDeferredFlushWatcher();
             return;
         }
+        const bmcOv = document.getElementById('shBmcAdOverlay');
+        if (bmcOv && bmcOv.classList.contains('show')) bmcOv.classList.remove('show');
         deferredUpdatePopupData = null;
         pendingUpdateInfo = data;
         startupPopupShownForVer = lv;
@@ -24372,7 +24396,7 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
         if (listEl) listEl.innerHTML = _buildUpdateFeatureRows(data.notes, lv || 'Latest');
         if (sizeEl) {
             const apkSz = _fmtBytesMb(data.apk_size_bytes);
-            sizeEl.textContent = useOta ? '~1.5 MB OTA' : (apkSz || _fmtBytesMb(data.size_bytes) || '78 MB');
+            sizeEl.textContent = useOta ? '~1.8 MB OTA' : (apkSz || _fmtBytesMb(data.size_bytes) || '39.6 MB');
         }
         if (curEl) curEl.textContent = `Current: v${curVer}`;
         if (hashEl) {
@@ -24985,28 +25009,39 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
         }
     }
 
+    let _bgUpdatePollTimer = null;
+    function _startBgUpdatePoller() {
+        if (_bgUpdatePollTimer) return;
+        _bgUpdatePollTimer = setInterval(() => {
+            if (document.visibilityState !== 'visible') return;
+            if (updateCheckInFlight || updatePollTimer) return;
+            checkAppUpdate(true, false, true);
+        }, 90000);
+    }
+    _startBgUpdatePoller();
+
     window.__shOnAppResume = function() {
         if (_isDetailPageOpen() && activeTrailerUrl) _syncDetailMediaLayers();
         refreshVipStatus(true);
         if (Date.now() - lastRemoteConfigFetchMs >= 60000) loadRemoteAppConfig(true);
         if (vipState.pending_order && vipState.pending_order.order_id && !vipState.active) pollPendingOrderOnce(false);
         if (deferredUpdatePopupData) _flushDeferredUpdatePopup();
+        _startBgUpdatePoller();
         if (updateCheckInFlight) return;
-        const stale = !lastUpdateCheckSuccessMs || (Date.now() - lastUpdateCheckSuccessMs > 300000);
+        const stale = !lastUpdateCheckSuccessMs || (Date.now() - lastUpdateCheckSuccessMs > 30000);
         if (stale) checkAppUpdate(true, false, true);
     };
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
             if (typeof _clearDetailIframes === 'function') _clearDetailIframes();
+            if (_bgUpdatePollTimer) { clearInterval(_bgUpdatePollTimer); _bgUpdatePollTimer = null; }
         } else if (document.visibilityState === 'visible') {
             window.__shOnAppResume();
         }
     });
     window.addEventListener('online', () => {
-        if (!lastUpdateCheckSuccessMs || !startupPopupShownForVer) {
-            startupUpdFailCount = 0;
-            checkAppUpdate(true, false, true);
-        }
+        startupUpdFailCount = 0;
+        checkAppUpdate(true, false, true);
     });
 
     async function saveUpdateFeedAndCheck() {
@@ -25820,6 +25855,8 @@ let _bmcAdShownOnce = false;
 function _maybeShowInAppBmcAd() {
     if (_bmcAdShownOnce) return;
     if (document.body.getAttribute('data-sh-subview') === '1') return;
+    const updOv = document.getElementById('startupUpdateModal');
+    if (updOv && updOv.classList.contains('open')) return;
     const intro = document.getElementById('introSplash');
     if (intro && !intro.classList.contains('hide') && getComputedStyle(intro).display !== 'none' && getComputedStyle(intro).opacity !== '0') return;
     const ov = document.getElementById('shBmcAdOverlay');

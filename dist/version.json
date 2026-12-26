@@ -1,6 +1,6 @@
 {
-    "version":  "38",
-    "apk_version":  "38",
+    "version":  "39",
+    "apk_version":  "39",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v37/StreamHub.apk",
     "apk_sha256":  "b5222d4c7676daeafa5c8062f823a1acad4b93f310293c7818d3aa096a911ac6",
     "apk_size_bytes":  41501519,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v38/streamhub_app.py",
-    "py_sha256":  "739d3f77305d524c8527d9d6424b637ab7e001227b9a739e40c2c8169520ee41",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v39/streamhub_app.py",
+    "py_sha256":  "85d7e605ef7f341c57fedd4660c67ce9adc19fe26492aafb470f52a618b4d49b",
     "min_apk_version_code":  87,
-    "notes":  "Browse Grid UI upgrade (Hybrid 2-Col AMOLED cards: gold IMDb pill, bottom-right quality badge, clean posters with zero overlap/clipping). Header, hero \u0026 rails untouched. Instant 1.8 MB OTA for v37 users!"
+    "notes":  "Live Background Update Checker \u0026 Popup Fix (checks every 90s while app is open, 30s on resume, instant on reconnect, prevents Buy Me a Coffee popup from covering update popup, auto-flushes deferred popup when modals close). Instant 1.8 MB OTA!"
 }
