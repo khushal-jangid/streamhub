@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "31"
+APP_VERSION = "32"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13709,6 +13709,31 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 .doc-tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 17px; background: rgba(13,16,23,0.96); border: 1px solid rgba(255,255,255,0.09); }
 .doc-mask-box { padding: 11px 13px; border-radius: 15px; background: #090b10; border: 1px solid rgba(255,255,255,0.1); font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: #94a3b8; line-height: 1.6; }
 .doc-eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; color: #94a3b8; text-transform: uppercase; padding: 2px 2px 0; }
+/* Dismissible In-App Buy Me a Coffee Ad Card */
+.sh-bmc-ad {
+    position: fixed; left: 12px; right: 12px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 96;
+    display: none; align-items: center; gap: 11px;
+    max-width: 420px; margin: 0 auto;
+    padding: 10px 36px 10px 10px; border-radius: 16px;
+    background: linear-gradient(135deg, #1b1708, #0f1118);
+    border: 1px solid rgba(255,221,0,0.58);
+    box-shadow: 0 20px 46px rgba(0,0,0,0.86);
+    color: #fff; cursor: pointer;
+    animation: shBmcIn 0.32s cubic-bezier(0.22,1,0.36,1) both;
+}
+.sh-bmc-ad.show { display: flex; }
+@keyframes shBmcIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.sh-bmc-qr { width: 54px; height: 54px; border-radius: 10px; background: #fff; padding: 3px; flex-shrink: 0; object-fit: contain; }
+.sh-bmc-close {
+    position: absolute; top: 6px; right: 6px; z-index: 2;
+    width: 24px; height: 24px; border-radius: 99px;
+    border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.72);
+    color: #fff; font-size: 14px; line-height: 1; display: grid; place-items: center; cursor: pointer;
+}
+.sh-bmc-tag {
+    display: inline-block; font-size: 0.58rem; font-weight: 900; letter-spacing: 0.08em;
+    padding: 2px 6px; border-radius: 4px; background: rgba(255,221,0,0.2); color: #ffdd00; margin-bottom: 2px;
+}
 
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
@@ -14484,6 +14509,12 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                     <span class="sh-v14-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
                     <span class="sh-v14-row-title">Help &amp; Website FAQ</span>
                     <span class="sh-v14-row-val">Guide</span>
+                    <span class="sh-v14-chev">&#8250;</span>
+                </button>
+                <button type="button" class="sh-v14-row" onclick="openBmcSupportSite()">
+                    <span class="sh-v14-ico" style="color:#ffdd00;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg></span>
+                    <span class="sh-v14-row-title">Buy Me a Coffee</span>
+                    <span class="sh-v14-row-val" style="color:#ffdd00;">Support</span>
                     <span class="sh-v14-chev">&#8250;</span>
                 </button>
                 <button type="button" class="sh-v14-row" onclick="clearAppCacheUi()">
@@ -16262,6 +16293,19 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             <button type="button" id="remoteForceUpdateBtn" class="btn-sm btn-vlc-sm" style="width:100%;min-height:44px;font-size:0.88rem;" onclick="triggerForceUpdateNow()">Update StreamHub Now</button>
             <button type="button" id="remoteForceSupportBtn" class="btn-sm btn-indigo-sm" style="display:none;width:100%;min-height:40px;font-size:0.84rem;" onclick="openRemoteSupportUrl()">Telegram / Support</button>
         </div>
+    </div>
+</div>
+
+<!-- Dismissible Buy Me a Coffee Ad Card (In-App) -->
+<div class="sh-bmc-ad" id="shBmcAdCard" onclick="openBmcSupportSite()" role="complementary" aria-label="Support StreamHub on Buy Me a Coffee">
+    <button type="button" class="sh-bmc-close" onclick="dismissInAppBmcAd(event)" aria-label="Dismiss support ad">&times;</button>
+    <div id="shBmcQrWrap" style="flex-shrink:0;">
+        <img class="sh-bmc-qr" src="https://khushal-jangid.github.io/streamhub/screenshots/bmc-qr.png" alt="Buy Me a Coffee QR" onerror="fallbackBmcQrSvg(this)">
+    </div>
+    <div style="min-width:0;flex:1;">
+        <span class="sh-bmc-tag">SPONSORED &bull; SUPPORT</span>
+        <div style="font-size:0.86rem;font-weight:900;color:#fff;line-height:1.2;">Buy Me a Coffee</div>
+        <div style="font-size:0.69rem;color:#d4d4d8;margin-top:2px;line-height:1.3;">Tap to open official site &amp; support StreamHub</div>
     </div>
 </div>
 
@@ -25441,6 +25485,62 @@ let _v14OrderTab = 'restore';
 // ---- App Doctor, Self-Heal Diagnostics, Privacy Shield & Website FAQ ----
 let _lastDoctorScan = null;
 const STREAMHUB_FAQ_URL = 'https://khushal-jangid.github.io/streamhub/#faq';
+const STREAMHUB_BMC_URL = 'https://buymeacoffee.com/khushaljangid';
+
+function openBmcSupportSite() {
+    try {
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openExternalUrl === 'function') {
+            window.StreamHubAndroid.openExternalUrl(STREAMHUB_BMC_URL);
+        } else {
+            window.open(STREAMHUB_BMC_URL, '_blank', 'noopener');
+        }
+    } catch (e) {
+        copyTextFallback(STREAMHUB_BMC_URL, 'Support link copied');
+    }
+}
+
+function fallbackBmcQrSvg(imgEl) {
+    try {
+        const wrap = document.getElementById('shBmcQrWrap');
+        if (wrap && window.StreamHubAndroid && typeof window.StreamHubAndroid.makeQrSvg === 'function') {
+            wrap.innerHTML = `<div class="sh-bmc-qr" style="padding:3px;">${window.StreamHubAndroid.makeQrSvg(STREAMHUB_BMC_URL)}</div>`;
+        } else if (imgEl) {
+            imgEl.style.display = 'none';
+        }
+    } catch (e) {}
+}
+
+function dismissInAppBmcAd(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    const card = document.getElementById('shBmcAdCard');
+    if (card) card.classList.remove('show');
+    try { sessionStorage.setItem('sh_bmc_ad_closed', '1'); } catch (err) {}
+}
+
+let _bmcAdShownOnce = false;
+function _maybeShowInAppBmcAd() {
+    if (_bmcAdShownOnce) return;
+    try { if (sessionStorage.getItem('sh_bmc_ad_closed') === '1') { _bmcAdShownOnce = true; return; } } catch (e) {}
+    if (document.body.getAttribute('data-sh-subview') === '1') return;
+    const intro = document.getElementById('introSplash');
+    if (intro && !intro.classList.contains('hide') && getComputedStyle(intro).display !== 'none' && getComputedStyle(intro).opacity !== '0') return;
+    const card = document.getElementById('shBmcAdCard');
+    if (card) {
+        _bmcAdShownOnce = true;
+        card.classList.add('show');
+    }
+}
+
+setInterval(() => {
+    const card = document.getElementById('shBmcAdCard');
+    if (!card) return;
+    if (card.classList.contains('show') && document.body.getAttribute('data-sh-subview') === '1') {
+        card.classList.remove('show');
+    }
+}, 1200);
+setInterval(() => {
+    if (!_bmcAdShownOnce) _maybeShowInAppBmcAd();
+}, 4000);
 
 function openStreamHubFaq() {
     try {

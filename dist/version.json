@@ -1,15 +1,15 @@
 {
-    "version":  "31",
-    "apk_version":  "31",
+    "version":  "32",
+    "apk_version":  "32",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v31/StreamHub.apk",
-    "apk_sha256":  "ebf22c39dd0e7335a1fd264a4741a288d472a4d5e28166052d2d4a067b6cb28c",
-    "apk_size_bytes":  83281365,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v31/streamhub_app.py",
-    "py_sha256":  "c5f9664d7d5ab96b94dbbfb14a7619fad6b36224180459bad40fd07ab3108adf",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v32/StreamHub.apk",
+    "apk_sha256":  "f5fa12b5d30131dc36469b116651b009ce78d94215fb05392186d5115e901ffa",
+    "apk_size_bytes":  83282549,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v32/streamhub_app.py",
+    "py_sha256":  "8b05b46331a03c7d177b0c93c6f2ad591cd646232b8475f656c057c97e65d57a",
     "min_apk_version_code":  81,
-    "notes":  "App Doctor \u0026 Self-Heal Diagnostics (Live health score, 1-tap cache/part/vault/mirror repairs \u0026 permission matrix), Privacy Shield (Incognito mode, Auto-Masked safe logs, Hide Posters in Recents \u0026 SHA-256 local backup), Official FAQ \u0026 Troubleshooting Link (khushal-jangid.github.io/streamhub/#faq)"
+    "notes":  "In-App Buy Me a Coffee Support Ad Card (Dismissible floating card with QR thumbnail, tap opens official Buy Me a Coffee page directly, plus Settings shortcut)"
 }
