@@ -1,5 +1,5 @@
 {
-    "version":  "37",
+    "version":  "38",
     "apk_version":  "37",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v37/StreamHub.apk",
     "apk_sha256":  "b5222d4c7676daeafa5c8062f823a1acad4b93f310293c7818d3aa096a911ac6",
     "apk_size_bytes":  41501519,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v37/streamhub_app.py",
-    "py_sha256":  "8352fc0f6d1301a0d405a3e4d9abaa8ba3c1186c3a5b19020f164cc459da3455",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v38/streamhub_app.py",
+    "py_sha256":  "739d3f77305d524c8527d9d6424b637ab7e001227b9a739e40c2c8169520ee41",
     "min_apk_version_code":  87,
-    "notes":  "50% Smaller APK (79.4 MB -\u003e 39.6 MB with R8 \u0026 arm64-v8a, zero features removed), 60/120 Hz Smoothness Engine (verified live at 120 Hz on Android 17), fixed v36 launch crash (Room/WorkManager R8 rules), safer GPU/CSS compositing, and KatMovies In-App Browser progress bar \u0026 insets fix"
+    "notes":  "Browse Grid UI upgrade (Hybrid 2-Col AMOLED cards: gold IMDb pill, bottom-right quality badge, clean posters with zero overlap/clipping). Header, hero \u0026 rails untouched. Instant 1.8 MB OTA for v37 users!"
 }

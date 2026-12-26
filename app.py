@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "37"
+APP_VERSION = "38"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13423,16 +13423,98 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         box-shadow: none !important;
     }
     #browseSection .search-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 10px !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 11px !important;
     }
     #browseSection .movie-card {
-        border-radius: 11px !important; border: 1px solid rgba(255,255,255,0.11) !important;
-        overflow: hidden;
+        position: relative !important;
+        background: #0d1018 !important;
+        border: 1px solid rgba(255,255,255,0.08) !important;
+        border-radius: 15px !important;
+        overflow: hidden !important;
+        min-width: 0 !important;
     }
-    #browseSection .movie-card .card-body { padding: 6px 7px !important; }
-    #browseSection .movie-card .movie-title { font-size: 0.7rem !important; line-height: 1.2 !important; }
-    #browseSection .movie-card .movie-sub,
-    #browseSection .movie-card .card-tag-right { display: none !important; }
+    #browseSection .movie-card .poster-wrap {
+        aspect-ratio: 3 / 4 !important;
+        border-radius: 0 !important;
+        background: #11131a !important;
+    }
+    #browseSection .movie-card .poster-wrap img {
+        object-fit: cover !important;
+        object-position: center 18% !important;
+    }
+    #browseSection .movie-card .card-tag-left {
+        display: inline-flex !important;
+        align-items: center !important;
+        top: auto !important;
+        left: auto !important;
+        right: 7px !important;
+        bottom: 8px !important;
+        padding: 2px 7px !important;
+        border-radius: 6px !important;
+        background: rgba(6,8,14,0.86) !important;
+        border: 1px solid rgba(255,255,255,0.2) !important;
+        color: #f8fafc !important;
+        font-size: 9px !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.02em !important;
+        line-height: 1.3 !important;
+        max-width: calc(100% - 14px) !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    #browseSection .movie-card .card-tag-right,
+    #browseSection .movie-card .fav-btn,
+    #browseSection .movie-card .card-dl-btn {
+        display: none !important;
+    }
+    #browseSection .movie-card .resume-pill,
+    #browseSection .movie-card .watched-pill {
+        top: auto !important;
+        bottom: 8px !important;
+        left: 7px !important;
+        font-size: 9px !important;
+        padding: 2px 7px !important;
+        border-radius: 6px !important;
+    }
+    #browseSection .movie-card .movie-card-info {
+        padding: 9px 10px 10px !important;
+        gap: 3px !important;
+    }
+    #browseSection .movie-card .movie-card-title {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        line-height: 1.25 !important;
+        color: #f8fafc !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        display: block !important;
+    }
+    #browseSection .movie-card .movie-card-sub {
+        font-size: 10.5px !important;
+        font-weight: 600 !important;
+        color: #94a3b8 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    #browseSection .movie-card .imdb-mini {
+        position: absolute !important;
+        top: 8px !important;
+        left: 8px !important;
+        margin-left: 0 !important;
+        z-index: 4 !important;
+        padding: 2.5px 7px !important;
+        border-radius: 6px !important;
+        background: rgba(6,8,14,0.86) !important;
+        border: 1px solid rgba(245,158,11,0.55) !important;
+        color: #fcd34d !important;
+        font-size: 9.5px !important;
+        font-weight: 800 !important;
+        line-height: 1.2 !important;
+    }
     .mobile-dock {
         background: rgba(14,16,24,0.92) !important;
         border: 1px solid rgba(255,255,255,0.13) !important;
