@@ -1,15 +1,15 @@
 {
-    "version":  "35",
-    "apk_version":  "35",
+    "version":  "37",
+    "apk_version":  "37",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v35/StreamHub.apk",
-    "apk_sha256":  "e1c4fb390b4e049a9981f2143dd09ee2627da61103263e99ab4a3d2851c57b53",
-    "apk_size_bytes":  83289785,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v35/streamhub_app.py",
-    "py_sha256":  "7b13b7b637aedfd053ad9df6da92787aa38ca071ab3ecae2b4ef9a568a8e96db",
-    "min_apk_version_code":  85,
-    "notes":  "KatMovies In-App Backup Hub \u0026 WebView Browser (Locked behind access key, in-app Back/Reload/Home/Bookmark/Chrome toolbar, re-lock support)"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v37/StreamHub.apk",
+    "apk_sha256":  "b5222d4c7676daeafa5c8062f823a1acad4b93f310293c7818d3aa096a911ac6",
+    "apk_size_bytes":  41501519,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v37/streamhub_app.py",
+    "py_sha256":  "8352fc0f6d1301a0d405a3e4d9abaa8ba3c1186c3a5b19020f164cc459da3455",
+    "min_apk_version_code":  87,
+    "notes":  "50% Smaller APK (79.4 MB -\u003e 39.6 MB with R8 \u0026 arm64-v8a, zero features removed), 60/120 Hz Smoothness Engine (verified live at 120 Hz on Android 17), fixed v36 launch crash (Room/WorkManager R8 rules), safer GPU/CSS compositing, and KatMovies In-App Browser progress bar \u0026 insets fix"
 }
