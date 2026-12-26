@@ -367,6 +367,49 @@
     #lightbox.open { display: flex; }
     #lightbox img { max-height: 90vh; max-width: 94vw; border-radius: 16px; border: 1px solid rgba(255,255,255,0.2); }
 
+    /* Buy Me a Coffee Section & Dismissible Ad Card */
+    .bmc-sec-card {
+      display: flex; align-items: center; gap: 22px; flex-wrap: wrap; justify-content: space-between;
+      padding: 24px; border-radius: 18px;
+      background: linear-gradient(135deg, rgba(255,221,0,0.14), #141414 68%);
+      border: 1px solid rgba(255,221,0,0.36);
+    }
+    .bmc-qr-lg { width: 112px; height: 112px; border-radius: 14px; background: #fff; padding: 6px; flex-shrink: 0; border: 2px solid #ffdd00; }
+    .btn-bmc {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 46px; padding: 0 22px; border-radius: 999px; border: none;
+      background: #ffdd00; color: #0b0b0f; font-size: 0.94rem; font-weight: 900;
+      text-decoration: none; box-shadow: 0 10px 26px rgba(255,221,0,0.24);
+      white-space: nowrap;
+    }
+    .btn-bmc:hover { background: #ffe740; }
+    .bmc-ad {
+      position: fixed; right: 16px; bottom: 20px; z-index: 95;
+      width: 312px; max-width: calc(100vw - 24px);
+      display: none; align-items: center; gap: 12px;
+      padding: 12px 34px 12px 12px; border-radius: 16px;
+      background: linear-gradient(135deg, #1b1708, #121216);
+      border: 1px solid rgba(255,221,0,0.55);
+      box-shadow: 0 22px 54px rgba(0,0,0,0.88);
+      text-decoration: none; color: #fff;
+      animation: bmcSlideIn 0.35s cubic-bezier(0.22,1,0.36,1) both;
+    }
+    .bmc-ad.show { display: flex; }
+    @keyframes bmcSlideIn { from { opacity: 0; transform: translateY(20px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .bmc-ad-qr { width: 58px; height: 58px; border-radius: 10px; background: #fff; padding: 3px; flex-shrink: 0; }
+    .bmc-ad-close {
+      position: absolute; top: 6px; right: 6px; z-index: 2;
+      width: 24px; height: 24px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.72); color: #fff; font-size: 14px; line-height: 1;
+      display: grid; place-items: center; cursor: pointer;
+    }
+    .bmc-ad-tag {
+      display: inline-block; font-size: 0.6rem; font-weight: 900; letter-spacing: 0.08em;
+      padding: 2px 6px; border-radius: 4px; background: rgba(255,221,0,0.2); color: #ffdd00;
+      margin-bottom: 3px;
+    }
+    body.bmc-ad-open #bmc-wbtn { opacity: 0 !important; pointer-events: none !important; }
+
     /* Mobile-First Responsive Tweaks */
     @media (max-width: 980px) {
       .reasons-grid { grid-template-columns: repeat(2, 1fr); }
@@ -404,6 +447,9 @@
       details.fq summary { padding: 16px; font-size: 0.96rem; }
       .fq-body { padding: 14px 16px 16px; font-size: 0.88rem; }
       #bmc-wbtn { bottom: 78px !important; right: 14px !important; transform: scale(0.86); transform-origin: bottom right; }
+      .bmc-ad { left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); width: auto; }
+      .bmc-sec-card { justify-content: center; text-align: center; }
+      .bmc-sec-card .btn-bmc { width: 100%; }
     }
   </style>
 </head>
@@ -624,6 +670,24 @@
         </div>
       </div>
     </section>
+    <!-- Support / Buy Me a Coffee Card -->
+    <section class="nf-sec" id="support">
+      <div class="wrap">
+        <div class="bmc-sec-card">
+          <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;flex:1 1 280px;justify-content:center;">
+            <a href="https://buymeacoffee.com/khushaljangid" target="_blank" rel="noopener" aria-label="Open Buy Me a Coffee">
+              <img class="bmc-qr-lg" src="screenshots/bmc-qr.png" alt="Buy Me a Coffee QR Code for Khushal Jangid">
+            </a>
+            <div style="flex:1 1 220px;min-width:0;">
+              <span style="display:inline-block;font-size:0.68rem;font-weight:900;letter-spacing:0.08em;color:#ffdd00;margin-bottom:4px;">SUPPORT DEVELOPMENT</span>
+              <h2 class="sec-title" style="margin:0 0 6px;">Buy Me a Coffee</h2>
+              <p style="font-size:0.88rem;color:#d4d4d8;line-height:1.5;">Like StreamHub? Scan the QR or tap below to support fast updates &amp; server maintenance directly on Buy Me a Coffee.</p>
+            </div>
+          </div>
+          <a class="btn-bmc" href="https://buymeacoffee.com/khushaljangid" target="_blank" rel="noopener">Support Now &rsaquo;</a>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="wrap">
@@ -644,6 +708,19 @@
       <div style="font-size:0.7rem;color:var(--green);font-weight:700;">Verified APK &bull; Direct GitHub</div>
     </div>
     <a class="btn-nf sm" id="stickyDlBtn" href="https://github.com/khushal-jangid/streamhub/releases/download/v31/StreamHub.apk">Download APK</a>
+  </div>
+
+  <!-- Dismissible Buy Me a Coffee Ad Popup -->
+  <div class="bmc-ad" id="bmcPromoPopup" role="complementary" aria-label="Support StreamHub">
+    <button type="button" class="bmc-ad-close" onclick="dismissBmcAd(event)" aria-label="Dismiss support popup">&times;</button>
+    <a href="https://buymeacoffee.com/khushaljangid" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:#fff;flex:1;min-width:0;">
+      <img class="bmc-ad-qr" src="screenshots/bmc-qr.png" alt="Buy Me a Coffee QR">
+      <div style="min-width:0;flex:1;">
+        <span class="bmc-ad-tag">SPONSORED &bull; SUPPORT</span>
+        <div style="font-size:0.88rem;font-weight:900;color:#fff;line-height:1.2;">Buy Me a Coffee</div>
+        <div style="font-size:0.71rem;color:#d4d4d8;margin-top:2px;line-height:1.3;">Tap to open official site &amp; support StreamHub</div>
+      </div>
+    </a>
   </div>
 
   <!-- Lightbox -->
@@ -769,6 +846,25 @@
         }
       } catch (e) {}
     }
+
+    function dismissBmcAd(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      const el = document.getElementById("bmcPromoPopup");
+      if (el) el.classList.remove("show");
+      document.body.classList.remove("bmc-ad-open");
+      try { sessionStorage.setItem("sh_bmc_ad_closed", "1"); } catch (err) {}
+    }
+
+    (function initBmcAd() {
+      try { if (sessionStorage.getItem("sh_bmc_ad_closed") === "1") return; } catch (e) {}
+      setTimeout(() => {
+        const el = document.getElementById("bmcPromoPopup");
+        if (el) {
+          el.classList.add("show");
+          document.body.classList.add("bmc-ad-open");
+        }
+      }, 2500);
+    })();
 
     syncLive();
   </script>
