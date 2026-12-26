@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "26"
+APP_VERSION = "27"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5145,6 +5145,113 @@ def get_home_hub(force_refresh=False):
             _HOME_HUB_CACHE["ts"] = time.time()
         _prewarm_catalog_top_async(out["latest"])
     return out
+
+_OTT_SEEN_LOCK = threading.Lock()
+_OTT_PLATFORM_LABELS = {
+    "netflix": "Netflix",
+    "prime": "Prime Video",
+    "hotstar": "JioHotstar",
+}
+
+def _ott_seen_path(data_dir=""):
+    base = str(data_dir or os.environ.get("STREAMHUB_DATA_DIR") or _APP_DATA_DIR or os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, "ott_seen_ids.json")
+
+def _ott_item_id(platform, item):
+    raw = str((item or {}).get("permalink") or (item or {}).get("title") or "").strip().lower()
+    if not raw:
+        return ""
+    return f"{platform}:{hashlib.sha1(raw.encode('utf-8', errors='ignore')).hexdigest()[:14]}"
+
+def get_ott_releases_feed(platform="all", force_refresh=False):
+    """Unified Netflix / Prime Video / JioHotstar scraper feed for Alerts & OTT Browser."""
+    hub = get_home_hub(force_refresh=bool(force_refresh)) or {}
+    want = str(platform or "all").strip().lower()
+    platforms = ("netflix", "prime", "hotstar") if want in ("", "all") else ((want,) if want in _OTT_PLATFORM_LABELS else ("netflix", "prime", "hotstar"))
+    items = []
+    seen_local = set()
+    counts = {"netflix": 0, "prime": 0, "hotstar": 0}
+    for pf in platforms:
+        rows = hub.get(pf) or []
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            oid = _ott_item_id(pf, r)
+            if not oid or oid in seen_local:
+                continue
+            seen_local.add(oid)
+            counts[pf] = counts.get(pf, 0) + 1
+            items.append({
+                "id": oid,
+                "platform": pf,
+                "platform_label": _OTT_PLATFORM_LABELS.get(pf, pf.upper()),
+                "title": str(r.get("title") or "").strip(),
+                "permalink": str(r.get("permalink") or "").strip(),
+                "thumbnail": str(r.get("thumbnail") or "").strip(),
+                "card_tag": str(r.get("card_tag") or ("4K HDR" if "4k" in str(r.get("title") or "").lower() else "HD")).strip(),
+                "badges": str(r.get("badges") or "").strip(),
+                "is_series": bool(r.get("is_series")),
+            })
+    return {
+        "success": True,
+        "platform": want or "all",
+        "counts": counts,
+        "items": items,
+    }
+
+def check_ott_new_releases_json(data_dir="", platforms_csv="netflix,prime,hotstar", max_items=3):
+    """Compares live Netflix/Prime/JioHotstar scraper output against seen IDs and returns JSON of new drops."""
+    try:
+        allow_set = {p.strip().lower() for p in str(platforms_csv or "").split(",") if p.strip().lower() in _OTT_PLATFORM_LABELS}
+        if not allow_set:
+            return json.dumps({"success": True, "seeded": False, "new_items": []})
+        feed = get_ott_releases_feed(platform="all", force_refresh=True)
+        cur_items = feed.get("items") or []
+        seen_file = _ott_seen_path(data_dir)
+        with _OTT_SEEN_LOCK:
+            had_file = os.path.exists(seen_file)
+            seen_list = []
+            if had_file:
+                try:
+                    raw_s = json.loads(open(seen_file, "r", encoding="utf-8").read())
+                    if isinstance(raw_s, list):
+                        seen_list = [str(x) for x in raw_s]
+                except Exception:
+                    seen_list = []
+            seen_set = set(seen_list)
+            # First run seeds silently so users aren't spammed with 60 old titles
+            if not seen_list:
+                for it in cur_items:
+                    oid = it["id"]
+                    if oid not in seen_set:
+                        seen_list.append(oid)
+                        seen_set.add(oid)
+                try:
+                    os.makedirs(os.path.dirname(seen_file), exist_ok=True)
+                    with open(seen_file, "w", encoding="utf-8") as fw:
+                        json.dump(seen_list[-600:], fw)
+                except Exception:
+                    pass
+                return json.dumps({"success": True, "seeded": True, "new_items": []})
+
+            new_items = []
+            cap = max(1, min(10, int(max_items or 3)))
+            for it in cur_items:
+                oid = it["id"]
+                if oid not in seen_set:
+                    seen_list.append(oid)
+                    seen_set.add(oid)
+                    if it["platform"] in allow_set and len(new_items) < cap:
+                        new_items.append(it)
+            try:
+                os.makedirs(os.path.dirname(seen_file), exist_ok=True)
+                with open(seen_file, "w", encoding="utf-8") as fw:
+                    json.dump(seen_list[-600:], fw)
+            except Exception:
+                pass
+            return json.dumps({"success": True, "seeded": False, "new_items": new_items})
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e), "new_items": []})
 
 def search_hdhub4u(query, page=1, limit=24):
     """Searches all HDHub4u movies & web series via Pingora live index and filters out dead/no-link posts."""
@@ -14408,9 +14515,25 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             <div class="sh-v14-ico-sec"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e50914" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Notifications</div>
             <section class="sh-v14-card sh-v14-card-list">
                 <label class="sh-v14-switch-row">
-                    <div><div class="sh-v14-sw-t">New 4K Releases</div><div class="sh-v14-sw-s">Ultra HD &amp; Dolby Vision premieres</div></div>
+                    <div><div class="sh-v14-sw-t">New 4K &amp; OTT Releases</div><div class="sh-v14-sw-s">Big thumbnail alerts for new drops</div></div>
                     <input type="checkbox" id="alNotifRel" onchange="saveAlertSafetyPrefs()">
                 </label>
+                <label class="sh-v14-switch-row">
+                    <div><div class="sh-v14-sw-t">Netflix Alerts</div><div class="sh-v14-sw-s">Auto-scrape new Netflix movies &amp; series</div></div>
+                    <input type="checkbox" id="alNotifNetflix" onchange="saveAlertSafetyPrefs()">
+                </label>
+                <label class="sh-v14-switch-row">
+                    <div><div class="sh-v14-sw-t">Prime Video Alerts</div><div class="sh-v14-sw-s">Auto-scrape new Amazon Prime releases</div></div>
+                    <input type="checkbox" id="alNotifPrime" onchange="saveAlertSafetyPrefs()">
+                </label>
+                <label class="sh-v14-switch-row">
+                    <div><div class="sh-v14-sw-t">JioHotstar Alerts</div><div class="sh-v14-sw-s">Auto-scrape new JioHotstar releases</div></div>
+                    <input type="checkbox" id="alNotifHotstar" onchange="saveAlertSafetyPrefs()">
+                </label>
+                <div style="display:flex;gap:8px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
+                    <button type="button" class="sh-v15-btn-red" style="min-height:40px;font-size:0.8rem;" onclick="sendTestOttAlert()">Test Thumbnail Alert</button>
+                    <button type="button" class="sh-v15-btn-ghost" style="min-height:40px;font-size:0.8rem;" onclick="checkOttDropsNow()">Check Now</button>
+                </div>
                 <label class="sh-v14-switch-row">
                     <div><div class="sh-v14-sw-t">VIP &amp; Trial Expiry Alerts</div><div class="sh-v14-sw-s">Reminders 48 hours before renewal</div></div>
                     <input type="checkbox" id="alNotifExp" onchange="saveAlertSafetyPrefs()">
@@ -14424,6 +14547,20 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                     <input type="checkbox" id="alNotifMaint" onchange="saveAlertSafetyPrefs()">
                 </label>
             </section>
+
+            <div class="sh-v14-ico-sec" style="justify-content:space-between;">
+                <span style="display:inline-flex;align-items:center;gap:7px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e50914" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg> Latest OTT Releases</span>
+                <button type="button" class="sh-v14-sm-pill" onclick="loadOttAlertFeed('refresh')">Refresh</button>
+            </div>
+            <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;" id="ottAlertTabs">
+                <button type="button" class="sh-v13-pill-opt active" data-pf="all" onclick="loadOttAlertFeed('all', this)">All</button>
+                <button type="button" class="sh-v13-pill-opt" data-pf="netflix" onclick="loadOttAlertFeed('netflix', this)">Netflix</button>
+                <button type="button" class="sh-v13-pill-opt" data-pf="prime" onclick="loadOttAlertFeed('prime', this)">Prime Video</button>
+                <button type="button" class="sh-v13-pill-opt" data-pf="hotstar" onclick="loadOttAlertFeed('hotstar', this)">JioHotstar</button>
+            </div>
+            <div id="ottAlertFeedList" style="display:flex;flex-direction:column;gap:10px;margin-bottom:8px;">
+                <div style="font-size:0.78rem;color:#71717a;padding:10px 4px;">Tap Refresh to load latest Netflix, Prime Video &amp; JioHotstar drops.</div>
+            </div>
 
             <div class="sh-v14-ico-sec"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e50914" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Parental Controls</div>
             <section class="sh-v14-card">
@@ -23688,8 +23825,10 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 /* StreamHub v13: Stitch Features Controller (Playback, Audio/Subs, Alerts/Kids PIN, Diagnostics, Orders) */
 let _v13Playback = { player_engine: 'auto', buffer_mode: 'balanced', wifi_only_4k: true, auto_switch_mirror: true, auto_play_next: true, auto_skip_intro: false };
 let _v13AudioSubs = { audio_language: 'Hindi', dialogue_boost: 'med', night_norm: true, sub_size: 'm', sub_color: 'white', auto_load_subs: true };
-let _v13Alerts = { notif_releases: true, notif_expiry: true, notif_downloads: true, notif_maintenance: true, kids_pin_enabled: false, has_kids_pin: false, max_rating: 'UA16', save_vip_google: true };
+let _v13Alerts = { notif_releases: true, notif_netflix: true, notif_prime: true, notif_hotstar: true, notif_expiry: true, notif_downloads: true, notif_maintenance: true, kids_pin_enabled: false, has_kids_pin: false, max_rating: 'UA16', save_vip_google: true };
 let _lastDiagSpeedMbps = 0;
+let _ottAlertItems = [];
+let _ottAlertActivePf = 'all';
 
 function _syncV13NativePrefs() {
     if (window.StreamHubAndroid) {
@@ -23703,7 +23842,109 @@ function _syncV13NativePrefs() {
             if (typeof window.StreamHubAndroid.setExtraPlaybackPrefs === 'function') {
                 window.StreamHubAndroid.setExtraPlaybackPrefs(Boolean(_v13Playback.wifi_only_4k), Boolean(_v13Playback.auto_switch_mirror));
             }
+            if (typeof window.StreamHubAndroid.syncOttAlertPrefs === 'function') {
+                window.StreamHubAndroid.syncOttAlertPrefs(
+                    Boolean(_v13Alerts.notif_releases),
+                    Boolean(_v13Alerts.notif_netflix !== false),
+                    Boolean(_v13Alerts.notif_prime !== false),
+                    Boolean(_v13Alerts.notif_hotstar !== false)
+                );
+            }
         } catch (e) {}
+    }
+}
+
+window.__shOpenMovieFromNotif = function(rawJson) {
+    try {
+        const obj = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+        if (!obj || !obj.permalink) return;
+        dismissIntro();
+        closeAllSettingsPages();
+        openMovieDetailPage(obj);
+    } catch (e) {}
+};
+
+async function loadOttAlertFeed(pfOrMode, btnEl) {
+    const forceRef = pfOrMode === 'refresh';
+    const pf = forceRef ? _ottAlertActivePf : String(pfOrMode || 'all');
+    _ottAlertActivePf = pf;
+    if (btnEl) {
+        document.querySelectorAll('#ottAlertTabs .sh-v13-pill-opt').forEach(b => b.classList.remove('active'));
+        btnEl.classList.add('active');
+    }
+    const box = document.getElementById('ottAlertFeedList');
+    if (box) box.innerHTML = '<div style="font-size:0.78rem;color:#94a3b8;padding:12px 4px;">Scraping Netflix, Prime Video &amp; JioHotstar...</div>';
+    try {
+        const r = await fetch(`/api/ott_releases?platform=${encodeURIComponent(pf)}&fresh=${forceRef ? '1' : '0'}`);
+        const d = await r.json();
+        _ottAlertItems = (d && Array.isArray(d.items)) ? d.items : [];
+        if (!box) return;
+        if (!_ottAlertItems.length) {
+            box.innerHTML = '<div style="font-size:0.78rem;color:#71717a;padding:10px 4px;">No releases found right now — try Refresh.</div>';
+            return;
+        }
+        const pfColors = { netflix: '#e50914', prime: '#00a8e1', hotstar: '#f59e0b' };
+        box.innerHTML = _ottAlertItems.slice(0, 18).map((it, idx) => {
+            const pc = pfColors[it.platform] || '#e50914';
+            const faved = typeof isFavorited === 'function' && isFavorited(it);
+            return `<div style="display:flex;gap:11px;align-items:center;padding:9px;border-radius:14px;background:#16161c;border:1px solid rgba(255,255,255,0.08);">
+                ${it.thumbnail ? `<img src="${esc(it.thumbnail)}" alt="${esc(it.title)}" style="width:52px;height:74px;border-radius:9px;object-fit:cover;flex-shrink:0;" loading="lazy">` : ''}
+                <div style="flex:1;min-width:0;cursor:pointer;" onclick="openOttAlertItem(${idx})">
+                    <span style="display:inline-block;font-size:9px;font-weight:800;letter-spacing:0.06em;padding:2px 6px;border-radius:4px;background:${pc}26;color:${pc};text-transform:uppercase;">${esc(it.platform_label || it.platform)}</span>
+                    <div style="font-size:0.84rem;font-weight:700;color:#fff;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cleanHeroTitle(it.title))}</div>
+                    <div style="font-size:0.7rem;color:#94a3b8;margin-top:2px;">${esc(it.card_tag || 'HD')}${it.is_series ? ' • Series' : ' • Movie'}</div>
+                </div>
+                <button type="button" class="sh-v14-sm-pill" style="padding:6px 10px;font-size:0.72rem;${faved ? 'background:#e50914;color:#fff;border-color:#e50914;' : ''}" onclick="toggleOttAlertFav(${idx}, this)" aria-label="Notify or save">${faved ? 'Saved' : 'Bell'}</button>
+            </div>`;
+        }).join('');
+    } catch (e) {
+        if (box) box.innerHTML = `<div style="font-size:0.78rem;color:#fca5a5;padding:10px 4px;">Could not load OTT feed: ${esc(e.message)}</div>`;
+    }
+}
+
+function openOttAlertItem(idx) {
+    const it = _ottAlertItems[idx];
+    if (!it) return;
+    closeAllSettingsPages();
+    openMovieDetailPage(it);
+}
+
+function toggleOttAlertFav(idx, btn) {
+    const it = _ottAlertItems[idx];
+    if (!it) return;
+    toggleFavorite(it);
+    const faved = isFavorited(it);
+    if (btn) {
+        btn.textContent = faved ? 'Saved' : 'Bell';
+        btn.style.background = faved ? '#e50914' : '';
+        btn.style.color = faved ? '#fff' : '';
+        btn.style.borderColor = faved ? '#e50914' : '';
+    }
+    showToast(faved ? 'Added to Alerts & My List' : 'Removed from Alerts', 'ok');
+}
+
+function sendTestOttAlert() {
+    const sample = (_ottAlertItems && _ottAlertItems[0]) || (typeof heroItems !== 'undefined' && heroItems && heroItems[0] ? Object.assign({ platform: 'netflix', platform_label: 'Netflix' }, heroItems[0]) : {
+        title: 'StreamHub 4K Premiere',
+        platform: 'netflix',
+        platform_label: 'Netflix',
+        card_tag: '4K HDR',
+        thumbnail: '',
+        permalink: ''
+    });
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.testOttNotification === 'function') {
+        window.StreamHubAndroid.testOttNotification(JSON.stringify(sample));
+        showToast('Sending Netflix-style thumbnail alert...', 'ok');
+    } else {
+        showToast('Thumbnail push notifications work in the Android APK', 'ok');
+    }
+}
+
+function checkOttDropsNow() {
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.checkOttAlertsNow === 'function') {
+        window.StreamHubAndroid.checkOttAlertsNow();
+    } else {
+        loadOttAlertFeed('refresh');
     }
 }
 
@@ -23746,6 +23987,9 @@ function renderV13SettingsUi(data) {
     if (asSub) asSub.textContent = `${_v13AudioSubs.audio_language} • Boost ${_v13AudioSubs.dialogue_boost.toUpperCase()}`;
 
     sw('alNotifRel', _v13Alerts.notif_releases);
+    sw('alNotifNetflix', _v13Alerts.notif_netflix !== false);
+    sw('alNotifPrime', _v13Alerts.notif_prime !== false);
+    sw('alNotifHotstar', _v13Alerts.notif_hotstar !== false);
     sw('alNotifExp', _v13Alerts.notif_expiry);
     sw('alNotifDl', _v13Alerts.notif_downloads);
     sw('alNotifMaint', _v13Alerts.notif_maintenance);
@@ -24174,17 +24418,20 @@ if (_origOpenSubV14) {
         _origOpenSubV14(id);
         if (id === 'profilePageModal') renderV14ProfileCard();
         if (id === 'vipOrdersPageModal') renderVipAccessOrdersList();
+        if (id === 'alertsPageModal' && !_ottAlertItems.length) loadOttAlertFeed(_ottAlertActivePf || 'all');
     };
 }
-// Update saveAlertSafetyPrefs to also persist app_lock
+// Update saveAlertSafetyPrefs to also persist app_lock + per-OTT alerts
 if (typeof saveAlertSafetyPrefs === 'function') {
     saveAlertSafetyPrefs = function() {
         const chk = id => Boolean(document.getElementById(id) && document.getElementById(id).checked);
         _postV13Settings({ alert_safety_prefs: {
-            notif_releases: chk('alNotifRel'), notif_expiry: chk('alNotifExp'),
+            notif_releases: chk('alNotifRel'), notif_netflix: chk('alNotifNetflix'),
+            notif_prime: chk('alNotifPrime'), notif_hotstar: chk('alNotifHotstar'),
+            notif_expiry: chk('alNotifExp'),
             notif_downloads: chk('alNotifDl'), notif_maintenance: chk('alNotifMaint'),
             app_lock: chk('alAppLock'), save_vip_google: chk('alSaveGoogle')
-        }}, 'Safety preferences saved');
+        }}, 'Alert preferences saved');
     };
 }
 </script>
@@ -25774,6 +26021,13 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         if path == '/api/home_hub':
             force_ref = qp.get('refresh', ['0'])[0] == '1'
             self._json(get_home_hub(force_refresh=force_ref))
+            return
+
+        # Unified Netflix / Prime Video / JioHotstar releases feed
+        if path == '/api/ott_releases':
+            pf = qp.get('platform', ['all'])[0]
+            fresh = qp.get('fresh', ['0'])[0] == '1'
+            self._json(get_ott_releases_feed(platform=pf, force_refresh=fresh))
             return
 
         # Latest HDHub4u Movies & Web Series API (with pagination & category support)
@@ -28086,6 +28340,9 @@ _DEFAULT_AUDIO_SUB_PREFS = {
 }
 _DEFAULT_ALERT_SAFETY_PREFS = {
     "notif_releases": True,
+    "notif_netflix": True,
+    "notif_prime": True,
+    "notif_hotstar": True,
     "notif_expiry": True,
     "notif_downloads": True,
     "notif_maintenance": True,
@@ -30169,7 +30426,7 @@ def save_user_settings(body):
         alrt = dict(_DEFAULT_ALERT_SAFETY_PREFS)
         alrt.update({k: v for k, v in raw_cfg_al.items() if k in alrt})
         alin = body["alert_safety_prefs"]
-        for bk in ("notif_releases", "notif_expiry", "notif_downloads", "notif_maintenance", "kids_pin_enabled", "app_lock", "save_vip_google"):
+        for bk in ("notif_releases", "notif_netflix", "notif_prime", "notif_hotstar", "notif_expiry", "notif_downloads", "notif_maintenance", "kids_pin_enabled", "app_lock", "save_vip_google"):
             if bk in alin:
                 alrt[bk] = bool(alin[bk])
         if str(alin.get("max_rating", "")).upper() in ("U", "UA13", "UA16", "A18"):
