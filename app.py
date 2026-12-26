@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "27"
+APP_VERSION = "28"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13521,6 +13521,145 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     display: block; height: 100%; border-radius: 99px; background: #e50914; transition: width 0.25s ease;
 }
 .dl07-bar.paused i { background: #f59e0b; }
+.dl07-share {
+    position: absolute; top: 11px; right: 52px; z-index: 4;
+    width: 34px; height: 34px; border-radius: 99px;
+    background: rgba(7,8,12,0.72); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.20); color: #fff;
+    display: grid; place-items: center; cursor: pointer;
+}
+.dl07-card.is-selected { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56,189,248,0.45); }
+.dl07-lan-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 13px; border-radius: 18px;
+    background: linear-gradient(135deg, rgba(229,9,20,0.22), rgba(14,17,24,0.95));
+    border: 1px solid rgba(229,9,20,0.36);
+}
+.dl07-lan-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dl07-lan-ic {
+    width: 38px; height: 38px; flex-shrink: 0; border-radius: 12px;
+    background: rgba(229,9,20,0.24); border: 1px solid rgba(229,9,20,0.45);
+    color: #ff6b72; display: grid; place-items: center;
+}
+.dl07-lan-btns { display: flex; gap: 6px; flex-shrink: 0; }
+.lan-pill {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 32px; padding: 0 11px; border-radius: 999px; border: none;
+    font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.lan-pill.white { background: #fff; color: #050608; }
+.lan-pill.red { background: #e50914; color: #fff; box-shadow: 0 6px 18px rgba(229,9,20,0.35); }
+.lan-pill.dark { background: rgba(255,255,255,0.08); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.14); }
+.lan-pill.lg { height: 46px; font-size: 13.5px; padding: 0 18px; }
+/* LAN Share Full-Page Modal (share-02..06) */
+#lanShareModal .settings-dialog { background: #000; max-width: 520px !important; }
+#lanShareModal .settings-body { padding: 12px 18px calc(28px + env(safe-area-inset-bottom)) !important; gap: 14px !important; }
+.lan-pane { display: none; flex-direction: column; gap: 14px; }
+.lan-pane.active { display: flex; }
+.lan-tabs {
+    display: flex; gap: 6px; padding: 4px; border-radius: 999px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
+}
+.lan-tab {
+    flex: 1; height: 32px; border: none; border-radius: 999px;
+    background: transparent; color: #94a3b8; font-size: 11.5px; font-weight: 800; cursor: pointer;
+}
+.lan-tab.active { background: #e50914; color: #fff; }
+.lan-qr-card {
+    margin: 2px auto 0; width: 100%; max-width: 310px; padding: 20px;
+    border-radius: 28px; text-align: center;
+    background: radial-gradient(circle at top, rgba(229,9,20,0.18), rgba(11,14,20,0.98) 68%);
+    border: 1px solid rgba(229,9,20,0.42); box-shadow: 0 0 48px rgba(229,9,20,0.18);
+}
+.lan-qr-box {
+    display: inline-block; padding: 10px; border-radius: 18px; background: #fff;
+    width: 210px; height: 210px; box-shadow: 0 10px 26px rgba(0,0,0,0.55);
+}
+.lan-qr-box svg { width: 100%; height: 100%; display: block; }
+.lan-pin-row { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+.lan-pin-box {
+    width: 42px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16);
+    font-size: 20px; font-weight: 900; color: #fff;
+}
+.lan-url-bar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px;
+    background: rgba(16,19,26,0.96); border: 1px solid rgba(255,255,255,0.1);
+}
+.lan-url-bar code {
+    flex: 1; min-width: 0; font-size: 12px; color: #e2e8f0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lan-radar-field {
+    position: relative; height: 260px; border-radius: 26px; overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, rgba(229,9,20,0.20) 0%, rgba(10,8,12,0.75) 55%, #05060a 100%);
+    border: 1px solid rgba(255,255,255,0.09);
+    display: flex; align-items: center; justify-content: center;
+}
+.lan-ring { position: absolute; border-radius: 999px; border: 1.5px dashed rgba(229,9,20,0.32); pointer-events: none; }
+.lan-me {
+    width: 68px; height: 68px; border-radius: 999px; z-index: 2;
+    background: linear-gradient(135deg,#e50914,#9f0712);
+    box-shadow: 0 0 34px rgba(229,9,20,0.65); border: 2px solid rgba(255,255,255,0.28);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 9.5px; font-weight: 900; color: #fff;
+}
+.lan-peer-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 13px; border-radius: 16px;
+    background: rgba(14,17,24,0.92); border: 1px solid rgba(255,255,255,0.1);
+}
+.lan-peer-av {
+    width: 40px; height: 40px; border-radius: 999px; flex-shrink: 0;
+    background: rgba(56,189,248,0.16); border: 1.5px solid #38bdf8;
+    color: #38bdf8; display: grid; place-items: center; font-weight: 900; font-size: 16px;
+}
+.lan-gauge {
+    margin: 6px auto 0; width: 224px; height: 224px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: conic-gradient(#e50914 0deg 0deg, rgba(255,255,255,0.10) 0deg 360deg);
+    box-shadow: 0 0 48px rgba(229,9,20,0.24);
+}
+.lan-gauge-in {
+    width: 196px; height: 196px; border-radius: 999px; background: #050608;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+.lan-gauge-spd { font-size: 44px; font-weight: 900; letter-spacing: -0.04em; color: #fff; line-height: 1.05; }
+.lan-stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lan-stat {
+    padding: 11px 8px; border-radius: 14px; text-align: center;
+    background: rgba(14,17,24,0.9); border: 1px solid rgba(255,255,255,0.08);
+}
+.lan-stat b { display: block; font-size: 13px; color: #fff; }
+.lan-stat span { font-size: 10px; color: #64748b; font-weight: 700; }
+.lan-qrow {
+    display: flex; align-items: center; gap: 11px; padding: 10px 12px;
+    border-radius: 16px; background: rgba(14,17,24,0.92);
+    border: 1px solid rgba(255,255,255,0.09);
+}
+.lan-qrow.active { border-color: rgba(229,9,20,0.55); background: rgba(229,9,20,0.09); }
+.lan-qrow img { width: 42px; height: 56px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: #161922; }
+.lan-badge-done {
+    padding: 4px 8px; border-radius: 99px; font-size: 10px; font-weight: 800;
+    background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.35);
+}
+.lan-badge-wait {
+    padding: 4px 8px; border-radius: 99px; font-size: 10px; font-weight: 800;
+    background: rgba(255,255,255,0.08); color: #cbd5e1;
+}
+.lan-inv-hero {
+    position: relative; height: 196px; border-radius: 22px; overflow: hidden;
+    background: linear-gradient(135deg,#1d1014,#0b0d14); border: 1px solid rgba(255,255,255,0.12);
+}
+.lan-inv-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lan-inv-fade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.18), rgba(9,11,16,0.96)); }
+.lan-inv-txt { position: absolute; left: 16px; right: 16px; bottom: 14px; z-index: 2; }
+.lan-inp {
+    flex: 1; min-width: 0; height: 42px; border-radius: 12px; padding: 0 12px;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+    color: #fff; font-size: 13px; outline: none;
+}
+.lan-inp:focus { border-color: #e50914; }
 
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
@@ -15110,13 +15249,183 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                     <button type="button" class="btn-sm btn-vlc-sm" style="min-height:36px;padding:0 12px;" onclick="openVipUnlockModal(false, 'download')">Upgrade 3M+ Plan</button>
                 </div>
             </div>
+            <div class="dl07-lan-banner" id="dlLanShareBanner">
+                <div class="dl07-lan-left">
+                    <div class="dl07-lan-ic" aria-hidden="true">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                    </div>
+                    <div style="min-width:0;">
+                        <div style="font-size:0.84rem;font-weight:800;color:#fff;white-space:nowrap;">Share Offline (LAN)</div>
+                        <div style="font-size:0.68rem;color:#cbd5e1;white-space:nowrap;">No internet &bull; Direct Wi-Fi</div>
+                    </div>
+                </div>
+                <div class="dl07-lan-btns">
+                    <button type="button" class="lan-pill white" onclick="openLanReceive()">Receive</button>
+                    <button type="button" class="lan-pill red" onclick="openLanSendSelectedOrPicker()">Send</button>
+                </div>
+            </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 2px;">
                 <span class="dl07-eyebrow">Ready To Watch</span>
-                <span id="dlModalStorageText" style="font-size:0.7rem;color:#64748b;font-weight:600;">Used: 0 MB / 32 GB</span>
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <span id="dlModalStorageText" style="font-size:0.7rem;color:#64748b;font-weight:600;">Used: 0 MB / 32 GB</span>
+                    <button type="button" id="dlSelectMultiBtn" onclick="toggleLanSelectMode()" style="background:none;border:none;color:#e50914;font-size:0.72rem;font-weight:800;cursor:pointer;padding:2px 0;">Select Multiple</button>
+                </div>
             </div>
             <div class="storage-bar-track" style="height:3px;margin:-6px 0 2px;background:rgba(255,255,255,0.08);"><div class="storage-bar-fill" id="dlModalStorageFill"></div></div>
             <span id="dlModalPolicyText" style="display:none;"></span>
             <div id="downloadsListWrap"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Phone-to-Phone Offline LAN Share Hub (share-02..06) -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="lanShareModal" onclick="if(event.target===this) closeLanShareModal()" role="dialog" aria-modal="true" aria-labelledby="lanShareModalTitle">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                <button type="button" class="sh-glass-circle" style="width:36px;height:36px;min-width:36px;" onclick="closeLanShareModal()" aria-label="Back">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                </button>
+                <div style="min-width:0;">
+                    <h2 id="lanShareModalTitle" style="font-size:1.08rem;font-weight:900;color:#fff;letter-spacing:-0.02em;">AirBeam Share</h2>
+                    <div id="lanShareSubtitle" style="font-size:0.7rem;color:#4ade80;font-weight:700;">Offline LAN &bull; Zero Mobile Data</div>
+                </div>
+            </div>
+            <span class="dl07-free-pill" id="lanTopSpeedPill">Ready</span>
+        </div>
+        <div class="settings-body">
+            <div class="lan-tabs" id="lanViewTabs">
+                <button type="button" class="lan-tab active" data-lan-tab="qr" onclick="switchLanView('qr')">QR Beam</button>
+                <button type="button" class="lan-tab" data-lan-tab="radar" onclick="switchLanView('radar')">Nearby</button>
+                <button type="button" class="lan-tab" data-lan-tab="transfer" onclick="switchLanView('transfer')">Speed</button>
+                <button type="button" class="lan-tab" data-lan-tab="queue" onclick="switchLanView('queue')">Queue</button>
+            </div>
+
+            <!-- View 1: QR Beam Sender (share-02) -->
+            <div class="lan-pane active" id="lanPaneQr">
+                <div id="lanQrItemSummary" class="settings-card" style="display:flex;align-items:center;gap:12px;padding:10px 12px;"></div>
+                <div class="lan-qr-card">
+                    <div class="lan-qr-box" id="lanQrSvgWrap"></div>
+                    <div style="margin-top:14px;font-size:0.9rem;font-weight:800;color:#f8fafc;">Scan with Friend's Phone</div>
+                    <div style="margin-top:3px;font-size:0.72rem;color:#94a3b8;">Works in StreamHub App or any browser</div>
+                    <div class="lan-pin-row" id="lanPinBoxes"></div>
+                    <div id="lanExpiryText" style="margin-top:6px;font-size:0.65rem;font-weight:800;letter-spacing:0.1em;color:#64748b;">SESSION PIN</div>
+                </div>
+                <div class="lan-url-bar">
+                    <code id="lanShareUrlText">http://--:8787/s/----</code>
+                    <button type="button" class="lan-pill dark" onclick="copyLanShareUrl()">Copy</button>
+                </div>
+                <div id="lanQrStatusRow" class="settings-card" style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;font-size:0.78rem;color:#cbd5e1;">
+                    <span>Waiting for receiver to connect&hellip;</span>
+                    <b id="lanConnectedCnt" style="color:#fff;">0</b>
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" class="lan-pill dark lg" style="flex:1;" onclick="switchLanView('radar')">Nearby Radar</button>
+                    <button type="button" class="lan-pill red lg" style="flex:1;" onclick="stopLanShare()">Stop Sharing</button>
+                </div>
+            </div>
+
+            <!-- View 2: Nearby Radar + Manual Receive Connect (share-03) -->
+            <div class="lan-pane" id="lanPaneRadar">
+                <div class="lan-radar-field">
+                    <div class="lan-ring" style="width:240px;height:240px;"></div>
+                    <div class="lan-ring" style="width:168px;height:168px;border-color:rgba(229,9,20,0.44);"></div>
+                    <div class="lan-ring" style="width:102px;height:102px;border-color:rgba(229,9,20,0.62);"></div>
+                    <div class="lan-me">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                        <span>YOU</span>
+                    </div>
+                </div>
+                <div id="lanPeersList" style="display:flex;flex-direction:column;gap:8px;"></div>
+                <div class="settings-card" style="padding:12px;">
+                    <div style="font-size:0.74rem;font-weight:800;color:#94a3b8;letter-spacing:0.06em;margin-bottom:8px;">RECEIVE BY LINK / IP + PIN</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <input type="text" id="lanRecvHostInp" class="lan-inp" style="flex:1.6 1 150px;" placeholder="http://192.168.43.1:8787/s/4829">
+                        <input type="text" id="lanRecvPinInp" class="lan-inp" style="flex:0.7 1 78px;" maxlength="4" inputmode="numeric" placeholder="PIN">
+                    </div>
+                    <button type="button" class="lan-pill red lg" style="width:100%;margin-top:10px;" onclick="connectLanInviteManual()">Find Movie &amp; Receive</button>
+                    <div style="font-size:0.68rem;color:#64748b;margin-top:8px;text-align:center;">Tip: No Wi-Fi? Turn on Hotspot to beam offline anywhere</div>
+                </div>
+            </div>
+
+            <!-- View 3: Live Speed Gauge (share-04) -->
+            <div class="lan-pane" id="lanPaneTransfer">
+                <div class="lan-gauge" id="lanSpeedGauge">
+                    <div class="lan-gauge-in">
+                        <span style="font-size:0.62rem;font-weight:800;letter-spacing:0.14em;color:#94a3b8;">TRANSFER SPEED</span>
+                        <div class="lan-gauge-spd" id="lanSpeedVal">0.0</div>
+                        <span style="font-size:0.74rem;font-weight:800;color:#e50914;">MB / SEC</span>
+                        <span id="lanGaugeEta" style="margin-top:8px;font-size:0.68rem;font-weight:800;color:#4ade80;padding:3px 9px;border-radius:99px;background:rgba(34,197,94,0.14);">Waiting</span>
+                    </div>
+                </div>
+                <div class="settings-card" style="padding:14px;">
+                    <div style="font-size:0.95rem;font-weight:800;color:#fff;" id="lanActiveTitle">Ready to beam</div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:#cbd5e1;margin-top:6px;">
+                        <span id="lanActiveBytes">0 MB / 0 MB</span>
+                        <span style="color:#4ade80;font-weight:700;">0 MB Mobile Data</span>
+                    </div>
+                    <div class="dl07-bar" style="margin-top:8px;"><i id="lanActiveBar" style="width:0%;"></i></div>
+                </div>
+                <div class="lan-stats3">
+                    <div class="lan-stat"><b id="lanStatElapsed">0s</b><span>Elapsed</span></div>
+                    <div class="lan-stat"><b>SHA &#10003;</b><span>Auto-Verify</span></div>
+                    <div class="lan-stat"><b>Resume</b><span>Safe Mode</span></div>
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" class="lan-pill dark lg" id="lanPauseResumeBtn" style="flex:1;" onclick="lanTogglePause()">Pause</button>
+                    <button type="button" class="lan-pill red lg" style="flex:1;" onclick="lanCancelActive()">Stop / Cancel</button>
+                </div>
+            </div>
+
+            <!-- View 4: Receiver Invite Sheet (share-05) -->
+            <div class="lan-pane" id="lanPaneInvite">
+                <div class="lan-inv-hero">
+                    <img id="lanInvPoster" src="" alt="" style="display:none;">
+                    <div class="lan-inv-fade"></div>
+                    <div class="lan-inv-txt">
+                        <div id="lanInvSender" style="font-size:0.7rem;font-weight:800;color:#ff6b72;text-transform:uppercase;letter-spacing:0.06em;">FROM FRIEND</div>
+                        <div id="lanInvTitle" style="font-size:1.28rem;font-weight:900;color:#fff;margin-top:2px;">Incoming Movie</div>
+                    </div>
+                </div>
+                <div id="lanInvChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+                <div class="settings-card" style="padding:13px;">
+                    <div style="display:flex;justify-content:space-between;font-size:0.75rem;font-weight:700;">
+                        <span style="color:#cbd5e1;">Phone Storage Check</span>
+                        <span id="lanInvFreeAfter" style="color:#4ade80;">Checking...</span>
+                    </div>
+                    <div style="height:8px;border-radius:99px;background:rgba(255,255,255,0.1);margin-top:8px;overflow:hidden;display:flex;">
+                        <div id="lanInvUsedSeg" style="width:35%;background:#475569;"></div>
+                        <div id="lanInvNewSeg" style="width:20%;background:#e50914;"></div>
+                    </div>
+                </div>
+                <button type="button" class="lan-pill red lg" style="width:100%;" onclick="acceptLanIncoming()">Accept &amp; Save to Vault</button>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" class="lan-pill dark lg" style="flex:1;" onclick="streamLanIncomingOnly()">Stream Only</button>
+                    <button type="button" class="lan-pill dark lg" style="flex:1;color:#94a3b8;" onclick="declineLanIncoming()">Decline</button>
+                </div>
+            </div>
+
+            <!-- View 5: Batch Beam Queue (share-06) -->
+            <div class="lan-pane" id="lanPaneQueue">
+                <div class="settings-card" style="padding:15px;background:linear-gradient(135deg,rgba(229,9,20,0.20),rgba(13,16,23,0.96));border-color:rgba(229,9,20,0.34);">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+                        <div>
+                            <div id="lanQueuePeerLbl" style="font-size:0.65rem;font-weight:800;letter-spacing:0.1em;color:#ff8a90;">LAN TRANSFER QUEUE</div>
+                            <div id="lanQueueCountTxt" style="font-size:1.6rem;font-weight:900;color:#fff;margin-top:2px;">0 / 0 <span style="font-size:0.85rem;color:#94a3b8;">done</span></div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div style="font-size:0.85rem;font-weight:800;color:#4ade80;">0 MB Data</div>
+                            <div id="lanQueueBytesTxt" style="font-size:0.7rem;color:#94a3b8;">0 / 0 GB</div>
+                        </div>
+                    </div>
+                    <div class="dl07-bar" style="margin-top:10px;"><i id="lanQueueTotalBar" style="width:0%;background:linear-gradient(90deg,#22c55e,#e50914);"></i></div>
+                </div>
+                <div id="lanQueueList" style="display:flex;flex-direction:column;gap:10px;"></div>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" class="lan-pill dark lg" style="flex:1;" onclick="closeLanShareModal()">+ Add Movies</button>
+                    <button type="button" class="lan-pill red lg" style="flex:1;" onclick="lanCancelActive()">Stop / Done</button>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -16016,6 +16325,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             else if (topPageId === 'movieDetailPageModal') closeMovieDetailPage();
             else if (topPageId === 'hub4kPageModal') closeHub4kModal();
             else if (topPageId === 'updateModalOverlay') closeUpdateModal();
+            else if (topPageId === 'lanShareModal') closeLanShareModal();
             else if (topPageId === 'downloadsModalOverlay') closeDownloadsModal();
             else if (topPageId === 'settingsModalOverlay') closeSettingsModal();
             else closeSubPage(topPageId);
@@ -22581,7 +22891,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             const spdTxt = spd > 0 ? `${fmtBytes(spd)}/s` : 'Connecting...';
             const st = item.status || 'paused';
             const isActive = st === 'downloading' || st === 'queued';
-            card.className = 'dl07-card' + (isActive ? ' is-active' : '');
+            const isSel = lanSelectedIds.has(item.id);
+            card.className = 'dl07-card' + (isActive ? ' is-active' : '') + (isSel ? ' is-selected' : '');
             const szTxt = fmtBytes(item.total_bytes || item.downloaded_bytes);
             const isSeries = Boolean(item.ep_label);
             let tagCls = 'dl07-tag';
@@ -22589,13 +22900,20 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             let btnHtml = '';
             let barHtml = '';
             let errHtml = '';
+            let shareBtnHtml = '';
             if (st === 'completed') {
                 if (isSeries) {
                     tagCls = 'dl07-tag series';
                     tagTxt = `${item.ep_label} • ${szTxt}`;
                 }
-                const ctaLbl = isSeries ? `&#9654; ${esc(item.ep_label)}` : `&#9654; Watch`;
-                btnHtml = `<button type="button" class="dl07-cta" onclick="playOfflineDownload('${esc(item.id)}')">${ctaLbl}</button>`;
+                const ctaLbl = lanSelectMode
+                    ? (isSel ? '&#10003; Selected' : 'Select')
+                    : (isSeries ? `&#9654; ${esc(item.ep_label)}` : `&#9654; Watch`);
+                const ctaAct = lanSelectMode
+                    ? `toggleLanPickItem('${esc(item.id)}')`
+                    : `playOfflineDownload('${esc(item.id)}')`;
+                btnHtml = `<button type="button" class="dl07-cta${isSel ? ' pause' : ''}" onclick="${ctaAct}">${ctaLbl}</button>`;
+                shareBtnHtml = `<button type="button" class="dl07-share" onclick="openLanSendSingle('${esc(item.id)}')" aria-label="Share movie offline" title="Share Offline (LAN)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>`;
             } else if (isActive) {
                 tagCls = 'dl07-tag active';
                 tagTxt = st === 'queued' ? 'QUEUED' : `${Math.round(pct)}% • ${spdTxt}`;
@@ -22616,6 +22934,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             card.innerHTML = `
                 ${imgHtml}
                 <div class="dl07-fade"></div>
+                ${shareBtnHtml}
                 <button type="button" class="dl07-rm" onclick="downloadAction('${esc(item.id)}','delete')" aria-label="${rmLabel}">${_SH_ICONS.trash}</button>
                 <div class="dl07-body">
                     <div class="dl07-row">
@@ -22670,6 +22989,464 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             showToast('Action error: ' + e.message, 'err');
         }
     }
+
+    // ---- Phone-to-Phone Offline LAN Share Controller (share-01..06) ----
+    let lanSelectMode = false;
+    const lanSelectedIds = new Set();
+    let lanPollTimer = null;
+    let lanCurrentView = 'qr';
+    let lanCurrentShareUrl = '';
+    let lanIncomingObj = null;
+
+    function _lanBridge() {
+        const b = window.StreamHubAndroid;
+        return (b && typeof b.lanStartShare === 'function') ? b : null;
+    }
+
+    function _lanMyName() {
+        try {
+            const p = (typeof userSettingsState !== 'undefined' && userSettingsState && userSettingsState.profile) ? userSettingsState.profile : {};
+            const n = String(p.display_name || p.name || '').trim();
+            return (n && n !== 'User') ? n : 'StreamHub';
+        } catch (e) { return 'StreamHub'; }
+    }
+
+    function toggleLanSelectMode() {
+        lanSelectMode = !lanSelectMode;
+        if (!lanSelectMode) lanSelectedIds.clear();
+        const btn = document.getElementById('dlSelectMultiBtn');
+        if (btn) btn.textContent = lanSelectMode ? `Done (${lanSelectedIds.size})` : 'Select Multiple';
+        renderDownloadsList();
+    }
+
+    function toggleLanPickItem(id) {
+        if (lanSelectedIds.has(id)) lanSelectedIds.delete(id);
+        else lanSelectedIds.add(id);
+        const btn = document.getElementById('dlSelectMultiBtn');
+        if (btn) btn.textContent = lanSelectMode ? `Done (${lanSelectedIds.size})` : 'Select Multiple';
+        renderDownloadsList();
+    }
+
+    function openLanSendSelectedOrPicker() {
+        const done = (offlineDownloadsList || []).filter(x => x.status === 'completed');
+        if (!done.length) {
+            showToast('Download a movie first to share offline!', 'warn');
+            return;
+        }
+        const picked = lanSelectedIds.size ? done.filter(x => lanSelectedIds.has(x.id)) : done;
+        _startLanShareWithItems(picked);
+    }
+
+    function openLanSendSingle(id) {
+        const it = (offlineDownloadsList || []).find(x => x.id === id && x.status === 'completed');
+        if (!it) return;
+        _startLanShareWithItems([it]);
+    }
+
+    function _startLanShareWithItems(items) {
+        const br = _lanBridge();
+        if (!br) {
+            showToast('Offline LAN Share is available in StreamHub Android APK', 'warn');
+            return;
+        }
+        try {
+            const res = JSON.parse(br.lanStartShare(JSON.stringify(items), _lanMyName()));
+            if (!res || !res.success) {
+                showToast((res && res.error) || 'Could not start LAN Share', 'err');
+                return;
+            }
+            lanCurrentShareUrl = res.url || '';
+            _openLanShareModal('qr');
+            _renderLanQrMeta(items, res);
+            br.lanStartDiscovery(_lanMyName());
+        } catch (e) {
+            showToast('LAN Share error: ' + e.message, 'err');
+        }
+    }
+
+    function openLanReceive() {
+        const br = _lanBridge();
+        if (!br) {
+            showToast('Offline LAN Share is available in StreamHub Android APK', 'warn');
+            return;
+        }
+        try { br.lanStartDiscovery(_lanMyName()); } catch (e) {}
+        _openLanShareModal('radar');
+        _pollLanStatus();
+    }
+
+    function _openLanShareModal(view) {
+        const ov = document.getElementById('lanShareModal');
+        if (ov && !ov.classList.contains('open')) {
+            _markModalOpened(ov, true);
+            _syncFullPageView();
+        }
+        switchLanView(view || 'qr');
+        if (!lanPollTimer) {
+            lanPollTimer = setInterval(_pollLanStatus, 650);
+        }
+    }
+
+    function closeLanShareModal() {
+        if (lanPollTimer) {
+            clearInterval(lanPollTimer);
+            lanPollTimer = null;
+        }
+        const br = _lanBridge();
+        if (br) {
+            try { br.lanStopDiscovery(); } catch (e) {}
+        }
+        _closeFullPageAnimated('lanShareModal');
+    }
+
+    function switchLanView(view) {
+        lanCurrentView = view;
+        const map = { qr: 'lanPaneQr', radar: 'lanPaneRadar', transfer: 'lanPaneTransfer', invite: 'lanPaneInvite', queue: 'lanPaneQueue' };
+        Object.keys(map).forEach(k => {
+            const el = document.getElementById(map[k]);
+            if (el) el.classList.toggle('active', k === view);
+        });
+        const tabs = document.getElementById('lanViewTabs');
+        if (tabs) tabs.style.display = (view === 'invite') ? 'none' : 'flex';
+        document.querySelectorAll('#lanViewTabs .lan-tab').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-lan-tab') === view);
+        });
+        const titleEl = document.getElementById('lanShareModalTitle');
+        if (titleEl) {
+            const titles = { qr: 'AirBeam Share', radar: 'Nearby Phones', transfer: 'Live Transfer', invite: 'Incoming Beam', queue: 'Batch Queue' };
+            titleEl.textContent = titles[view] || 'AirBeam Share';
+        }
+    }
+
+    function _renderLanQrMeta(items, res) {
+        const sumEl = document.getElementById('lanQrItemSummary');
+        if (sumEl && items && items.length) {
+            const first = items[0];
+            const totB = Number(res.total_bytes || first.total_bytes || 0);
+            const titleTxt = items.length > 1 ? `${cleanHeroTitle(first.title)} + ${items.length - 1} more` : cleanHeroTitle(first.title);
+            sumEl.innerHTML = `${first.poster ? `<img src="${esc(first.poster)}" style="width:46px;height:62px;object-fit:cover;border-radius:9px;" alt="">` : ''}
+                <div style="min-width:0;flex:1;">
+                    <div style="font-size:0.9rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(titleTxt)}</div>
+                    <div style="font-size:0.72rem;color:#94a3b8;margin-top:2px;">${esc(first.quality_label || '1080p')} &bull; ${fmtBytes(totB)}</div>
+                    <div style="display:inline-flex;align-items:center;gap:5px;margin-top:5px;font-size:0.64rem;font-weight:800;color:#4ade80;">&#9679; WI-FI / HOTSPOT READY</div>
+                </div>`;
+        }
+        const qrWrap = document.getElementById('lanQrSvgWrap');
+        const br = _lanBridge();
+        if (qrWrap && br && res.url && typeof br.makeQrSvg === 'function') {
+            qrWrap.innerHTML = br.makeQrSvg(res.url);
+        }
+        const pinEl = document.getElementById('lanPinBoxes');
+        if (pinEl) {
+            const pin = String(res.pin || '----');
+            pinEl.innerHTML = pin.split('').map(d => `<div class="lan-pin-box">${esc(d)}</div>`).join('');
+        }
+        const urlEl = document.getElementById('lanShareUrlText');
+        if (urlEl) urlEl.textContent = res.url || '';
+    }
+
+    function copyLanShareUrl() {
+        const br = _lanBridge();
+        if (br && lanCurrentShareUrl) {
+            br.lanCopyText(lanCurrentShareUrl);
+        }
+    }
+
+    function stopLanShare() {
+        const br = _lanBridge();
+        if (br) {
+            try { br.lanStopShare(); } catch (e) {}
+        }
+        lanCurrentShareUrl = '';
+        showToast('LAN sharing stopped', 'ok');
+        closeLanShareModal();
+    }
+
+    function connectLanInviteManual() {
+        const br = _lanBridge();
+        if (!br) return;
+        const raw = (document.getElementById('lanRecvHostInp') || {}).value || '';
+        const pin = (document.getElementById('lanRecvPinInp') || {}).value || '';
+        if (!raw.trim()) {
+            showToast('Enter sender LAN link or IP address', 'warn');
+            return;
+        }
+        try {
+            const res = JSON.parse(br.lanFetchInvite(raw.trim(), pin.trim()));
+            if (!res || !res.success) {
+                showToast((res && res.error) || 'Could not reach sender', 'err');
+                return;
+            }
+            _showLanIncomingInvite(res);
+        } catch (e) {
+            showToast('Connect error: ' + e.message, 'err');
+        }
+    }
+
+    function sendLanInviteToPeer(host, port) {
+        const br = _lanBridge();
+        if (!br) return;
+        try {
+            const res = JSON.parse(br.lanSendInviteToPeer(host, Number(port)));
+            if (res && res.success) {
+                showToast('Invite sent! Waiting for friend to tap Accept', 'ok');
+                switchLanView('transfer');
+            } else {
+                showToast((res && res.error) || 'Could not send invite', 'err');
+            }
+        } catch (e) {
+            showToast('Invite error: ' + e.message, 'err');
+        }
+    }
+
+    function _showLanIncomingInvite(obj) {
+        lanIncomingObj = obj;
+        const items = obj.items || [];
+        const first = items[0] || {};
+        const totalB = items.reduce((s, x) => s + Number(x.total_bytes || 0), 0);
+        const posterEl = document.getElementById('lanInvPoster');
+        if (posterEl) {
+            if (first.poster) {
+                posterEl.src = _upgradeBackdropUrl(first.poster);
+                posterEl.style.display = 'block';
+            } else {
+                posterEl.style.display = 'none';
+            }
+        }
+        const senderEl = document.getElementById('lanInvSender');
+        if (senderEl) senderEl.textContent = `FROM ${obj.sender_name || 'FRIEND'}`;
+        const titleEl = document.getElementById('lanInvTitle');
+        if (titleEl) titleEl.textContent = items.length > 1 ? `${cleanHeroTitle(first.title || 'Movies')} (+${items.length - 1} more)` : cleanHeroTitle(first.title || 'Incoming Movie');
+        const chipsEl = document.getElementById('lanInvChips');
+        if (chipsEl) {
+            chipsEl.innerHTML = [
+                esc(first.quality_label || '1080p'),
+                esc(first.language || 'Dual Audio'),
+                esc(fmtBytes(totalB)),
+                '0₹ Mobile Data'
+            ].map((c, i) => `<span class="lan-pill dark" style="height:28px;font-size:11px;${i === 3 ? 'color:#4ade80;border-color:rgba(34,197,94,0.38);' : ''}">${c}</span>`).join('');
+        }
+        let freeB = 0;
+        let totDevB = 0;
+        try {
+            const dev = JSON.parse(_lanBridge().lanGetDeviceInfo());
+            freeB = Number(dev.free_bytes || 0);
+            totDevB = Number(dev.total_bytes || 0);
+        } catch (e) {}
+        const afterEl = document.getElementById('lanInvFreeAfter');
+        if (afterEl) {
+            const left = freeB - totalB;
+            afterEl.textContent = left > 0 ? `${fmtBytes(left)} left after save` : 'Low storage!';
+            afterEl.style.color = left > 200 * 1024 * 1024 ? '#4ade80' : '#ff6b72';
+        }
+        const usedSeg = document.getElementById('lanInvUsedSeg');
+        const newSeg = document.getElementById('lanInvNewSeg');
+        if (totDevB > 0 && usedSeg && newSeg) {
+            const usedPct = Math.min(85, Math.max(5, ((totDevB - freeB) / totDevB) * 100));
+            const newPct = Math.min(100 - usedPct, Math.max(2, (totalB / totDevB) * 100));
+            usedSeg.style.width = usedPct.toFixed(1) + '%';
+            newSeg.style.width = newPct.toFixed(1) + '%';
+        }
+        _openLanShareModal('invite');
+    }
+
+    function acceptLanIncoming() {
+        const br = _lanBridge();
+        if (!br || !lanIncomingObj) return;
+        try {
+            const res = JSON.parse(br.lanAcceptReceive(
+                String(lanIncomingObj.host || ''),
+                Number(lanIncomingObj.port || 8787),
+                String(lanIncomingObj.pin || ''),
+                JSON.stringify(lanIncomingObj.items || []),
+                String(lanIncomingObj.sender_name || 'Friend')
+            ));
+            if (!res || !res.success) {
+                showToast((res && res.error) || 'Could not start receive', 'err');
+                return;
+            }
+            lanIncomingObj = null;
+            switchLanView('transfer');
+        } catch (e) {
+            showToast('Accept error: ' + e.message, 'err');
+        }
+    }
+
+    function streamLanIncomingOnly() {
+        const br = _lanBridge();
+        if (!br || !lanIncomingObj || !(lanIncomingObj.items || []).length) return;
+        const it = lanIncomingObj.items[0];
+        const url = `http://${lanIncomingObj.host}:${lanIncomingObj.port}/api/lan/file/${it.id}?pin=${lanIncomingObj.pin}`;
+        br.playLanDirect(url, cleanHeroTitle(it.title || 'LAN Stream'), it.media_key || it.id);
+    }
+
+    function declineLanIncoming() {
+        const br = _lanBridge();
+        if (br) {
+            try { br.lanDismissIncoming(); } catch (e) {}
+        }
+        lanIncomingObj = null;
+        switchLanView('radar');
+    }
+
+    function lanTogglePause() {
+        const br = _lanBridge();
+        if (!br) return;
+        const btn = document.getElementById('lanPauseResumeBtn');
+        const isPaused = btn && btn.textContent.trim().toLowerCase() === 'resume';
+        br.lanPauseOrCancelReceive(isPaused ? 'resume' : 'pause');
+    }
+
+    function lanCancelActive() {
+        const br = _lanBridge();
+        if (!br) return;
+        try {
+            const st = JSON.parse(br.lanGetStatus());
+            if (st.is_receiver) br.lanPauseOrCancelReceive('cancel');
+            else br.lanStopShare();
+        } catch (e) {}
+        showToast('Transfer stopped', 'ok');
+        closeLanShareModal();
+    }
+
+    function _pollLanStatus() {
+        const br = _lanBridge();
+        if (!br) return;
+        try {
+            const st = JSON.parse(br.lanGetStatus());
+            const spdMb = (Number(st.speed_bps || 0) / (1024 * 1024)).toFixed(1);
+            const totB = Number(st.total_bytes || 0);
+            const doneB = Number(st.bytes_transferred || 0);
+            const pct = totB > 0 ? Math.min(100, Math.round((doneB * 100) / totB)) : 0;
+
+            const topPill = document.getElementById('lanTopSpeedPill');
+            if (topPill) {
+                if (st.mode === 'sending' || st.mode === 'receiving') topPill.textContent = `${spdMb} MB/s`;
+                else if (st.mode === 'done') topPill.textContent = 'Done';
+                else if (st.mode === 'hosting') topPill.textContent = 'Hosting';
+                else topPill.textContent = 'Ready';
+            }
+            const sub = document.getElementById('lanShareSubtitle');
+            if (sub && st.ip) sub.textContent = `Wi-Fi IP: ${st.ip} • Zero Mobile Data`;
+
+            const expEl = document.getElementById('lanExpiryText');
+            if (expEl && st.expires_in_sec > 0) {
+                const m = Math.floor(st.expires_in_sec / 60);
+                const s = String(st.expires_in_sec % 60).padStart(2, '0');
+                expEl.textContent = `SESSION PIN • EXPIRES IN ${m}:${s}`;
+            }
+            const cntEl = document.getElementById('lanConnectedCnt');
+            if (cntEl) cntEl.textContent = String(st.active_clients || 0);
+
+            // Speed Gauge (share-04)
+            const spdVal = document.getElementById('lanSpeedVal');
+            if (spdVal) spdVal.textContent = spdMb;
+            const gEl = document.getElementById('lanSpeedGauge');
+            if (gEl) gEl.style.background = `conic-gradient(#e50914 0deg ${Math.round((pct / 100) * 360)}deg, rgba(255,255,255,0.10) ${Math.round((pct / 100) * 360)}deg 360deg)`;
+            const etaEl = document.getElementById('lanGaugeEta');
+            if (etaEl) {
+                if (st.mode === 'done') etaEl.textContent = '100% • Complete!';
+                else if (st.mode === 'error') etaEl.textContent = st.error || 'Error';
+                else if (st.mode === 'paused') etaEl.textContent = `Paused • ${pct}%`;
+                else if (st.eta_sec >= 0) etaEl.textContent = `${pct}% • ${st.eta_sec}s left`;
+                else etaEl.textContent = st.mode === 'hosting' ? 'Waiting for receiver' : `${pct}%`;
+            }
+            const aTitle = document.getElementById('lanActiveTitle');
+            if (aTitle) aTitle.textContent = cleanHeroTitle(st.active_title || 'Ready to beam');
+            const aBytes = document.getElementById('lanActiveBytes');
+            if (aBytes) aBytes.textContent = `${fmtBytes(doneB)} / ${fmtBytes(totB)}`;
+            const aBar = document.getElementById('lanActiveBar');
+            if (aBar) aBar.style.width = `${pct}%`;
+            const elp = document.getElementById('lanStatElapsed');
+            if (elp) elp.textContent = `${Number(st.elapsed_sec || 0)}s`;
+            const pBtn = document.getElementById('lanPauseResumeBtn');
+            if (pBtn) pBtn.textContent = st.mode === 'paused' ? 'Resume' : 'Pause';
+
+            // Auto-switch into live speed gauge when transfer begins
+            if ((st.mode === 'sending' || st.mode === 'receiving') && lanCurrentView === 'qr') {
+                switchLanView('transfer');
+            }
+
+            // Peers list (share-03)
+            if (lanCurrentView === 'radar') {
+                const pr = JSON.parse(br.lanGetPeers());
+                const peers = pr.peers || [];
+                const pList = document.getElementById('lanPeersList');
+                if (pList) {
+                    if (!peers.length) {
+                        pList.innerHTML = `<div class="settings-card" style="text-align:center;padding:12px;font-size:0.75rem;color:#94a3b8;">Scanning Wi-Fi / Hotspot for nearby StreamHub phones&hellip;</div>`;
+                    } else {
+                        pList.innerHTML = peers.map(p => {
+                            const letter = esc((p.name || 'P').charAt(0).toUpperCase());
+                            const actBtn = lanCurrentShareUrl
+                                ? `<button type="button" class="lan-pill red" onclick="sendLanInviteToPeer('${esc(p.host)}', ${Number(p.port)})">Send</button>`
+                                : `<span class="lan-badge-done">ONLINE</span>`;
+                            return `<div class="lan-peer-row"><div style="display:flex;align-items:center;gap:10px;min-width:0;"><div class="lan-peer-av">${letter}</div><div style="min-width:0;"><div style="font-size:0.86rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</div><div style="font-size:0.68rem;color:#4ade80;">${esc(p.host)}:${Number(p.port)}</div></div></div>${actBtn}</div>`;
+                        }).join('');
+                    }
+                }
+            }
+
+            // Batch queue (share-06)
+            const qList = document.getElementById('lanQueueList');
+            const qItems = st.queue || [];
+            const qCnt = document.getElementById('lanQueueCountTxt');
+            if (qCnt) qCnt.innerHTML = `${Number(st.done_count || 0)} / ${Number(st.total_count || qItems.length)} <span style="font-size:0.85rem;color:#94a3b8;">done</span>`;
+            const qB = document.getElementById('lanQueueBytesTxt');
+            if (qB) qB.textContent = `${fmtBytes(doneB)} / ${fmtBytes(totB)}`;
+            const qTotBar = document.getElementById('lanQueueTotalBar');
+            if (qTotBar) qTotBar.style.width = `${pct}%`;
+            if (qList) {
+                qList.innerHTML = qItems.length ? qItems.map(it => {
+                    const tState = it.transfer_state || 'queued';
+                    const iTot = Number(it.total_bytes || 0);
+                    const iDone = Number(it.done_bytes || 0);
+                    const iPct = iTot > 0 ? Math.min(100, Math.round((iDone * 100) / iTot)) : 0;
+                    const badge = tState === 'done'
+                        ? `<span class="lan-badge-done">&#10003; SENT</span>`
+                        : (tState === 'active'
+                            ? `<span style="font-size:0.75rem;font-weight:800;color:#fff;">${iPct}%</span>`
+                            : `<span class="lan-badge-wait">QUEUED</span>`);
+                    return `<div class="lan-qrow${tState === 'active' ? ' active' : ''}">
+                        ${it.poster ? `<img src="${esc(it.poster)}" alt="">` : `<div style="width:42px;height:56px;border-radius:8px;background:#161922;flex-shrink:0;"></div>`}
+                        <div style="min-width:0;flex:1;">
+                            <div style="font-size:0.86rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cleanHeroTitle(it.title || 'Movie'))}</div>
+                            <div style="font-size:0.68rem;color:#94a3b8;">${esc(it.quality_label || '1080p')} &bull; ${fmtBytes(iTot)}</div>
+                            ${tState === 'active' ? `<div class="dl07-bar" style="margin-top:5px;"><i style="width:${iPct}%;"></i></div>` : ''}
+                        </div>
+                        ${badge}
+                    </div>`;
+                }).join('') : `<div class="settings-card" style="text-align:center;font-size:0.78rem;color:#94a3b8;">No items in active queue yet.</div>`;
+            }
+
+            if (st.incoming && st.incoming.items && !lanIncomingObj && lanCurrentView !== 'invite') {
+                _showLanIncomingInvite(st.incoming);
+            }
+        } catch (e) {}
+    }
+
+    window.__shOnLanIncomingInvite = function(rawJson) {
+        try {
+            const obj = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+            if (obj && obj.items && obj.items.length) _showLanIncomingInvite(obj);
+        } catch (e) {}
+    };
+
+    window.__shOnLanItemSaved = async function(rawJson) {
+        try {
+            const rec = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+            const resp = await fetch('/api/downloads/register_lan_item', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(rec)
+            });
+            const data = await resp.json();
+            if (data && data.success) {
+                await refreshDownloadsState(false);
+                showToast(`Saved "${cleanHeroTitle(rec.title || 'Movie')}" to Offline Cinema!`, 'ok');
+            }
+        } catch (e) {}
+    };
 
     async function playOfflineDownload(dlId) {
         if (!requireVipAccess(() => playOfflineDownload(dlId))) return;
@@ -26878,6 +27655,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
                 res = handle_offline_download_action(body)
                 self._json(res, status=403 if (isinstance(res, dict) and res.get("vip_required")) else 200)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/downloads/register_lan_item':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                res = register_lan_download_item(body)
+                self._json(res, status=200 if res.get("success") else 400)
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
             return
@@ -31333,6 +32119,65 @@ def _run_offline_download_worker(dl_id):
             _OFFLINE_STOP_EVENTS.pop(dl_id, None)
             _OFFLINE_PAUSED_IDS.discard(dl_id)
             _OFFLINE_DELETED_IDS.discard(dl_id)
+
+def register_lan_download_item(body):
+    """Safely registers a movie received over Phone-to-Phone LAN Share into offline_downloads.json."""
+    if not isinstance(body, dict):
+        return {"success": False, "error": "Invalid LAN item payload"}
+    _ensure_offline_dir()
+    dl_id = str(body.get("id") or f"lan_{uuid.uuid4().hex[:10]}").strip()
+    fname = os.path.basename(str(body.get("file_name") or "").strip())
+    if not fname:
+        return {"success": False, "error": "Missing file_name"}
+    full_path = os.path.realpath(os.path.join(_OFFLINE_DIR, fname))
+    base_dir = os.path.realpath(_OFFLINE_DIR)
+    if not full_path.startswith(base_dir + os.sep) or not os.path.isfile(full_path):
+        return {"success": False, "error": "Received file missing inside offline_movies"}
+    actual_size = os.path.getsize(full_path)
+    now = time.time()
+    rec = {
+        "id": dl_id,
+        "title": str(body.get("title") or "StreamHub Movie").strip(),
+        "ep_label": str(body.get("ep_label") or "").strip(),
+        "poster": str(body.get("poster") or "").strip(),
+        "media_key": str(body.get("media_key") or dl_id).strip(),
+        "parent_key": str(body.get("parent_key") or "").strip(),
+        "quality_label": str(body.get("quality_label") or "1080p").strip(),
+        "size_label": str(body.get("size_label") or "").strip(),
+        "language": str(body.get("language") or "Auto").strip(),
+        "hdhub_link": "",
+        "fallback_links": [],
+        "fallback_qualities": [],
+        "stream_url": "",
+        "seek_url": "",
+        "base_off": 0,
+        "sub_size": actual_size,
+        "compress_method": 0,
+        "backup_urls": [],
+        "zip_index": -1,
+        "file_name": fname,
+        "total_bytes": actual_size,
+        "downloaded_bytes": actual_size,
+        "status": "completed",
+        "error": "",
+        "speed_bps": 0,
+        "audio_tracks": [],
+        "preferred_audio_track": 1,
+        "last_watched_pct": 0.0,
+        "watched_done_at": 0,
+        "created_at": now,
+        "completed_at": now,
+        "expires_at": 0,
+        "received_from": str(body.get("received_from") or "LAN Share").strip(),
+        "sha_head": str(body.get("sha_head") or "").strip(),
+    }
+    with _OFFLINE_LOCK:
+        items = _load_offline_db_unlocked()
+        if any(it.get("id") == dl_id or it.get("file_name") == fname for it in items):
+            return {"success": True, "already_registered": True, "item": rec}
+        items.append(rec)
+        _save_offline_db_unlocked(items)
+    return {"success": True, "item": rec, **list_offline_downloads()}
 
 def list_offline_downloads():
     _cleanup_offline_downloads()

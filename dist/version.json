@@ -1,15 +1,15 @@
 {
-    "version":  "27",
-    "apk_version":  "27",
+    "version":  "28",
+    "apk_version":  "28",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v27/StreamHub.apk",
-    "apk_sha256":  "1707b72afac10e671693fa4e8394768383ec3666e71c07b270c3a089dee13e59",
-    "apk_size_bytes":  83213053,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v27/streamhub_app.py",
-    "py_sha256":  "140f92810dc3bf3ad1eb725d8d2a6e4198038a4d398698d35e45363e6808df58",
-    "min_apk_version_code":  77,
-    "notes":  "Netflix-Style Thumbnail Notifications (Rich BigPicture poster alerts with Watch Now action), Auto OTT Release Scraper (Polls Netflix, Prime Video \u0026 JioHotstar every 30m via WorkManager), Per-OTT Alert Controls (Toggle each platform, Bell/Save movies \u0026 Test Thumbnail Alert button)"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v28/StreamHub.apk",
+    "apk_sha256":  "be5b341966630aa42a71164a6dcf9352442b89dd747284fc5bd083965085b898",
+    "apk_size_bytes":  83243817,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v28/streamhub_app.py",
+    "py_sha256":  "2fb3bff6aea25dcb66fe5eb1cd4378fb8b3a47336a2638b2d3d01f6792688595",
+    "min_apk_version_code":  78,
+    "notes":  "Phone-to-Phone Offline Share (Direct Wi-Fi/Hotspot transfer with zero internet), AirBeam QR \u0026 4-Digit PIN (Works in StreamHub App or any phone browser), Nearby Radar \u0026 Live Speed Gauge (Auto-discovery, HTTP Range resume, SHA verify \u0026 Batch Queue)"
 }
