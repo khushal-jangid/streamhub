@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "15"
+APP_VERSION = "16"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -4345,7 +4345,7 @@ def _normalize_hdhub_post_url(href):
         return f"{HDHUB4U_BASE_URL}{pu.path}"
     return href
 
-FOURK_BASE_URL = "https://4khdhub.one"
+FOURK_BASE_URL = "https://4khdhub.lol/"
 ALLOWED_4K_CATEGORIES = {
     '', '2160p-HDR', 'hindi-movies', 'english-movies',
     'hindi-series', 'english-series', 'korean-series',

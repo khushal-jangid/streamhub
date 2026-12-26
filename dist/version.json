@@ -1,15 +1,15 @@
 {
-    "version": "15",
-    "apk_version": "15",
-    "exe_version": "3.2.0",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v3.2.0/StreamHub.exe",
-    "sha256": "c674a40b34a3449de864af3158173f37dacee9c3293f05195d1179f89553a84f",
-    "size_bytes": 88144520,
-    "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v15/StreamHub.apk",
-    "apk_sha256": "f19a33f371958d82d6efcb891de494fdff6f484063e1a6bb7d76f856aee3e10b",
-    "apk_size_bytes": 82398103,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v15/streamhub_app.py",
-    "py_sha256": "57b83ce24b797a517b10f8d92a46f95274aedc609770a2b9457dddbc43f7e2f0",
-    "min_apk_version_code": 64,
-    "notes": "v15: True Per-Profile Isolation + Working In-App Profile Sheets + Airy Settings Spacing! Creating a new profile starts 100% fresh (separate history, My List, saved clips, and playback_progress_<id>.json). Replaces WebView-blocked prompt()/confirm() with sleek in-app sheets (Create Profile with Kids toggle & colors, My List viewer, Saved Moments, Kids PIN check, Sign Out confirm), and adds generous airy breathing room + inset dividers across Settings & sub-pages."
+    "version":  "16",
+    "apk_version":  "16",
+    "exe_version":  "16",
+    "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v16/StreamHub.exe",
+    "sha256":  "1c5db95f3dcc554da3be44e6fe4a411b96581ceb19995282549bd1f6ba4bd006",
+    "size_bytes":  88248601,
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v16/StreamHub.apk",
+    "apk_sha256":  "aa8226c0d497f6a12be38957b86bf1a78b9b9e046c2fe54020065b5e9c20ea15",
+    "apk_size_bytes":  82398095,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v16/streamhub_app.py",
+    "py_sha256":  "e7103f85bffb6a379346a30ee6af318687e1e429b43379d2d39fdf3bfa11901e",
+    "min_apk_version_code":  66,
+    "notes":  " Version 16, ApkOnly ON, MinApkVersionCode = 64"
 }
