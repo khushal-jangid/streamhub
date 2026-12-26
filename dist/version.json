@@ -1,15 +1,15 @@
 {
-    "version":  "28",
-    "apk_version":  "28",
+    "version":  "29",
+    "apk_version":  "29",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v28/StreamHub.apk",
-    "apk_sha256":  "be5b341966630aa42a71164a6dcf9352442b89dd747284fc5bd083965085b898",
-    "apk_size_bytes":  83243817,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v28/streamhub_app.py",
-    "py_sha256":  "2fb3bff6aea25dcb66fe5eb1cd4378fb8b3a47336a2638b2d3d01f6792688595",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v29/StreamHub.apk",
+    "apk_sha256":  "ef14c472a16ab0c69293a7a572921eda6ce2a39626d70d73491841ce4d97734a",
+    "apk_size_bytes":  83243921,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v29/streamhub_app.py",
+    "py_sha256":  "c076b840d764e1b24a10a92ccf89b9e9a97d12f1311197cd2bcd62061d13c018",
     "min_apk_version_code":  78,
-    "notes":  "Phone-to-Phone Offline Share (Direct Wi-Fi/Hotspot transfer with zero internet), AirBeam QR \u0026 4-Digit PIN (Works in StreamHub App or any phone browser), Nearby Radar \u0026 Live Speed Gauge (Auto-discovery, HTTP Range resume, SHA verify \u0026 Batch Queue)"
+    "notes":  "Fixed LAN Share Modal Not Opening / Unclickable Buttons (Registered lanShareModal in SH_FULL_PAGES and z-index 140 stacking), Instant Tap Feedback (Async connect and peer invite with live Connecting toast)"
 }

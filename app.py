@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "28"
+APP_VERSION = "29"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -11579,7 +11579,7 @@ body[data-sh-subview="1"]::before {
     padding: 0 0 32px !important;
 }
 #movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal, #vipOrdersPageModal, #playbackPageModal, #audioSubsPageModal, #alertsPageModal,
-#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal {
+#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal {
     z-index: 140 !important;
 }
 #downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
@@ -20390,7 +20390,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
         'vipOrdersPageModal', 'playbackPageModal', 'audioSubsPageModal', 'alertsPageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
-        'vipUnlockModal', 'startupUpdateModal'
+        'lanShareModal', 'vipUnlockModal', 'startupUpdateModal'
     ];
 
     let vipState = {
@@ -23171,32 +23171,38 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             showToast('Enter sender LAN link or IP address', 'warn');
             return;
         }
-        try {
-            const res = JSON.parse(br.lanFetchInvite(raw.trim(), pin.trim()));
-            if (!res || !res.success) {
-                showToast((res && res.error) || 'Could not reach sender', 'err');
-                return;
+        showToast('Connecting to sender...', 'ok');
+        setTimeout(() => {
+            try {
+                const res = JSON.parse(br.lanFetchInvite(raw.trim(), pin.trim()));
+                if (!res || !res.success) {
+                    showToast((res && res.error) || 'Could not reach sender', 'err');
+                    return;
+                }
+                _showLanIncomingInvite(res);
+            } catch (e) {
+                showToast('Connect error: ' + e.message, 'err');
             }
-            _showLanIncomingInvite(res);
-        } catch (e) {
-            showToast('Connect error: ' + e.message, 'err');
-        }
+        }, 20);
     }
 
     function sendLanInviteToPeer(host, port) {
         const br = _lanBridge();
         if (!br) return;
-        try {
-            const res = JSON.parse(br.lanSendInviteToPeer(host, Number(port)));
-            if (res && res.success) {
-                showToast('Invite sent! Waiting for friend to tap Accept', 'ok');
-                switchLanView('transfer');
-            } else {
-                showToast((res && res.error) || 'Could not send invite', 'err');
+        showToast('Sending invite...', 'ok');
+        setTimeout(() => {
+            try {
+                const res = JSON.parse(br.lanSendInviteToPeer(host, Number(port)));
+                if (res && res.success) {
+                    showToast('Invite sent! Waiting for friend to tap Accept', 'ok');
+                    switchLanView('transfer');
+                } else {
+                    showToast((res && res.error) || 'Could not send invite', 'err');
+                }
+            } catch (e) {
+                showToast('Invite error: ' + e.message, 'err');
             }
-        } catch (e) {
-            showToast('Invite error: ' + e.message, 'err');
-        }
+        }, 20);
     }
 
     function _showLanIncomingInvite(obj) {
