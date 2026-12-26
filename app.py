@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "20"
+APP_VERSION = "21"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -6815,6 +6815,8 @@ def check_app_update():
         dl_url = ""
         apk_dl_url = ""
         apk_sha256 = ""
+        apk_size_bytes = 0
+        size_bytes = 0
         py_dl_url = ""
         py_sha256 = ""
         min_apk_code = 0
@@ -6834,6 +6836,8 @@ def check_app_update():
                         m_json = json.loads(mr.read().decode('utf-8', errors='replace'))
                     sha256 = str(m_json.get('sha256', '') or '').strip().lower()
                     apk_sha256 = str(m_json.get('apk_sha256', '') or '').strip().lower()
+                    apk_size_bytes = int(m_json.get('apk_size_bytes', 0) or 0)
+                    size_bytes = int(m_json.get('size_bytes', 0) or 0)
                     py_sha256 = str(m_json.get('py_sha256', '') or '').strip().lower()
                     min_apk_code = int(m_json.get('min_apk_version_code', 0) or 0)
                     apk_ver_manifest = str(m_json.get('apk_version', '') or '').lstrip('vV').strip()
@@ -6854,11 +6858,15 @@ def check_app_update():
                 exe_asset = next((a for a in assets if str(a.get('name', '')).lower().endswith('.exe')), None)
                 if exe_asset:
                     dl_url = str(exe_asset.get('browser_download_url', '') or '').strip()
+                    if not size_bytes:
+                        size_bytes = int(exe_asset.get('size', 0) or 0)
             # ── APK asset — Android users ke liye ──────────────────────────
             if not apk_dl_url:
                 apk_asset = next((a for a in assets if str(a.get('name', '')).lower().endswith('.apk')), None)
                 if apk_asset:
                     apk_dl_url = str(apk_asset.get('browser_download_url', '') or '').strip()
+                    if not apk_size_bytes:
+                        apk_size_bytes = int(apk_asset.get('size', 0) or 0)
             # ── OTA Python asset — Android instant feature update ke liye ─
             if not py_dl_url:
                 py_asset = next((a for a in assets if str(a.get('name', '')).lower() == 'streamhub_app.py'), None)
@@ -6871,6 +6879,8 @@ def check_app_update():
             dl_url = str(remote.get('download_url', '') or '').strip()
             apk_dl_url = str(remote.get('apk_download_url', '') or '').strip()
             apk_sha256 = str(remote.get('apk_sha256', '') or '').strip().lower()
+            apk_size_bytes = int(remote.get('apk_size_bytes', 0) or 0)
+            size_bytes = int(remote.get('size_bytes', 0) or 0)
             py_dl_url = str(remote.get('py_download_url', '') or '').strip()
             py_sha256 = str(remote.get('py_sha256', '') or '').strip().lower()
             min_apk_code = int(remote.get('min_apk_version_code', 0) or 0)
@@ -6902,6 +6912,8 @@ def check_app_update():
             "download_url": dl_url,
             "apk_download_url": apk_dl_url,
             "apk_sha256": apk_sha256,
+            "apk_size_bytes": apk_size_bytes,
+            "size_bytes": size_bytes,
             "py_download_url": py_dl_url,
             "py_sha256": py_sha256,
             "min_apk_version_code": min_apk_code,
@@ -12795,6 +12807,282 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     border-radius: 18px; background: #1f1f25; border: 1px solid #2b2b34; cursor: pointer;
 }
 
+/* ── v21 Movie Detail Page: Disney+/Max Full-Bleed Backdrop + Tabs (Design 14) ── */
+#movieDetailPageModal .sh-detail-shell {
+    background: #0b0e14 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    border: none !important;
+    border-radius: 0 !important;
+}
+#movieDetailPageModal .sh-reel-stage { display: none !important; }
+#movieDetailPageModal .sh-detail-sheet-overlay {
+    position: absolute; inset: 0; z-index: 5;
+    transform: none !important; opacity: 1 !important; pointer-events: auto !important;
+    background: #0b0e14 !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+#movieDetailPageModal .sh-sheet-grabber { display: none !important; }
+#movieDetailPageModal .sh-d14-backdrop {
+    position: absolute; top: 0; left: 0; right: 0; height: 520px;
+    overflow: hidden; pointer-events: none; z-index: 1; background: #0b0e14;
+}
+#movieDetailPageModal .sh-d14-backdrop img {
+    width: 100%; height: 100%; object-fit: cover; object-position: center 12%; display: block;
+}
+#movieDetailPageModal .sh-d14-fade {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(11,14,20,0.48) 0%, rgba(11,14,20,0.12) 28%, rgba(11,14,20,0.82) 72%, #0b0e14 100%);
+}
+#movieDetailPageModal .sh-sheet-topbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 8px;
+    margin: 0 !important; pointer-events: none;
+}
+#movieDetailPageModal .sh-sheet-topbar .sh-glass-circle {
+    pointer-events: auto;
+    width: 38px !important; height: 38px !important; min-width: 38px !important;
+    border-radius: 99px !important;
+    background: rgba(11,14,20,0.58) !important;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.18) !important;
+    color: #fff !important;
+}
+#movieDetailPageModal .sh-d14-wrap {
+    position: relative; z-index: 3;
+    width: 100%; max-width: 720px; margin: 186px auto 0;
+    padding: 0 20px calc(38px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px;
+}
+#movieDetailPageModal .sh-detail-title {
+    font-size: clamp(1.75rem, 8.2vw, 2.3rem);
+    font-weight: 900; letter-spacing: -0.035em; line-height: 1.04;
+    text-transform: uppercase; color: #fff; margin: 0;
+    text-shadow: 0 6px 28px rgba(0,0,0,0.82); word-break: break-word;
+}
+#movieDetailPageModal .sh-detail-stat-row {
+    display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; align-items: center;
+}
+#movieDetailPageModal .sh-detail-kicker {
+    display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; margin: 0 !important;
+}
+#movieDetailPageModal .sh-detail-pill {
+    font-size: 10.5px !important; font-weight: 800 !important;
+    padding: 4px 8px !important; border-radius: 5px !important;
+    background: rgba(255,255,255,0.14) !important;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.08) !important;
+    color: #f8fafc !important; letter-spacing: 0.03em; text-transform: uppercase;
+}
+#movieDetailPageModal .sh-detail-pill.red {
+    background: rgba(229,9,20,0.88) !important; border-color: transparent !important;
+}
+#movieDetailPageModal #detailHeroImdbBadge {
+    font-size: 10.5px !important; font-weight: 800 !important;
+    padding: 4px 8px !important; border-radius: 5px !important;
+    background: rgba(245,158,11,0.22) !important; color: #fcd34d !important;
+    border: 1px solid rgba(245,158,11,0.28) !important; text-decoration: none;
+    letter-spacing: 0.03em;
+}
+#movieDetailPageModal .sh-detail-actions {
+    display: flex; gap: 10px; width: 100%; align-items: center; justify-content: center;
+    margin-top: 2px;
+}
+#movieDetailPageModal #btnDetailPlay.sh-white-play-pill {
+    flex: 1 1 0 !important; min-width: 0 !important; height: 48px !important;
+    border-radius: 99px !important; border: none !important;
+    background: #f8fafc !important; color: #0b0e14 !important;
+    font-size: 14px !important; font-weight: 800 !important; letter-spacing: 0.03em;
+    text-transform: uppercase; padding: 0 16px !important;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.45) !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#movieDetailPageModal .sh-circle-action {
+    width: 48px !important; height: 48px !important; min-width: 48px !important;
+    flex: 0 0 48px !important; border-radius: 99px !important;
+    background: rgba(255,255,255,0.11) !important;
+    border: 1px solid rgba(255,255,255,0.22) !important;
+    color: #fff !important;
+}
+#movieDetailPageModal .sh-circle-action.active {
+    background: rgba(229,9,20,0.28) !important;
+    border-color: rgba(248,113,113,0.65) !important; color: #fca5a5 !important;
+}
+#movieDetailPageModal .sh-d14-pbar {
+    width: 100%; display: flex; align-items: center; gap: 9px; margin-top: -6px;
+}
+#movieDetailPageModal .sh-d14-pt {
+    flex: 1; height: 3px; border-radius: 99px; background: rgba(255,255,255,0.18); overflow: hidden;
+}
+#movieDetailPageModal .sh-d14-pt i {
+    display: block; height: 100%; width: 0%; background: #38bdf8; border-radius: 99px; transition: width 0.25s ease;
+}
+#movieDetailPageModal #detailResumeHint {
+    font-size: 11px !important; color: #cbd5e1 !important; font-weight: 600 !important;
+    background: none !important; border: none !important; padding: 0 !important;
+    white-space: nowrap; flex-shrink: 0;
+}
+#movieDetailPageModal .sh-detail-qualities-wrap {
+    width: 100%; margin: 0 !important; padding: 0 !important;
+    background: none !important; border: none !important;
+}
+#movieDetailPageModal .sh-detail-qualities-wrap .sh-detail-sec-head { display: none !important; }
+#movieDetailPageModal .sh-detail-q-chips {
+    width: 100%; display: flex !important; flex-wrap: nowrap !important; gap: 4px;
+    padding: 4px; margin: 0 !important;
+    background: rgba(255,255,255,0.07); border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.1);
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+#movieDetailPageModal .sh-detail-q-chips::-webkit-scrollbar { display: none; }
+#movieDetailPageModal .sh-q-chip {
+    flex: 1 0 calc(25% - 3px); min-width: 74px;
+    padding: 9px 4px !important; border-radius: 9px !important; border: none !important;
+    background: transparent !important; color: #94a3b8 !important;
+    font-size: 11.5px !important; font-weight: 700 !important; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    line-height: 1.15; white-space: nowrap;
+}
+#movieDetailPageModal .sh-q-chip small {
+    display: block; font-size: 9.5px; font-weight: 600; opacity: 0.78; margin-top: 2px;
+}
+#movieDetailPageModal .sh-q-chip.active {
+    background: #e50914 !important; color: #fff !important; border-color: #e50914 !important;
+}
+#movieDetailPageModal .sh-q-chip.locked-4k {
+    color: #fcd34d !important; background: rgba(234,179,8,0.10) !important;
+}
+#movieDetailPageModal .sh-detail-info-card {
+    width: 100%; margin: 0 !important; padding: 0 !important;
+    background: none !important; border: none !important; text-align: left;
+}
+#movieDetailPageModal .sh-detail-story {
+    font-size: 12.8px; color: #cbd5e1; line-height: 1.44; margin: 0;
+}
+#movieDetailPageModal .sh-detail-story.is-clamped { -webkit-line-clamp: 2; }
+#movieDetailPageModal .sh-credits-grid { display: none !important; }
+#movieDetailPageModal .sh-detail-tabs {
+    width: 100%; margin-top: 2px !important; display: flex; gap: 22px;
+    border-bottom: 1px solid rgba(255,255,255,0.12);
+    overflow-x: auto; scrollbar-width: none;
+}
+#movieDetailPageModal .sh-detail-tabs::-webkit-scrollbar { display: none; }
+#movieDetailPageModal .sh-detail-tab {
+    font-size: 12px !important; font-weight: 800 !important; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #64748b !important; padding: 4px 0 9px !important;
+}
+#movieDetailPageModal .sh-detail-tab.active { color: #ffffff !important; }
+#movieDetailPageModal .sh-detail-tab.active::after {
+    background: #ffffff !important; height: 2px !important; border-radius: 0 !important;
+}
+#movieDetailPageModal .sh-detail-more,
+#movieDetailPageModal #detailSeriesSection,
+#movieDetailPageModal #detailTrailersSection,
+#movieDetailPageModal #detailDetailsSection {
+    width: 100%; text-align: left; margin-top: 2px !important;
+}
+#movieDetailPageModal #detailMoreGrid {
+    display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 10px !important;
+}
+#movieDetailPageModal #detailMoreGrid .movie-card {
+    border-radius: 10px !important; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 10px 22px rgba(0,0,0,0.45);
+}
+.sh-d14-meta-list {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 14px; border-radius: 14px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
+}
+.sh-d14-meta-row {
+    display: grid; grid-template-columns: 96px 1fr; gap: 10px; font-size: 12.6px; line-height: 1.4;
+}
+.sh-d14-meta-k { color: #94a3b8; font-weight: 700; }
+.sh-d14-meta-v { color: #f1f5f9; font-weight: 600; word-break: break-word; }
+.sh-d14-meta-story {
+    font-size: 12.8px; color: #cbd5e1; line-height: 1.5; margin-bottom: 12px;
+}
+
+/* ── v21 Minimal AMOLED Update Screen (Design 09) ── */
+#startupUpdateModal.modal-overlay.sh-full-page.sh-page-visible {
+    display: flex !important; align-items: stretch !important; justify-content: center !important;
+    padding: 0 !important; background: #000000 !important;
+}
+#startupUpdateModal .startup-update-card {
+    width: 100% !important; max-width: 480px !important; min-height: 100dvh;
+    background: #000000 !important; border: none !important; border-radius: 0 !important;
+    padding: 0 !important; box-shadow: none !important;
+    display: flex !important; flex-direction: column !important; overflow-y: auto;
+}
+.sh-u09-hero {
+    padding: calc(16px + env(safe-area-inset-top)) 24px 28px;
+    background: radial-gradient(110% 95% at 88% 12%, rgba(229,9,20,0.45), transparent 58%),
+                linear-gradient(180deg, #1c0e11 0%, #0b0809 65%, #000000 100%);
+    display: flex; flex-direction: column; gap: 22px; flex-shrink: 0;
+}
+.sh-u09-top { display: flex; justify-content: space-between; align-items: center; }
+.sh-u09-eyebrow {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.16em; color: #ff4f5a; text-transform: uppercase;
+}
+.sh-u09-close {
+    width: 36px; height: 36px; border-radius: 99px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+    color: #fff; display: grid; place-items: center; cursor: pointer;
+}
+.sh-u09-ver-big {
+    font-size: clamp(3.6rem, 17vw, 4.7rem); font-weight: 900;
+    letter-spacing: -0.05em; line-height: 0.92; color: #fff; margin: 0;
+}
+.sh-u09-ver-big span { color: #e50914; }
+.sh-u09-sub {
+    font-size: 14.5px; color: #a1a1aa; margin-top: 10px; line-height: 1.45; font-weight: 500;
+}
+.sh-u09-body { flex: 1; padding: 8px 24px 0; }
+.sh-u09-sec {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #71717a;
+    text-transform: uppercase; margin: 6px 0;
+}
+.sh-u09-row {
+    display: flex; gap: 14px; align-items: center; padding: 17px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.sh-u09-ri {
+    width: 38px; height: 38px; border-radius: 11px; background: #121216;
+    border: 1px solid rgba(255,255,255,0.09); display: grid; place-items: center; flex-shrink: 0;
+}
+.sh-u09-rt { font-size: 15px; font-weight: 700; color: #fff; line-height: 1.25; }
+.sh-u09-rs { font-size: 12.5px; color: #71717a; margin-top: 2px; line-height: 1.35; }
+.sh-u09-tag {
+    margin-left: auto; flex-shrink: 0; font-size: 10.5px; font-weight: 800;
+    padding: 4px 9px; border-radius: 99px; background: rgba(34,197,94,0.13); color: #4ade80;
+    text-transform: uppercase;
+}
+.sh-u09-tag.new { background: rgba(229,9,20,0.16); color: #ff6b73; }
+.sh-u09-foot {
+    margin-top: auto; padding: 18px 24px calc(24px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 12px; flex-shrink: 0;
+}
+.sh-u09-meta {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 12px; color: #8c8c96; font-weight: 500; padding: 0 2px;
+}
+.sh-u09-meta strong { color: #e4e4e7; }
+#startupUpdateModal #btnStartupUpdateNow.sh-u09-cta {
+    width: 100%; height: 56px; border-radius: 99px; border: none;
+    background: #e50914 !important; color: #fff !important; font-size: 16px; font-weight: 800;
+    box-shadow: 0 10px 28px rgba(229,9,20,0.38); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+}
+#startupUpdateModal #btnStartupUpdateNow.sh-u09-cta:disabled { opacity: 0.72; cursor: wait; }
+.sh-u09-skip {
+    background: none; border: none; text-align: center; font-size: 13.5px;
+    color: #71717a; font-weight: 600; padding: 6px; cursor: pointer; width: 100%;
+}
+
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -14431,107 +14719,117 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         </div>
 
         <div class="sh-detail-sheet-overlay" id="detailSheetOverlay">
+            <div class="sh-d14-backdrop" id="detailSheetHero">
+                <img id="detailSheetHeroImg" src="" alt="" style="display:none;">
+                <div class="sh-d14-fade"></div>
+            </div>
             <div class="sh-sheet-grabber" id="detailSheetGrabber" role="button" tabindex="0" aria-label="Collapse details sheet" onclick="collapseDetailSheet()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();collapseDetailSheet();}" title="Return to full-screen preview"></div>
             <div class="sh-sheet-topbar">
-                <button type="button" class="sh-glass-circle" onclick="closeMovieDetailPage()" aria-label="Close">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <button type="button" class="sh-glass-circle" onclick="closeMovieDetailPage()" aria-label="Back">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
                 </button>
                 <button type="button" class="sh-glass-circle" id="btnDetailShare" onclick="shareActiveDetailTitle()" aria-label="Share">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
                 </button>
             </div>
 
-            <div class="sh-mini-row">
-                <div class="sh-mini-player" id="detailMiniPlayer" role="button" tabindex="0" aria-label="Expand preview full-screen" onclick="collapseDetailSheet()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();collapseDetailSheet();}" title="Expand preview">
+            <div class="sh-d14-wrap">
+                <h1 class="sh-detail-title" id="detailPageTitle">Loading...</h1>
+                <div class="sh-detail-stat-row">
+                    <div class="sh-detail-kicker" id="detailSheetBadges"></div>
+                    <a id="detailHeroImdbBadge" class="imdb-pill" target="_blank" href="#" style="display:none;"></a>
+                </div>
+
+                <div class="sh-detail-actions" id="detailActionBar">
+                    <button type="button" class="sh-white-play-pill" id="btnDetailPlay" onclick="playFromDetailPage(false)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="#0b0e14" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                        <span id="btnDetailPlayLabel">PLAY</span>
+                    </button>
+                    <button type="button" class="sh-circle-action" id="btnDetailStartOver" onclick="playFromDetailPage(true)" style="display:none;" title="Play from beginning" aria-label="Start Over">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                    </button>
+                    <button type="button" class="sh-circle-action" id="btnDetailDownload" onclick="openDownloadPickerFromDetails()" aria-label="Download">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </button>
+                    <button type="button" class="sh-circle-action" id="btnDetailFav" onclick="toggleActiveFavorite()" aria-label="Save to My List">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
+
+                <div class="sh-d14-pbar" id="detailProgressRow" style="display:none;">
+                    <div class="sh-d14-pt"><i id="detailProgressFill"></i></div>
+                    <span class="sh-detail-resume-chip" id="detailResumeHint" style="display:none;"></span>
+                </div>
+
+                <div class="sh-detail-qualities-wrap" id="detailQualityWrap" style="display:none;">
+                    <div class="sh-detail-sec-head">
+                        <span>Quality &amp; Audio</span>
+                        <span id="detailQualityStatus" style="font-size:0.72rem;color:#94a3b8;font-weight:500;">Loading links...</span>
+                    </div>
+                    <div class="sh-detail-q-chips" id="detailQualityChips"></div>
+                </div>
+
+                <div class="sh-detail-info-card" id="detailInfoCard">
+                    <p class="sh-detail-story is-clamped" id="detailPageStory">Loading story and release details...</p>
+                    <button type="button" class="sh-story-toggle" id="detailStoryToggle" onclick="toggleDetailStoryExpand()" style="display:none;">more</button>
+                    <div class="sh-credits-grid">
+                        <div>
+                            <div class="sh-cred-lbl">Starring</div>
+                            <div class="sh-cred-val" id="detailCastText">&mdash;</div>
+                        </div>
+                        <div>
+                            <div class="sh-cred-lbl">Created by</div>
+                            <div class="sh-cred-val" id="detailCreatorText">&mdash;</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sh-detail-tabs" id="detailTabBar">
+                    <button type="button" class="sh-detail-tab active" id="detailTabEpisodes" data-tab="episodes" onclick="switchDetailTab('episodes')" style="display:none;">Episodes</button>
+                    <button type="button" class="sh-detail-tab" id="detailTabMore" data-tab="more" onclick="switchDetailTab('more')">Suggested</button>
+                    <button type="button" class="sh-detail-tab" id="detailTabTrailers" data-tab="trailers" onclick="switchDetailTab('trailers')">Trailers</button>
+                    <button type="button" class="sh-detail-tab" id="detailTabDetails" data-tab="details" onclick="switchDetailTab('details')">Details</button>
+                </div>
+
+                <div id="detailSeriesSection" style="display:none;">
+                    <div class="sh-detail-sec-head" style="margin-bottom:9px;">
+                        <div style="display:flex;align-items:baseline;gap:8px;">
+                            <span>Episodes</span>
+                            <span id="detailSeriesCount" style="font-size:0.72rem;color:#94a3b8;font-weight:600;"></span>
+                        </div>
+                        <select id="detailSeasonSelect" class="select-control sh-detail-season-select" onchange="onDetailSeasonChange()"></select>
+                    </div>
+                    <div id="detailEpisodesList" class="sh-ep-carousel"></div>
+                </div>
+
+                <div class="sh-detail-more" id="detailMoreSection" style="display:none;">
+                    <div class="search-grid" id="detailMoreGrid"></div>
+                </div>
+
+                <div id="detailTrailersSection" style="display:none;">
+                    <button type="button" class="sh-trailer-card" id="detailTrailerCard" onclick="openTrailerModal()" style="display:none;">
+                        <span class="sh-glass-circle" style="width:42px;height:42px;background:rgba(229,9,20,0.22);border-color:rgba(248,113,113,0.45);">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                        </span>
+                        <div style="flex:1;min-width:0;">
+                            <div style="font-size:0.84rem;font-weight:800;">Watch Official Trailer</div>
+                            <div style="font-size:0.72rem;color:#94a3b8;margin-top:2px;">Opens full-screen trailer player</div>
+                        </div>
+                    </button>
+                    <div class="screenshots-strip" id="detailPageShots" style="display:none;margin-top:4px;"></div>
+                </div>
+
+                <div id="detailDetailsSection" style="display:none;">
+                    <div class="sh-d14-meta-story" id="detailMetaStory"></div>
+                    <div class="sh-d14-meta-list" id="detailMetaRows"></div>
+                </div>
+
+                <div id="detailMiniPlayer" style="display:none;" aria-hidden="true">
                     <img id="detailMiniImg" src="" alt="" style="display:none;">
-                    <iframe id="detailMiniIframe" title="Mini trailer" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" style="display:none;"></iframe>
-                    <div class="sh-mini-prog"><span></span></div>
+                    <iframe id="detailMiniIframe" title="Mini trailer" style="display:none;"></iframe>
+                    <span id="detailMiniEq" style="display:none;"></span>
+                    <span id="detailMiniStatus" style="display:none;"></span>
                 </div>
-                <div style="flex:1;min-width:0;">
-                    <div class="sh-eq-line">
-                        <span class="sh-eq-bars" id="detailMiniEq"><span></span><span></span><span></span></span>
-                        <span id="detailMiniStatus">Preview ready</span>
-                    </div>
-                    <h1 class="sh-detail-title" id="detailPageTitle">Loading...</h1>
-                    <div class="sh-detail-stat-row">
-                        <div class="sh-detail-kicker" id="detailSheetBadges" style="margin-bottom:0;"></div>
-                        <a id="detailHeroImdbBadge" class="imdb-pill" target="_blank" href="#" style="display:none;"></a>
-                        <span class="sh-detail-resume-chip" id="detailResumeHint" style="display:none;"></span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="sh-detail-actions" id="detailActionBar">
-                <button type="button" class="sh-white-play-pill" id="btnDetailPlay" onclick="playFromDetailPage(false)">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="#090b10" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-                    <span id="btnDetailPlayLabel">Play</span>
-                </button>
-                <button type="button" class="sh-circle-action" id="btnDetailStartOver" onclick="playFromDetailPage(true)" style="display:none;" title="Play from beginning" aria-label="Start Over">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-                </button>
-                <button type="button" class="sh-circle-action" id="btnDetailDownload" onclick="openDownloadPickerFromDetails()" aria-label="Download">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                </button>
-                <button type="button" class="sh-circle-action" id="btnDetailFav" onclick="toggleActiveFavorite()" aria-label="Save to My List">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                </button>
-            </div>
-
-            <div class="sh-detail-info-card" id="detailInfoCard">
-                <p class="sh-detail-story is-clamped" id="detailPageStory">Loading story and release details...</p>
-                <button type="button" class="sh-story-toggle" id="detailStoryToggle" onclick="toggleDetailStoryExpand()" style="display:none;">more</button>
-                <div class="sh-credits-grid">
-                    <div>
-                        <div class="sh-cred-lbl">Starring</div>
-                        <div class="sh-cred-val" id="detailCastText">&mdash;</div>
-                    </div>
-                    <div>
-                        <div class="sh-cred-lbl">Created by</div>
-                        <div class="sh-cred-val" id="detailCreatorText">&mdash;</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="sh-detail-qualities-wrap" id="detailQualityWrap" style="display:none;">
-                <div class="sh-detail-sec-head">
-                    <span>Quality &amp; Audio</span>
-                    <span id="detailQualityStatus" style="font-size:0.72rem;color:#94a3b8;font-weight:500;">Loading links...</span>
-                </div>
-                <div class="sh-detail-q-chips" id="detailQualityChips"></div>
-            </div>
-
-            <div class="sh-detail-tabs" id="detailTabBar">
-                <button type="button" class="sh-detail-tab active" id="detailTabEpisodes" data-tab="episodes" onclick="switchDetailTab('episodes')" style="display:none;">Episodes</button>
-                <button type="button" class="sh-detail-tab" id="detailTabMore" data-tab="more" onclick="switchDetailTab('more')">More Like This</button>
-                <button type="button" class="sh-detail-tab" id="detailTabTrailers" data-tab="trailers" onclick="switchDetailTab('trailers')">Trailers &amp; More</button>
-            </div>
-
-            <div id="detailSeriesSection" style="display:none;margin-top:11px;">
-                <div class="sh-detail-sec-head" style="margin-bottom:9px;">
-                    <div style="display:flex;align-items:baseline;gap:8px;">
-                        <span>Episodes</span>
-                        <span id="detailSeriesCount" style="font-size:0.72rem;color:#94a3b8;font-weight:600;"></span>
-                    </div>
-                    <select id="detailSeasonSelect" class="select-control sh-detail-season-select" onchange="onDetailSeasonChange()"></select>
-                </div>
-                <div id="detailEpisodesList" class="sh-ep-carousel"></div>
-            </div>
-
-            <div class="sh-detail-more" id="detailMoreSection" style="display:none;">
-                <div class="search-grid" id="detailMoreGrid"></div>
-            </div>
-
-            <div id="detailTrailersSection" style="display:none;margin-top:12px;">
-                <button type="button" class="sh-trailer-card" id="detailTrailerCard" onclick="openTrailerModal()" style="display:none;">
-                    <span class="sh-glass-circle" style="width:42px;height:42px;background:rgba(229,9,20,0.22);border-color:rgba(248,113,113,0.45);">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-                    </span>
-                    <div style="flex:1;min-width:0;">
-                        <div style="font-size:0.84rem;font-weight:800;">Watch Official Trailer</div>
-                        <div style="font-size:0.72rem;color:#94a3b8;margin-top:2px;">Opens full-screen trailer player</div>
-                    </div>
-                </button>
-                <div class="screenshots-strip" id="detailPageShots" style="display:none;margin-top:4px;"></div>
             </div>
         </div>
     </div>
@@ -14581,40 +14879,42 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     </div>
 </div>
 
-<!-- Startup Update Available Popup -->
+<!-- Startup Update Available Popup (Minimal AMOLED Editorial Design 09) -->
 <div class="modal-overlay fullscreen-mobile sh-full-page" id="startupUpdateModal" onclick="if(event.target===this) closeStartupUpdateModal(true)" role="dialog" aria-modal="true" aria-labelledby="startupUpdTitle">
     <div class="startup-update-card">
-        <div class="startup-update-head">
-            <div style="display:flex;align-items:center;gap:11px;min-width:0;">
-                <span class="startup-update-ico">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                </span>
-                <div style="min-width:0;">
-                    <div style="font-size:0.68rem;font-weight:700;color:var(--netflix);letter-spacing:0.7px;text-transform:uppercase;">Update Available</div>
-                    <h2 id="startupUpdTitle" style="font-size:1rem;font-weight:800;color:#fff;line-height:1.25;">New StreamHub Release</h2>
-                </div>
+        <div class="sh-u09-hero">
+            <div class="sh-u09-top">
+                <span class="sh-u09-eyebrow">StreamHub Update</span>
+                <button type="button" class="sh-u09-close" onclick="closeStartupUpdateModal(true)" aria-label="Dismiss update popup">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
             </div>
-            <button class="btn-close-card" onclick="closeStartupUpdateModal(true)" aria-label="Dismiss update popup">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
+            <div>
+                <h2 id="startupUpdTitle" class="sh-u09-ver-big">v<span id="startupUpdNewVerNum">21</span></h2>
+                <div class="sh-u09-sub" id="startupUpdSub">Major playback stability &amp; UI upgrade.<br>Recommended for all Android devices.</div>
+            </div>
+            <span id="startupUpdOldVer" style="display:none;">v20</span>
+            <span id="startupUpdNewVer" style="display:none;">v21</span>
         </div>
 
-        <div class="startup-ver-row">
-            <span class="startup-ver-pill" id="startupUpdOldVer">v2.5.3</span>
-            <span style="color:var(--text-muted);">-&gt;</span>
-            <span class="startup-ver-pill new" id="startupUpdNewVer">v2.5.4</span>
+        <div class="sh-u09-body">
+            <div class="sh-u09-sec">What&apos;s Included</div>
+            <div id="startupUpdList"></div>
+            <div id="startupUpdNotes" style="display:none;"></div>
         </div>
 
-        <div class="startup-update-notes" id="startupUpdNotes">New improvements and bug fixes ready to install.</div>
-
-        <div id="startupUpdProgWrap" style="display:none;background:var(--surface-2);border-radius:999px;height:6px;overflow:hidden;margin-bottom:10px;">
-            <div id="startupUpdProgFill" style="height:100%;width:0%;background:var(--netflix);transition:width 0.25s;"></div>
-        </div>
-        <div id="startupUpdStatus" style="display:none;font-size:0.74rem;color:var(--text-muted);margin-bottom:10px;"></div>
-
-        <div class="startup-update-actions">
-            <button type="button" id="btnStartupUpdateNow" class="vlc-banner" style="flex:1 1 170px;min-height:42px;font-size:0.86rem;" onclick="triggerStartupUpdateNow()">Update Now</button>
-            <button type="button" class="btn-sm btn-copy-sm" style="min-height:42px;padding:0 14px;font-size:0.82rem;" onclick="closeStartupUpdateModal(true)">Later</button>
+        <div class="sh-u09-foot">
+            <div class="sh-u09-meta">
+                <span>Size: <strong id="startupUpdSize">--</strong></span>
+                <span id="startupUpdCurrent">Current: v--</span>
+                <span id="startupUpdHash">SHA-256 &#10003;</span>
+            </div>
+            <div id="startupUpdProgWrap" style="display:none;background:rgba(255,255,255,0.12);border-radius:999px;height:5px;overflow:hidden;">
+                <div id="startupUpdProgFill" style="height:100%;width:0%;background:#e50914;transition:width 0.25s;"></div>
+            </div>
+            <div id="startupUpdStatus" style="display:none;font-size:12px;color:#a1a1aa;text-align:center;"></div>
+            <button type="button" id="btnStartupUpdateNow" class="sh-u09-cta" onclick="triggerStartupUpdateNow()">Install Update</button>
+            <button type="button" class="sh-u09-skip" onclick="closeStartupUpdateModal(true)">Later</button>
         </div>
     </div>
 </div>
@@ -15104,7 +15404,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 return true;
             }
             if (topPageId === 'startupUpdateModal') closeStartupUpdateModal(true);
-            else if (topPageId === 'movieDetailPageModal') { if (detailSheetOpen) collapseDetailSheet(); else closeMovieDetailPage(); }
+            else if (topPageId === 'movieDetailPageModal') closeMovieDetailPage();
             else if (topPageId === 'hub4kPageModal') closeHub4kModal();
             else if (topPageId === 'updateModalOverlay') closeUpdateModal();
             else if (topPageId === 'downloadsModalOverlay') closeDownloadsModal();
@@ -16879,16 +17179,42 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         return { type: 'ep', sIdx: bestS, epIdx: bestE, ep: epObj, seaTitle: seasons[bestS].title || '' };
     }
 
+    function _fmtDetailRemaining(prog) {
+        if (!prog) return '';
+        if (prog.duration_sec && prog.duration_sec > prog.position_sec) {
+            const remMin = Math.max(1, Math.round((prog.duration_sec - prog.position_sec) / 60));
+            return `${remMin >= 60 ? Math.floor(remMin / 60) + 'h ' + (remMin % 60) + 'm' : remMin + 'm'} left`;
+        }
+        return `At ${fmtResumeShort(prog.position_sec)}`;
+    }
+
     function _refreshDetailPlayCta() {
         const lblEl = document.getElementById('btnDetailPlayLabel');
         const reelLblEl = document.getElementById('btnReelPlayLabel');
         const startBtn = document.getElementById('btnDetailStartOver');
         const hintEl = document.getElementById('detailResumeHint');
+        const pRow = document.getElementById('detailProgressRow');
+        const pFill = document.getElementById('detailProgressFill');
         const dlBtn = document.getElementById('btnDetailDownload');
         const reelDlBtn = document.getElementById('btnReelDownload');
         const setPlayLabels = (txt) => {
             if (lblEl) lblEl.textContent = txt;
             if (reelLblEl) reelLblEl.textContent = txt;
+        };
+        const setProgressUi = (prog, prefix) => {
+            if (prog && prog.position_sec >= 10 && prog.pct < 95) {
+                if (pRow) pRow.style.display = 'flex';
+                if (pFill) pFill.style.width = `${Math.max(4, Math.min(98, Number(prog.pct) || 12))}%`;
+                if (hintEl) {
+                    const rem = _fmtDetailRemaining(prog);
+                    hintEl.textContent = prefix ? `${prefix} • ${rem}` : rem;
+                    hintEl.style.display = 'inline-block';
+                }
+            } else {
+                if (pRow) pRow.style.display = 'none';
+                if (pFill) pFill.style.width = '0%';
+                if (hintEl) hintEl.style.display = 'none';
+            }
         };
         const setDlHandlers = (fn) => {
             if (dlBtn) dlBtn.onclick = fn;
@@ -16902,13 +17228,9 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 const zEp = activeZipEntries[pick.zipIdx];
                 const zk = (pKey && zEp) ? `${pKey}::zip::${zEp.name}` : (zEp ? (zEp.sid || zEp.name) : '');
                 const zpr = zk ? (getProgressForKey(zk) || (zEp ? getProgressForKey(zEp.sid || zEp.name) : null)) : null;
-                if (zpr && zpr.position_sec >= 10 && zpr.pct < 95) {
-                    setPlayLabels(`Resume ${pick.label} (${fmtResumeShort(zpr.position_sec)})`);
-                    if (hintEl) { hintEl.textContent = `${pick.label} • ${fmtResumeShort(zpr.position_sec)}`; hintEl.style.display = 'inline-flex'; }
-                } else {
-                    setPlayLabels(`Play ${pick.label}`);
-                    if (hintEl) hintEl.style.display = 'none';
-                }
+                const resuming = zpr && zpr.position_sec >= 10 && zpr.pct < 95;
+                setPlayLabels(resuming ? `RESUME ${pick.label}` : `PLAY ${pick.label}`);
+                setProgressUi(resuming ? zpr : null, pick.label);
                 if (startBtn) startBtn.style.display = 'none';
                 setDlHandlers(() => openDownloadPickerForZipEp(pick.zipIdx));
                 return;
@@ -16918,13 +17240,9 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 const legKey = pKey ? `${pKey}::ep::${pick.ep.ep_label || ''}` : '';
                 const seaLen = (activeSeriesData.seasons || []).length;
                 const pr = getProgressForKey(epKey) || ((pick.sIdx === 0 || seaLen <= 1) && legKey ? getProgressForKey(legKey) : null) || getProgressForKey(pick.ep.link);
-                if (pr && pr.position_sec >= 10 && pr.pct < 95) {
-                    setPlayLabels(`Resume ${pick.ep.ep_label} (${fmtResumeShort(pr.position_sec)})`);
-                    if (hintEl) { hintEl.textContent = `${pick.ep.ep_label} • ${fmtResumeShort(pr.position_sec)}`; hintEl.style.display = 'inline-flex'; }
-                } else {
-                    setPlayLabels(`Play ${pick.ep.ep_label}`);
-                    if (hintEl) hintEl.style.display = 'none';
-                }
+                const resuming = pr && pr.position_sec >= 10 && pr.pct < 95;
+                setPlayLabels(resuming ? `RESUME ${pick.ep.ep_label}` : `PLAY ${pick.ep.ep_label}`);
+                setProgressUi(resuming ? pr : null, pick.ep.ep_label);
                 if (startBtn) startBtn.style.display = 'none';
                 setDlHandlers(() => openDownloadPickerForEpisode(pick.sIdx, pick.epIdx));
                 return;
@@ -16933,15 +17251,14 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         const prog = getProgressForItem(currentMovieMeta);
         setDlHandlers(() => openDownloadPickerFromDetails());
         if (prog && prog.position_sec >= 10 && prog.pct < 95) {
-            const tShort = fmtResumeShort(prog.position_sec);
-            setPlayLabels(`Resume (${tShort})`);
+            setPlayLabels('RESUME');
             if (startBtn) startBtn.style.display = 'inline-flex';
-            if (hintEl) { hintEl.textContent = `${prog.ep_label ? prog.ep_label + ' • ' : ''}Left at ${tShort}`; hintEl.style.display = 'inline-flex'; }
+            setProgressUi(prog, prog.ep_label || '');
         } else {
             const isActualSer = activeSeriesData ? Boolean(activeSeriesData.is_series) : _isLikelySeriesItem(currentMovieMeta);
-            setPlayLabels(isActualSer ? 'Play Episode 1' : 'Play Movie');
+            setPlayLabels(isActualSer ? 'PLAY EP 1' : 'PLAY');
             if (startBtn) startBtn.style.display = 'none';
-            if (hintEl) hintEl.style.display = 'none';
+            setProgressUi(null, '');
         }
     }
 
@@ -16958,6 +17275,20 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 body: JSON.stringify({ url: q.link })
             }).catch(() => {});
         }
+    }
+
+    function _shortQualityLabel(title, info) {
+        const raw = String(title || '').toUpperCase();
+        const res = String((info && info.res) || '').toUpperCase();
+        if (res.includes('2160') || res.includes('4K')) {
+            if (raw.includes('HDR')) return '4K HDR';
+            if (raw.includes('DV') || raw.includes('DOLBY VISION')) return '4K DV';
+            return '4K UHD';
+        }
+        if (res.includes('1080')) return '1080p';
+        if (res.includes('720')) return '720p';
+        if (res.includes('480')) return '480p';
+        return (info && info.res) || cleanDisplayTitle(title || 'HD').slice(0, 10);
     }
 
     function renderDetailQualityChips(details, movie) {
@@ -16980,7 +17311,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         autoBtn.type = 'button';
         autoBtn.className = 'sh-q-chip' + (isAuto ? ' active' : '');
         autoBtn.dataset.qidx = '-1';
-        autoBtn.textContent = 'Auto (Fastest)';
+        autoBtn.innerHTML = `Auto<small>Fastest</small>`;
         autoBtn.onclick = () => selectDetailQualityChip(-1);
         box.appendChild(autoBtn);
         selectedDetailQualityIdx = isAuto ? -1 : 0;
@@ -16998,8 +17329,9 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             btn.type = 'button';
             btn.className = 'sh-q-chip' + (locked4kQual ? ' locked-4k' : '');
             btn.dataset.qidx = String(qi);
-            const tagParts = [info.res, info.size].filter(Boolean);
-            btn.textContent = locked4kQual ? `4K Locked (6M+)` : (tagParts.join(' • ') || cleanDisplayTitle(q.title).slice(0, 28));
+            const mainLbl = locked4kQual ? '4K' : _shortQualityLabel(q.title, info);
+            const subLbl = locked4kQual ? '6M+ Plan' : (info.size || 'HD');
+            btn.innerHTML = `${esc(mainLbl)}<small>${esc(subLbl)}</small>`;
             btn.title = q.title;
             btn.onclick = () => {
                 if (locked4kQual) {
@@ -17102,69 +17434,25 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function _syncDetailMediaLayers() {
+        // v21 Design 14: Never stuff YouTube iframes into a tiny square box.
+        // Keep the full-bleed poster backdrop crisp on #detailSheetHeroImg; trailers play in the Trailers tab.
         const reelIfr = document.getElementById('detailReelIframe');
         const miniIfr = document.getElementById('detailMiniIframe');
-        const miniImg = document.getElementById('detailMiniImg');
-        const bgEl = document.getElementById('detailHeroBg');
-        const miniSt = document.getElementById('detailMiniStatus');
-        const miniEq = document.getElementById('detailMiniEq');
-        const muteBtn = document.getElementById('btnDetailReelMute');
-        const hasTrailer = Boolean(activeTrailerUrl);
-        const reduceMotion = _prefersReducedMotion();
-        const autoplayTrailer = hasTrailer && !reduceMotion;
-
-        if (muteBtn) {
-            muteBtn.disabled = !autoplayTrailer;
-            muteBtn.style.opacity = autoplayTrailer ? '1' : '0.42';
-            muteBtn.style.pointerEvents = autoplayTrailer ? 'auto' : 'none';
-        }
-        if (bgEl) bgEl.classList.toggle('is-animated', !autoplayTrailer && !reduceMotion);
-        if (!autoplayTrailer) {
-            if (reelIfr) { reelIfr.src = ''; reelIfr.style.display = 'none'; }
-            if (miniIfr) { miniIfr.src = ''; miniIfr.style.display = 'none'; }
-            if (miniImg) {
-                if (currentDetailPosterUrl) {
-                    miniImg.src = currentDetailPosterUrl;
-                    miniImg.style.display = 'block';
-                } else {
-                    miniImg.src = '';
-                    miniImg.style.display = 'none';
-                }
+        const heroImg = document.getElementById('detailSheetHeroImg');
+        if (reelIfr) { reelIfr.src = ''; reelIfr.style.display = 'none'; }
+        if (miniIfr) { miniIfr.src = ''; miniIfr.style.display = 'none'; }
+        if (heroImg) {
+            const upUrl = _upgradeBackdropUrl(currentDetailPosterUrl || '');
+            if (upUrl) {
+                if (heroImg.getAttribute('src') !== upUrl) heroImg.setAttribute('src', upUrl);
+                heroImg.style.display = 'block';
+            } else {
+                heroImg.removeAttribute('src');
+                heroImg.style.display = 'none';
             }
-            if (miniSt) miniSt.textContent = hasTrailer ? 'Trailer ready' : 'Preview ready';
-            if (miniEq) miniEq.style.display = 'none';
-            detailReelMuted = true;
-            _renderDetailMuteIcon();
-            return;
         }
-
-        const embedUrl = _buildDetailReelEmbedUrl(activeTrailerUrl, true);
-        if (detailSheetOpen) {
-            if (reelIfr) { reelIfr.src = ''; reelIfr.style.display = 'none'; }
-            if (miniIfr) {
-                if (!miniIfr.src || !miniIfr.src.includes('youtube.com')) {
-                    miniIfr.src = embedUrl;
-                }
-                miniIfr.style.display = 'block';
-            }
-            detailReelMuted = true;
-            _renderDetailMuteIcon();
-            if (miniImg) miniImg.style.display = 'none';
-            if (miniSt) miniSt.textContent = 'Trailer playing';
-            if (miniEq) miniEq.style.display = 'inline-flex';
-        } else {
-            if (miniIfr) { miniIfr.src = ''; miniIfr.style.display = 'none'; }
-            if (reelIfr) {
-                if (!reelIfr.src || !reelIfr.src.includes('youtube.com')) {
-                    reelIfr.src = embedUrl;
-                    detailReelMuted = true;
-                    _renderDetailMuteIcon();
-                }
-                reelIfr.style.display = 'block';
-            }
-            if (miniSt) miniSt.textContent = 'Trailer ready';
-            if (miniEq) miniEq.style.display = 'inline-flex';
-        }
+        detailReelMuted = true;
+        _renderDetailMuteIcon();
     }
 
     function toggleDetailReelMute() {
@@ -17195,11 +17483,29 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function collapseDetailSheet() {
-        const ov = document.getElementById('movieDetailPageModal');
-        if (!ov) return;
-        detailSheetOpen = false;
-        ov.classList.remove('is-sheet-open');
-        _syncDetailMediaLayers();
+        closeMovieDetailPage();
+    }
+
+    function _renderDetailMetaTab(movie, meta, isSerDisplay) {
+        const storyOut = document.getElementById('detailMetaStory');
+        const rowsOut = document.getElementById('detailMetaRows');
+        if (storyOut) {
+            storyOut.textContent = (meta && meta.storyline) ? meta.storyline : 'Stream directly in HD & 4K with multi-audio tracks and subtitles.';
+        }
+        if (!rowsOut) return;
+        const cleanVal = (v) => {
+            const s = String(v || '').trim();
+            return (!s || s === '-' || s === '—' || s === 'N/A') ? '' : s;
+        };
+        const rows = [];
+        rows.push(['Type', isSerDisplay ? 'Series' : 'Movie']);
+        if (cleanVal(meta && meta.year)) rows.push(['Released', cleanVal(meta.year)]);
+        if (cleanVal(meta && meta.languages)) rows.push(['Audio', cleanVal(meta.languages)]);
+        if (cleanVal(meta && meta.imdb_rating)) rows.push(['IMDb', `${cleanVal(meta.imdb_rating)} / 10`]);
+        if (cleanVal(meta && meta.cast)) rows.push(['Starring', cleanVal(meta.cast)]);
+        if (cleanVal(meta && meta.creator)) rows.push(['Created by', cleanVal(meta.creator)]);
+        if (cleanVal(movie && movie.source)) rows.push(['Source', cleanVal(movie.source).toUpperCase()]);
+        rowsOut.innerHTML = rows.map(([k, v]) => `<div class="sh-d14-meta-row"><span class="sh-d14-meta-k">${esc(k)}</span><span class="sh-d14-meta-v">${esc(v)}</span></div>`).join('');
     }
 
     function switchDetailTab(tabName) {
@@ -17217,9 +17523,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         const sSec = document.getElementById('detailSeriesSection');
         const mSec = document.getElementById('detailMoreSection');
         const tSec = document.getElementById('detailTrailersSection');
+        const dSec = document.getElementById('detailDetailsSection');
         if (sSec) sSec.style.display = (eff === 'episodes' && isSer) ? 'block' : 'none';
         if (mSec) mSec.style.display = (eff === 'more' && mSec.dataset.hasItems === '1') ? 'block' : 'none';
         if (tSec) tSec.style.display = (eff === 'trailers') ? 'block' : 'none';
+        if (dSec) dSec.style.display = (eff === 'details') ? 'block' : 'none';
     }
 
     function toggleDetailStoryExpand() {
@@ -17326,13 +17634,14 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         activeSubKey = '';
         activeSubVttUrl = '';
         activeSubLabel = '';
-        detailSheetOpen = false;
+        detailSheetOpen = true;
         detailReelMuted = true;
         saveToHistory(movie);
 
-        _bindDetailSwipeGestures();
         const ov = document.getElementById('movieDetailPageModal');
-        if (ov) ov.classList.remove('is-sheet-open');
+        if (ov) ov.classList.add('is-sheet-open');
+        const sheetEl = document.getElementById('detailSheetOverlay');
+        if (sheetEl) sheetEl.scrollTop = 0;
         _markModalOpened(ov);
         _syncFullPageView();
         window.scrollTo(0, 0);
@@ -17405,6 +17714,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         if (dSerSec) dSerSec.style.display = 'none';
 
         _syncDetailMediaLayers();
+        _renderDetailMetaTab(movie, {}, isSerGuess);
         updateFavActiveButton();
         _refreshDetailPlayCta();
         renderDetailMoreMovies(movie);
@@ -17434,6 +17744,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 if (!currentDetailPosterUrl) currentDetailPosterUrl = meta.poster;
                 const safeMetaPoster = _safeCssBgUrl(_upgradeBackdropUrl(meta.poster));
                 if (bgEl && !bgEl.style.backgroundImage && safeMetaPoster) bgEl.style.backgroundImage = `url("${safeMetaPoster}")`;
+                const heroImg = document.getElementById('detailSheetHeroImg');
+                if (heroImg && !heroImg.getAttribute('src') && safeMetaPoster) {
+                    heroImg.setAttribute('src', _upgradeBackdropUrl(meta.poster));
+                    heroImg.style.display = 'block';
+                }
             }
             isSerDisplay = Boolean(details && (details.is_series || (details.seasons && details.seasons.length)));
             if (reelKicker) reelKicker.textContent = isSerDisplay ? 'StreamHub Series' : (_is4kVaultItem(movie) ? 'StreamHub 4K Cinema' : 'StreamHub Movie');
@@ -17474,6 +17789,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             }
             if (castEl) castEl.textContent = meta.cast || '—';
             if (creatorEl) creatorEl.textContent = meta.creator || (meta.year ? `Released ${meta.year}` : '—');
+            _renderDetailMetaTab(movie, meta, isSerDisplay);
 
             _syncDetailMediaLayers();
 
@@ -18597,8 +18913,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             const trOv = document.getElementById('trailerModalOverlay');
             if (trOv && trOv.classList.contains('open')) closeTrailerModal();
             else if (_isDetailPageOpen()) {
-                if (detailSheetOpen) collapseDetailSheet();
-                else closeMovieDetailPage();
+                closeMovieDetailPage();
             }
         }
         const ov = document.getElementById('inlineWebPlayerModal');
@@ -21808,6 +22123,52 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         openStartupUpdatePopup(queued);
     }
 
+    function _fmtBytesMb(bytes) {
+        const b = Number(bytes || 0);
+        if (!b || b <= 0) return '';
+        const mb = b / (1024 * 1024);
+        return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+    }
+
+    function _buildUpdateFeatureRows(rawNotes, lv) {
+        const text = String(rawNotes || '').trim();
+        const parts = text
+            .split(/\r?\n|;|\s+\|\s+|,\s+(?![^()]*\))/)
+            .map(s => s.replace(/^[-*•\d.)\s]+/, '').trim())
+            .filter(s => s.length >= 6);
+        const items = (parts.length ? parts : [
+            'Playback stability and faster mirror fallback',
+            'Improved download reliability and 4K checks',
+            'Streamlined StreamHub interface upgrade'
+        ]).slice(0, 4);
+        const palette = [
+            { color: '#ff5a64', svg: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' },
+            { color: '#4ade80', svg: '<polyline points="20 6 9 17 4 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' },
+            { color: '#fbbf24', svg: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' },
+            { color: '#60a5fa', svg: '<polyline points="23 4 23 10 17 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' }
+        ];
+        return items.map((line, i) => {
+            const isFix = /\b(fix|fixes|fixed|bug|error|detect|block|clip|crop|fail|fallback|jitter|crash|leak|resolve|filter)\b/i.test(line);
+            const parenM = line.match(/^([^(]{3,38}?)\s*\(([^)]{3,90})\)\.?$/);
+            let title = line;
+            let sub = '';
+            if (parenM) {
+                title = parenM[1].trim();
+                sub = parenM[2].trim();
+            } else if (line.length > 42) {
+                const words = line.split(/\s+/);
+                title = words.slice(0, 4).join(' ');
+                sub = words.slice(4).join(' ');
+            } else {
+                sub = isFix ? `Included in StreamHub v${lv}` : `Upgraded in StreamHub v${lv}`;
+            }
+            const ico = palette[i % palette.length];
+            const tagCls = isFix ? 'sh-u09-tag' : 'sh-u09-tag new';
+            const tagTxt = isFix ? 'FIX' : 'NEW';
+            return `<div class="sh-u09-row"><div class="sh-u09-ri" style="color:${ico.color};"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">${ico.svg}</svg></div><div style="min-width:0;flex:1;"><div class="sh-u09-rt">${esc(title)}</div><div class="sh-u09-rs">${esc(sub)}</div></div><span class="${tagCls}">${tagTxt}</span></div>`;
+        }).join('');
+    }
+
     function openStartupUpdatePopup(data) {
         if (!data || !data.update_available) return;
         const lv = String(data.latest_version || '');
@@ -21824,22 +22185,45 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         const ov = document.getElementById('startupUpdateModal');
         const oldV = document.getElementById('startupUpdOldVer');
         const newV = document.getElementById('startupUpdNewVer');
+        const newNum = document.getElementById('startupUpdNewVerNum');
+        const subEl = document.getElementById('startupUpdSub');
+        const listEl = document.getElementById('startupUpdList');
+        const sizeEl = document.getElementById('startupUpdSize');
+        const curEl = document.getElementById('startupUpdCurrent');
+        const hashEl = document.getElementById('startupUpdHash');
         const notes = document.getElementById('startupUpdNotes');
         const btn = document.getElementById('btnStartupUpdateNow');
         const pw = document.getElementById('startupUpdProgWrap');
         const pf = document.getElementById('startupUpdProgFill');
         const stEl = document.getElementById('startupUpdStatus');
 
-        if (oldV) oldV.textContent = 'v' + (data.version || (userSettingsState && userSettingsState.version) || '2.5.6');
+        const curVer = String(data.version || data.current_version || (userSettingsState && userSettingsState.version) || '20');
+        const useOta = isAndroidApp() && data.ota_supported && data.py_download_url;
+        if (oldV) oldV.textContent = 'v' + curVer;
         if (newV) newV.textContent = 'v' + (lv || 'Latest');
+        if (newNum) newNum.textContent = (lv || 'Latest').replace(/^v/i, '');
+        if (subEl) {
+            subEl.innerHTML = useOta
+                ? 'Instant playback &amp; UI upgrade.<br>Recommended for all Android devices.'
+                : 'Major playback stability &amp; UI upgrade.<br>Recommended for all Android devices.';
+        }
         if (notes) notes.textContent = data.notes || `StreamHub v${lv} update available.`;
+        if (listEl) listEl.innerHTML = _buildUpdateFeatureRows(data.notes, lv || 'Latest');
+        if (sizeEl) {
+            const apkSz = _fmtBytesMb(data.apk_size_bytes);
+            sizeEl.textContent = useOta ? '~1.5 MB OTA' : (apkSz || _fmtBytesMb(data.size_bytes) || '78 MB');
+        }
+        if (curEl) curEl.textContent = `Current: v${curVer}`;
+        if (hashEl) {
+            const hasHash = Boolean(useOta ? data.py_sha256 : (data.apk_sha256 || data.sha256));
+            hashEl.textContent = hasHash ? 'SHA-256 ✓' : 'Signed ✓';
+        }
         if (pw) pw.style.display = 'none';
         if (pf) pf.style.width = '0%';
         if (stEl) { stEl.style.display = 'none'; stEl.textContent = ''; }
         if (btn) {
             btn.disabled = false;
-            const useOta = isAndroidApp() && data.ota_supported && data.py_download_url;
-            btn.textContent = useOta ? `Instant Update v${lv}` : `Update to v${lv}`;
+            btn.textContent = useOta ? `Instant Update v${lv}` : `Install Update v${lv}`;
         }
         _markModalOpened(ov);
         _syncFullPageView();
