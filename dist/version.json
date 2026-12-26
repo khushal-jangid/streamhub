@@ -1,15 +1,15 @@
 {
-    "version":  "21",
-    "apk_version":  "21",
+    "version":  "22",
+    "apk_version":  "22",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v21/StreamHub.apk",
-    "apk_sha256":  "b958363295daa4442553c5f3b554e2cf688e41de5076375e7a2d5e9fd402db40",
-    "apk_size_bytes":  82417763,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v21/streamhub_app.py",
-    "py_sha256":  "3a05b5d678bb1be2e2284e065ba5b241fe345348c9baad9c07e6bc8d77bf3118",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v22/StreamHub.apk",
+    "apk_sha256":  "5082b31dec486418921d719942a6f086567c453cfa45e3fbe3d8238282c3ebf2",
+    "apk_size_bytes":  82416947,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v22/streamhub_app.py",
+    "py_sha256":  "2551e7f7e040afd1c185857f56e5f925827d584518707a3626d3ae1740080d19",
     "min_apk_version_code":  71,
-    "notes":  "Disney+/Max Detail Page (Full-bleed backdrop, 4-tab quality bar \u0026 unclipped buttons), Minimal AMOLED Update Screen (Giant version header, dynamic feature list \u0026 size), Fixed Mini Trailer Box (Removed cropped YouTube iframe from detail sheet), Clean Details Tab (Moved empty cast rows out of main card)"
+    "notes":  "Fixed Heading Hierarchy (Single h1 \u0026 dynamic app version headings), Fixed Detail Tab Underline (Zero clipping \u0026 smooth 4-tab scrolling), Cleaned Dead UI Elements (Removed 17 orphaned DOM refs \u0026 unused labels), Updated Branding \u0026 Accessibility (Removed scraper names \u0026 labeled avatar dots)"
 }

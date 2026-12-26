@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "21"
+APP_VERSION = "22"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -12838,7 +12838,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     background: linear-gradient(180deg, rgba(11,14,20,0.48) 0%, rgba(11,14,20,0.12) 28%, rgba(11,14,20,0.82) 72%, #0b0e14 100%);
 }
 #movieDetailPageModal .sh-sheet-topbar {
-    position: sticky; top: 0; z-index: 10;
+    position: sticky; top: 0; z-index: 10; flex-shrink: 0;
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: calc(10px + env(safe-area-inset-top)) 16px 8px;
     margin: 0 !important; pointer-events: none;
@@ -12853,7 +12853,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     color: #fff !important;
 }
 #movieDetailPageModal .sh-d14-wrap {
-    position: relative; z-index: 3;
+    position: relative; z-index: 3; flex-shrink: 0;
     width: 100%; max-width: 720px; margin: 186px auto 0;
     padding: 0 20px calc(38px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px;
@@ -12966,18 +12966,19 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 #movieDetailPageModal .sh-detail-story.is-clamped { -webkit-line-clamp: 2; }
 #movieDetailPageModal .sh-credits-grid { display: none !important; }
 #movieDetailPageModal .sh-detail-tabs {
-    width: 100%; margin-top: 2px !important; display: flex; gap: 22px;
+    width: 100%; margin-top: 2px !important; display: flex; gap: 18px;
     border-bottom: 1px solid rgba(255,255,255,0.12);
-    overflow-x: auto; scrollbar-width: none;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 #movieDetailPageModal .sh-detail-tabs::-webkit-scrollbar { display: none; }
 #movieDetailPageModal .sh-detail-tab {
+    flex-shrink: 0; white-space: nowrap;
     font-size: 12px !important; font-weight: 800 !important; letter-spacing: 0.08em;
-    text-transform: uppercase; color: #64748b !important; padding: 4px 0 9px !important;
+    text-transform: uppercase; color: #64748b !important; padding: 4px 0 10px !important;
 }
 #movieDetailPageModal .sh-detail-tab.active { color: #ffffff !important; }
 #movieDetailPageModal .sh-detail-tab.active::after {
-    background: #ffffff !important; height: 2px !important; border-radius: 0 !important;
+    background: #ffffff !important; height: 2px !important; bottom: 0 !important; border-radius: 0 !important;
 }
 #movieDetailPageModal .sh-detail-more,
 #movieDetailPageModal #detailSeriesSection,
@@ -13204,7 +13205,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     <div class="mobile-search-bar" id="mobileSearchBar">
         <div class="nav-search" role="search">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="mobileSearchInput" autocomplete="off" placeholder="Search HDHub4u, 4K movies &amp; series..." oninput="onSearchTyping(this.value, 'mobile')" onfocus="if(this.value.trim().length>=2) onSearchTyping(this.value, 'mobile')" onkeydown="if(event.key==='Enter'){hideSuggestBoxes(); searchMovie(this.value);}">
+            <input type="text" id="mobileSearchInput" autocomplete="off" placeholder="Search 4K movies &amp; web series..." oninput="onSearchTyping(this.value, 'mobile')" onfocus="if(this.value.trim().length>=2) onSearchTyping(this.value, 'mobile')" onkeydown="if(event.key==='Enter'){hideSuggestBoxes(); searchMovie(this.value);}">
             <button class="btn-mic" id="btnMobileVoiceSearch" type="button" onclick="startVoiceSearch(true)" title="Voice Search" aria-label="Mobile Voice Search">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
             </button>
@@ -13232,7 +13233,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                     <span class="prime-check" style="display:none;">Instant Seek</span>
                     <span class="hotstar-4k" id="heroQualityBadge">4K UHD</span>
                 </div>
-                <h1 class="hero-title" id="heroTitle">Loading Latest HDHub4u Releases...</h1>
+                <h1 class="hero-title" id="heroTitle">Loading Latest Releases...</h1>
                 <div class="hero-meta-row" id="heroMetaRow">
                     <span>Dual Audio &bull; Hindi &amp; English &bull; Zero Download</span>
                 </div>
@@ -13291,11 +13292,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
                     Direct Stream Link
                 </h2>
-                <span class="pill-subtle">HDHub4u &bull; HubCloud &bull; HLS</span>
+                <span class="pill-subtle">Direct URL &bull; HubCloud &bull; HLS</span>
             </div>
             <div class="link-input-wrap">
                 <div class="input-group">
-                    <input type="text" id="urlInput" placeholder="Paste HDHub4u, HubCloud, or HLS link..." onkeydown="if(event.key==='Enter') resolveLink()">
+                    <input type="text" id="urlInput" placeholder="Paste movie, HubCloud, or HLS link..." onkeydown="if(event.key==='Enter') resolveLink()">
                     <button class="btn-paste" type="button" onclick="pasteToInput()" title="Paste from Clipboard">Paste</button>
                 </div>
                 <button class="btn-primary" id="btnResolve" onclick="resolveLink()">
@@ -13305,7 +13306,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             </div>
             <div class="status-bar" id="resolveStatus">
                 <span class="spinner" aria-hidden="true"></span>
-                <span id="resolveStatusText">Resolving HDHub4u, HubCloud &amp; High-Speed CDN Servers...</span>
+                <span id="resolveStatusText">Resolving high-speed CDN servers...</span>
             </div>
             <div id="errorBox" class="error-box" style="display:none"></div>
         </div>
@@ -13362,7 +13363,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             <img id="detailPoster" class="detail-poster" src="" alt="" style="display:none;">
             <div class="details-main">
                 <div class="details-header">
-                    <h3 id="movieCardTitle"></h3>
+                    <h2 id="movieCardTitle" style="font-size:1.2rem;font-weight:800;"></h2>
                     <button class="btn-close-card" onclick="closeQualities()" aria-label="Close panel">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                     </button>
@@ -13545,7 +13546,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         <div class="catalog-head">
             <div class="catalog-title-wrap">
                 <h2 id="browseHeading">All Movies &amp; Web Series</h2>
-                <div class="status-sub" id="searchStatus">Loading latest movies &amp; series from HDHub4u...</div>
+                <div class="status-sub" id="searchStatus">Loading latest movies &amp; series...</div>
             </div>
             <div class="filter-pills" role="tablist" aria-label="Filter catalog">
                 <button class="filter-btn active" id="filterAll" onclick="setCatalogFilter('all')">All</button>
@@ -13745,7 +13746,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 <span class="sh-v15-av-sm" id="settingsHeadAvatar">U</span>
                 <div style="flex:1;min-width:0;text-align:left;">
                     <div id="settingsProfileName" style="font-size:0.96rem;font-weight:600;color:#f4f4f5;">User</div>
-                    <div id="settingsHeadSub" style="font-size:0.78rem;color:#9a9aa2;margin-top:3px;">Active profile &bull; StreamHub v18</div>
+                    <div id="settingsHeadSub" style="font-size:0.78rem;color:#9a9aa2;margin-top:3px;">Active profile &bull; StreamHub</div>
                 </div>
                 <span class="sh-v14-chev">&#8250;</span>
             </button>
@@ -14367,9 +14368,9 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             <section class="settings-card">
                 <div class="settings-card-title"><span>Custom Stream Link (Advanced)</span></div>
                 <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px;line-height:1.45;">
-                    Paste a direct HubCloud, HDHub4u, or .m3u8 URL here to play it directly in the player.
+                    Paste a direct HubCloud or .m3u8 URL here to play it directly in the player.
                 </div>
-                <input type="text" id="toolsCustomUrlInput" class="select-control" placeholder="Paste HubCloud, HDHub4u, or .m3u8 link..." style="width:100%;margin-bottom:10px;">
+                <input type="text" id="toolsCustomUrlInput" class="select-control" placeholder="Paste HubCloud or .m3u8 link..." style="width:100%;margin-bottom:10px;">
                 <button type="button" class="vlc-banner" style="min-height:44px;font-size:0.9rem;justify-content:center;" onclick="playToolsCustomLink()">Play Custom Stream</button>
             </section>
         </div>
@@ -14509,7 +14510,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
                     <div class="sh-v13-app-badge">S</div>
                     <div style="flex:1;min-width:0;">
-                        <div style="font-size:1.05rem;font-weight:800;color:#fff;">StreamHub Android v15</div>
+                        <div id="updatePageHeading" style="font-size:1.05rem;font-weight:800;color:#fff;">StreamHub App</div>
                         <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
                             <span class="sh-upd-badge-pill" id="updCardPill">Up to date</span>
                             <span id="updateMetaLine" style="font-size:0.74rem;color:#9a9aa2;">Checking version...</span>
@@ -14696,7 +14697,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             </div>
             <div class="sh-reel-bottom">
                 <div class="sh-reel-kicker" id="detailReelKicker">StreamHub Movie</div>
-                <h2 class="sh-reel-title" id="detailReelTitle">Loading...</h2>
+                <div class="sh-reel-title" id="detailReelTitle">Loading...</div>
                 <div class="sh-detail-kicker" id="detailPageBadges"></div>
                 <p class="sh-reel-summary" id="detailReelSummary"></p>
                 <div class="sh-reel-actions">
@@ -14734,7 +14735,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             </div>
 
             <div class="sh-d14-wrap">
-                <h1 class="sh-detail-title" id="detailPageTitle">Loading...</h1>
+                <h2 class="sh-detail-title" id="detailPageTitle">Loading...</h2>
                 <div class="sh-detail-stat-row">
                     <div class="sh-detail-kicker" id="detailSheetBadges"></div>
                     <a id="detailHeroImdbBadge" class="imdb-pill" target="_blank" href="#" style="display:none;"></a>
@@ -14890,11 +14891,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 </button>
             </div>
             <div>
-                <h2 id="startupUpdTitle" class="sh-u09-ver-big">v<span id="startupUpdNewVerNum">21</span></h2>
+                <h2 id="startupUpdTitle" class="sh-u09-ver-big">v<span id="startupUpdNewVerNum">--</span></h2>
                 <div class="sh-u09-sub" id="startupUpdSub">Major playback stability &amp; UI upgrade.<br>Recommended for all Android devices.</div>
             </div>
-            <span id="startupUpdOldVer" style="display:none;">v20</span>
-            <span id="startupUpdNewVer" style="display:none;">v21</span>
+            <span id="startupUpdOldVer" style="display:none;">v--</span>
+            <span id="startupUpdNewVer" style="display:none;">v--</span>
         </div>
 
         <div class="sh-u09-body">
@@ -16512,9 +16513,6 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             }
             return true;
         });
-        const anySf = smartFilters.fourK || smartFilters.hindi || smartFilters.recent || smartFilters.imdb7;
-        const clrBtn = document.getElementById('btnSmartClear');
-        if (clrBtn) clrBtn.style.display = anySf ? 'inline-flex' : 'none';
         if (!list.length) {
             grid.innerHTML = '<div style="grid-column:1/-1;color:var(--text-muted);padding:24px 0;text-align:center;font-size:0.9rem;">No items match this filter yet.</div>';
             return;
@@ -19264,17 +19262,10 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         const profNmEl = document.getElementById('settingsProfileName');
         if (profNmEl) profNmEl.textContent = nm;
         const hdSub = document.getElementById('settingsHeadSub');
-        if (hdSub) hdSub.textContent = `Audio: ${lg} • App v${userSettingsState.version || '15'}`;
-        const mProf = document.getElementById('menuSubProfile');
-        if (mProf) mProf.textContent = `${nm} • Audio: ${lg}`;
-        const nmInp = document.getElementById('setProfileName');
-        if (nmInp && document.activeElement !== nmInp) nmInp.value = nm;
-        const lgSel = document.getElementById('setProfileLang');
-        if (lgSel) lgSel.value = lg;
+        if (hdSub) hdSub.textContent = userSettingsState.version ? `Audio: ${lg} • App v${userSettingsState.version}` : `Audio: ${lg}`;
         document.querySelectorAll('#avatarPickerGrid .avatar-chip').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-av') === av);
         });
-        if (typeof renderProfileVipPlans === 'function') renderProfileVipPlans();
     }
 
     function _fmtShortDateEpoch(ep) {
@@ -19286,28 +19277,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function renderProfileVipPlans() {
-        const pill = document.getElementById('profileVipHeaderPill');
-        const sumBox = document.getElementById('profileVipSummaryBox');
-        const listEl = document.getElementById('profilePurchasedList');
-        const viewBtn = document.getElementById('btnProfileViewActivePass');
-        const upgBtn = document.getElementById('btnProfileUpgradePlans');
+        // Legacy profile VIP summary cards were replaced by the v15 Settings Plan Banner.
+        return;
+        const listEl = null;
         const rem = _vipRemainingNow();
         const isActive = Boolean(vipState.active && rem > 0);
-        if (pill) {
-            pill.textContent = isActive ? 'ACTIVE' : 'LOCKED';
-            pill.classList.toggle('new', isActive);
-        }
-        if (sumBox) {
-            if (isActive) {
-                const tierTxt = vipState.allow_4k ? '4K UHD + Downloads' : (vipState.allow_download ? 'HD + Downloads' : 'HD Streaming');
-                const devLbl = (vipState.max_devices || 1) === 1 ? '1 Device' : `${vipState.max_devices} Devices`;
-                sumBox.innerHTML = `<strong style="color:#86efac;">You have this plan: ${esc(vipState.label || 'VIP Pass')}</strong><br>${esc(tierTxt)} &bull; ${esc(devLbl)} &bull; ${_fmtVipRem(rem)} left`;
-            } else {
-                sumBox.textContent = vipState.reason || 'No active VIP plan right now. Unlock a pass to watch.';
-            }
-        }
-        if (viewBtn) viewBtn.style.display = isActive ? 'inline-flex' : 'none';
-        if (upgBtn) upgBtn.textContent = isActive ? 'Upgrade / New Plans' : 'View Plans & Prices';
         if (!listEl) return;
         const plans = Array.isArray(vipState.purchased_plans) ? vipState.purchased_plans : [];
         listEl.innerHTML = '';
@@ -19400,18 +19374,10 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         }
         const libCnt = document.getElementById('libDlCount');
         if (libCnt) libCnt.textContent = `(${totCnt})`;
-        const homeCnt = document.getElementById('homeDlCountPill');
-        if (homeCnt) homeCnt.textContent = (s.active_count > 0) ? `(${Math.round(actItem ? actItem.pct : 0)}% active)` : `(${totCnt})`;
         const mDlPrefs = document.getElementById('menuSubDlPrefs');
         if (mDlPrefs) {
             const expTxt = Number(p.auto_expire_days) > 0 ? `${p.auto_expire_days}d` : 'Never';
             mDlPrefs.textContent = `Used: ${fmtBytes(used)} / ${limLabel} • ${String(p.default_quality || '720p').toUpperCase()} • Expire ${expTxt}`;
-        }
-        const mMyDl = document.getElementById('menuSubMyDownloads');
-        if (mMyDl) {
-            mMyDl.textContent = (activeCnt > 0 && actItem)
-                ? `Downloading ${Math.round(actItem.pct || 0)}% (${fmtBytes(actItem.downloaded_bytes)})`
-                : `${s.completed_count || 0} Ready • ${s.paused_count || 0} Paused`;
         }
 
         const needsWake = activeCnt > 0;
@@ -20387,9 +20353,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             else menuSub.textContent = `HD Streaming • ${_fmtVipRem(rem)} left`;
         }
         const vipCard = document.getElementById('settingsVipCard');
-        const vipPill = document.getElementById('settingsVipPillBadge');
         if (vipCard) vipCard.classList.toggle('locked', !isActive);
-        if (vipPill) vipPill.textContent = isActive ? 'UPGRADE' : 'LOCKED';
 
         const offerPill = document.getElementById('vipOfferBadgePill');
         if (offerPill) {
@@ -20932,7 +20896,6 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         const clrBtn = document.getElementById('btnClearDebridKey');
         if (clrBtn) clrBtn.style.display = d.has_api_key ? 'inline-flex' : 'none';
 
-        const subEl = document.getElementById('settingsDebridSub');
         const badgeEl = document.getElementById('settingsDebridBadge');
         const pillEl = document.getElementById('debridModalStatusPill');
         const sumEl = document.getElementById('debridStatusSummary');
@@ -20946,11 +20909,6 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         if (pillEl) {
             pillEl.textContent = isActive ? 'Active' : (d.has_api_key ? 'Paused' : 'Inactive');
             pillEl.classList.toggle('active', isActive);
-        }
-        if (subEl) {
-            subEl.textContent = isActive
-                ? (acctTxt || `${provName} • Instant 4K Cloud Active`)
-                : (d.has_api_key ? `${provName} • Key Saved (Disabled)` : 'Optional • Real-Debrid / TorBox / AllDebrid');
         }
         if (sumEl && isActive && acctTxt) {
             sumEl.textContent = `${acctTxt}. Cached 4K & HD links will play first with <1s start and instant seek.`;
@@ -21108,17 +21066,10 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         const srcEl = document.getElementById('comingSoonSourcePill');
         const updEl = document.getElementById('comingSoonUpdatedAt');
         const badgeEl = document.getElementById('settingsComingSoonBadge');
-        const subEl = document.getElementById('settingsComingSoonSub');
 
         const items = Array.isArray(comingSoonState.features) ? comingSoonState.features : [];
         if (badgeEl) {
             badgeEl.textContent = items.length > 0 ? `${items.length} Planned` : 'Roadmap';
-        }
-        if (subEl && items.length > 0) {
-            const progCnt = items.filter(x => x.status === 'in_progress').length;
-            subEl.textContent = progCnt > 0
-                ? `${progCnt} in progress • ${items.length} upcoming features`
-                : `${items.length} upcoming features & roadmap`;
         }
         if (srcEl) {
             if (comingSoonState.loading) {
@@ -21257,13 +21208,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     async function saveProfileSettings() {
-        const nmInp = document.getElementById('setProfileName');
-        const lgSel = document.getElementById('setProfileLang');
         const activeAv = document.querySelector('#avatarPickerGrid .avatar-chip.active');
         const profPayload = {
-            name: nmInp ? nmInp.value.trim() : 'StreamHub User',
+            name: (userSettingsState.profile && userSettingsState.profile.name) || 'User',
             avatar: activeAv ? activeAv.getAttribute('data-av') : 'film',
-            preferred_language: lgSel ? lgSel.value : 'Auto'
+            preferred_language: (userSettingsState.profile && userSettingsState.profile.preferred_language) || 'Auto'
         };
         try {
             const resp = await fetch('/api/settings', {
@@ -22299,6 +22248,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         const apkBtn = document.getElementById('btnApkUpdate');
         const extLink = document.getElementById('linkApkExternal');
         const onAndroid = isAndroidApp();
+        const updHeading = document.getElementById('updatePageHeading');
+        if (updHeading) updHeading.textContent = `StreamHub ${onAndroid ? 'Android' : 'Desktop'}${data.version ? ' v' + data.version : ''}`;
         if (meta) {
             const envLabel = onAndroid
                 ? ('Android APK' + (data.ota_active ? ' (Instant OTA)' : ''))
@@ -22506,9 +22457,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     async function checkAppUpdate(manual, inModal, silentBg) {
         if (silentBg && updateCheckInFlight) return;
         if (manual) updateCheckInFlight = true;
-        const chip = document.getElementById('btnAppVersionChip');
         const navPill = document.getElementById('btnNavUpdatePill');
-        const navDot = document.getElementById('navSettingsDot');
         const dockDot = document.getElementById('dockSettingsDot');
         const modeTxt = document.getElementById('deviceModeText');
         const box = document.getElementById('updateStatusBox');
@@ -22527,21 +22476,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 lastUpdateCheckPayload = data;
                 if (remoteAppConfigState) _applyRemoteAppConfig(remoteAppConfigState);
                 const hasUpd = !!data.update_available;
-                if (navDot) navDot.style.display = hasUpd ? 'block' : 'none';
                 if (dockDot) dockDot.style.display = hasUpd ? 'block' : 'none';
-                if (chip) {
-                    if (hasUpd) {
-                        chip.textContent = `Update v${data.latest_version}`;
-                        chip.classList.add('active');
-                    } else {
-                        chip.textContent = isAndroidApp()
-                            ? `v${data.version} • Settings`
-                            : `v${data.version} • ${data.libvlc_ready ? 'libVLC Ready' : 'Web Mode'}`;
-                        chip.classList.remove('active');
-                    }
-                }
                 const setUpdBadge = document.getElementById('settingsUpdateBadge');
-                const setUpdSub = document.getElementById('settingsUpdateSub');
                 if (setUpdBadge) {
                     if (hasUpd) {
                         setUpdBadge.textContent = `New v${data.latest_version}`;
@@ -22552,11 +22488,6 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                         setUpdBadge.style.background = 'rgba(34,197,94,0.16)';
                         setUpdBadge.style.color = '#4ade80';
                     }
-                }
-                if (setUpdSub) {
-                    setUpdSub.textContent = hasUpd
-                        ? `New update v${data.latest_version} available — tap to install`
-                        : `Installed: v${data.version} • GitHub auto-update active`;
                 }
                 if (navPill) {
                     const navLbl = document.getElementById('btnNavUpdateLabel');
@@ -23746,11 +23677,11 @@ if (typeof saveAlertSafetyPrefs === 'function') {
             <input type="checkbox" id="newProfIsKids">
         </label>
         <div class="sh-v15-colors" id="newProfColors">
-            <button type="button" class="sh-v15-cdot active" data-c="#e50914" style="background:#e50914;" onclick="pickNewProfColor(this)"></button>
-            <button type="button" class="sh-v15-cdot" data-c="#2563eb" style="background:#2563eb;" onclick="pickNewProfColor(this)"></button>
-            <button type="button" class="sh-v15-cdot" data-c="#16a34a" style="background:#16a34a;" onclick="pickNewProfColor(this)"></button>
-            <button type="button" class="sh-v15-cdot" data-c="#d97706" style="background:#d97706;" onclick="pickNewProfColor(this)"></button>
-            <button type="button" class="sh-v15-cdot" data-c="#52525b" style="background:#52525b;" onclick="pickNewProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot active" data-c="#e50914" style="background:#e50914;" onclick="pickNewProfColor(this)" aria-label="Red avatar color"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#2563eb" style="background:#2563eb;" onclick="pickNewProfColor(this)" aria-label="Blue avatar color"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#16a34a" style="background:#16a34a;" onclick="pickNewProfColor(this)" aria-label="Green avatar color"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#d97706" style="background:#d97706;" onclick="pickNewProfColor(this)" aria-label="Amber avatar color"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#52525b" style="background:#52525b;" onclick="pickNewProfColor(this)" aria-label="Slate avatar color"></button>
         </div>
         <div style="display:flex;gap:10px;margin-top:20px;">
             <button type="button" class="sh-v15-btn-ghost" onclick="closeV15Sheet('addProfileSheet')">Cancel</button>
@@ -23821,11 +23752,11 @@ if (typeof saveAlertSafetyPrefs === 'function') {
         <input type="text" maxlength="16" id="welcomeProfNameInput" class="sh-v15-input" placeholder="Enter your name" autocomplete="given-name" onkeydown="if(event.key==='Enter') confirmWelcomeProfile();">
         <div id="welcomeProfErr" style="color:#ff5a64;font-size:0.78rem;margin-top:8px;display:none;">Please enter your name</div>
         <div class="sh-v15-colors" id="welcomeProfColors">
-            <button type="button" class="sh-v15-cdot active" data-c="#e50914" style="background:#e50914;" onclick="pickWelcomeProfColor(this)"></button>
-            <button type="button" class="sh-v15-cdot" data-c="#2563eb" style="background:#2563eb;" onclick="pickWelcomeProfColor(this)"></button>
-            <button type="button" class="sh-v15-cdot" data-c="#16a34a" style="background:#16a34a;" onclick="pickWelcomeProfColor(this)"></button>
-            <button type="button" class="sh-v15-cdot" data-c="#d97706" style="background:#d97706;" onclick="pickWelcomeProfColor(this)"></button>
-            <button type="button" class="sh-v15-cdot" data-c="#52525b" style="background:#52525b;" onclick="pickWelcomeProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot active" data-c="#e50914" style="background:#e50914;" onclick="pickWelcomeProfColor(this)" aria-label="Red avatar color"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#2563eb" style="background:#2563eb;" onclick="pickWelcomeProfColor(this)" aria-label="Blue avatar color"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#16a34a" style="background:#16a34a;" onclick="pickWelcomeProfColor(this)" aria-label="Green avatar color"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#d97706" style="background:#d97706;" onclick="pickWelcomeProfColor(this)" aria-label="Amber avatar color"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#52525b" style="background:#52525b;" onclick="pickWelcomeProfColor(this)" aria-label="Slate avatar color"></button>
         </div>
         <div style="margin-top:20px;">
             <button type="button" id="btnWelcomeProfSubmit" class="sh-v15-btn-red" style="width:100%;" onclick="confirmWelcomeProfile()">Create Profile &amp; Continue</button>
