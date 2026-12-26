@@ -6015,6 +6015,51 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
             fake_cfg["profile"] = {"name": "Priya"}
             self.assertTrue(app.get_user_settings()["profile_onboarded"])
 
+        # 7. 4K download honesty: 32GB/64GB storage limits, check_download_options, and no silent 4K->1080p downgrade
+        self.assertEqual(app._DEFAULT_DOWNLOAD_PREFS["storage_limit_gb"], 32)
+        with mock.patch.object(app, "_load_app_config", side_effect=lambda: dict(fake_cfg)), \
+             mock.patch.object(app, "_save_app_config", side_effect=fake_save):
+            saved_64 = app.save_user_settings({"download_prefs": {"storage_limit_gb": 64}})
+            self.assertEqual(saved_64["download_prefs"]["storage_limit_gb"], 64)
+        def fake_chk(u):
+            if "ok4k" in u:
+                return {"success": True, "stream_url": "https://r2.example/4k.mkv", "compress_method": 0}
+            if "prep4k" in u:
+                return {"success": False, "error": "Mirror server (TBOX) is still preparing this file — please try another quality."}
+            return {"success": False, "error": "Only blocked external mirror (Buzz/403) is available for this quality — please try another quality."}
+        with mock.patch.object(app, "is_4k_unlocked", return_value=True), \
+             mock.patch.object(app, "_resolve_episode_cached", side_effect=fake_chk):
+            chk = app.check_download_options({"options": [
+                {"hdhub_link": "https://hdstream4u.com/file/abc", "label": "HLS"},
+                {"hdhub_link": "https://hubdrive.blog/file/ok4k", "label": "4K 2160p [12GB]"},
+                {"hdhub_link": "https://hubdrive.blog/file/prep4k", "label": "4K 2160p [15GB]"},
+                {"hdhub_link": "https://hubdrive.blog/file/dead4k", "label": "4K 2160p [16.4GB]"},
+            ]})
+        self.assertEqual(chk["results"]["https://hdstream4u.com/file/abc"]["status"], "hls")
+        self.assertEqual(chk["results"]["https://hubdrive.blog/file/ok4k"]["status"], "ready")
+        self.assertEqual(chk["results"]["https://hubdrive.blog/file/prep4k"]["status"], "preparing")
+        self.assertEqual(chk["results"]["https://hubdrive.blog/file/dead4k"]["status"], "blocked")
+
+        dl4k = {
+            "id": "dl_4k_honest",
+            "title": "DC 2026",
+            "quality_label": "4K 2160p",
+            "size_label": "16.4GB",
+            "hdhub_link": "https://hubdrive.blog/file/dead4k",
+            "fallback_links": [],
+            "fallback_qualities": [{"hdhub_link": "https://hubdrive.blog/file/ok1080", "quality_label": "1080p", "size_label": "2GB"}],
+            "stream_url": "", "seek_url": "", "base_off": 0, "sub_size": None,
+            "compress_method": 0, "backup_urls": [], "file_name": "dl_4k_honest.mkv",
+            "downloaded_bytes": 0, "total_bytes": 0, "status": "queued",
+        }
+        with mock.patch.object(app, "_get_offline_entry", side_effect=lambda _: dict(dl4k)), \
+             mock.patch.object(app, "_update_offline_entry", side_effect=lambda _, f: dl4k.update(f) or dict(dl4k)), \
+             mock.patch.object(app, "is_4k_unlocked", return_value=True), \
+             mock.patch.object(app, "_resolve_episode_cached", side_effect=fake_chk):
+            app._run_offline_download_worker("dl_4k_honest")
+        self.assertEqual(dl4k["status"], "error")
+        self.assertIn("4K download unavailable", dl4k["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

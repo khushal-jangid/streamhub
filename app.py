@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "19"
+APP_VERSION = "20"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -9822,6 +9822,151 @@ body.sh-vip-dl-locked #btnOfflineDownloadActive {
 .dl-q-pill.active, .dl-lang-pill.active {
     background: var(--accent); border-color: var(--accent); color: #fff;
 }
+/* === Minimal AMOLED Download Picker (v20) === */
+#downloadPickerModal {
+    background: #000000 !important;
+    padding: 0 !important;
+    align-items: stretch !important;
+    justify-content: center !important;
+}
+#downloadPickerModal .sh-dl-sheet {
+    width: 100%;
+    max-width: 480px;
+    height: 100%;
+    height: 100dvh;
+    margin: 0 auto;
+    background: #000000;
+    color: #f5f5f7;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+}
+.sh-dl-head {
+    position: relative;
+    padding: calc(env(safe-area-inset-top, 14px) + 14px) 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    background:
+        radial-gradient(120% 90% at 85% 15%, rgba(229,9,20,0.40), transparent 58%),
+        radial-gradient(100% 80% at 10% 10%, rgba(245,158,11,0.20), transparent 55%),
+        linear-gradient(180deg, #1b1114 0%, #0d0a0c 60%, #000000 100%);
+    flex-shrink: 0;
+    overflow: hidden;
+}
+.sh-dl-head-bg {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    opacity: 0.22; filter: blur(18px) saturate(1.2); transform: scale(1.1); pointer-events: none;
+}
+.sh-dl-head-top {
+    position: relative; z-index: 2;
+    display: flex; justify-content: space-between; align-items: center;
+}
+.sh-dl-eyebrow {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; color: #ff4f5a; text-transform: uppercase;
+}
+.sh-dl-close {
+    width: 36px; height: 36px; border-radius: 999px;
+    background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14);
+    color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.sh-dl-movie { position: relative; z-index: 2; }
+.sh-dl-title {
+    font-size: 1.72rem; font-weight: 800; letter-spacing: -0.025em; line-height: 1.1; color: #fff; margin: 0;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sh-dl-meta {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-top: 8px; font-size: 0.8rem; color: #a1a1aa; font-weight: 500;
+}
+.sh-dl-hdr-pill {
+    font-size: 0.64rem; font-weight: 800; color: #fff;
+    border: 1px solid rgba(255,255,255,0.28); padding: 2px 6px; border-radius: 5px; letter-spacing: 0.04em;
+}
+.sh-dl-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 6px 22px 10px;
+    display: flex; flex-direction: column;
+}
+.sh-dl-sec-lbl {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em; color: #71717a; text-transform: uppercase;
+    margin: 8px 0 6px;
+}
+.sh-dl-list { display: flex; flex-direction: column; }
+.sh-dl-row {
+    width: 100%; background: transparent; border: none; border-bottom: 1px solid rgba(255,255,255,0.08);
+    padding: 15px 4px; display: flex; align-items: center; gap: 13px; text-align: left;
+    cursor: pointer; color: #f4f4f5; transition: background 0.16s ease;
+}
+.sh-dl-row.active {
+    background: linear-gradient(90deg, rgba(229,9,20,0.14), rgba(229,9,20,0.02));
+    margin: 0 -10px; width: calc(100% + 20px); padding: 15px 14px;
+    border-radius: 14px; border-bottom-color: transparent;
+}
+.sh-dl-row.disabled { opacity: 0.48; }
+.sh-dl-radio {
+    width: 22px; height: 22px; border-radius: 999px; border: 2px solid #52525b;
+    flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+}
+.sh-dl-row.active .sh-dl-radio { border-color: #e50914; background: #e50914; }
+.sh-dl-radio-dot { width: 8px; height: 8px; border-radius: 999px; background: #fff; opacity: 0; }
+.sh-dl-row.active .sh-dl-radio-dot { opacity: 1; }
+.sh-dl-qmain { flex: 1; min-width: 0; }
+.sh-dl-qname {
+    font-size: 0.98rem; font-weight: 700; color: #f4f4f5; letter-spacing: -0.01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sh-dl-row.active .sh-dl-qname { color: #fff; }
+.sh-dl-qsub {
+    font-size: 0.74rem; color: #71717a; margin-top: 2px; font-weight: 500;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sh-dl-qright {
+    text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0;
+}
+.sh-dl-qsize {
+    font-size: 0.85rem; font-weight: 700; color: #e4e4e7; font-variant-numeric: tabular-nums;
+}
+.sh-dl-badge {
+    font-size: 0.65rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; letter-spacing: 0.02em;
+    background: rgba(161,161,170,0.14); color: #a1a1aa;
+}
+.sh-dl-badge.ready { background: rgba(34,197,94,0.14); color: #4ade80; }
+.sh-dl-badge.warn { background: rgba(245,158,11,0.16); color: #fbbf24; }
+.sh-dl-badge.bad { background: rgba(239,68,68,0.16); color: #fca5a5; }
+.sh-dl-audio-row {
+    margin-top: 20px; display: flex; align-items: center; gap: 12px;
+}
+.sh-dl-audio-scroll {
+    flex: 1; min-width: 0; display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px;
+    scrollbar-width: none;
+}
+.sh-dl-audio-scroll::-webkit-scrollbar { display: none; }
+.sh-dl-apill {
+    padding: 8px 13px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+    color: #a1a1aa; border: 1px solid rgba(255,255,255,0.13); background: #0a0a0c;
+    white-space: nowrap; flex-shrink: 0; cursor: pointer;
+}
+.sh-dl-apill.active { color: #fff; border-color: #e50914; background: rgba(229,9,20,0.18); }
+.sh-dl-foot {
+    padding: 12px 22px calc(env(safe-area-inset-bottom, 16px) + 18px);
+    display: flex; flex-direction: column; gap: 11px; flex-shrink: 0;
+    background: linear-gradient(180deg, rgba(0,0,0,0) 0%, #000000 28%);
+}
+.sh-dl-vbar { width: 100%; height: 4px; border-radius: 999px; background: #18181b; overflow: hidden; display: flex; }
+.sh-dl-vused { background: #52525b; height: 100%; }
+.sh-dl-vnew { background: #e50914; height: 100%; transition: width 0.2s ease; }
+.sh-dl-vault-line {
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    font-size: 0.75rem; color: #8c8c96; font-weight: 500;
+}
+.sh-dl-cta {
+    width: 100%; min-height: 54px; border-radius: 999px; border: none;
+    background: #e50914; color: #fff; font-size: 0.96rem; font-weight: 800; letter-spacing: -0.01em;
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+    box-shadow: 0 10px 28px rgba(229,9,20,0.34); cursor: pointer;
+}
+.sh-dl-cta:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
 .btn-icon-nav {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border);
@@ -13841,6 +13986,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                         <option value="4">4 GB (Balanced)</option>
                         <option value="8">8 GB</option>
                         <option value="16">16 GB</option>
+                        <option value="32">32 GB (4K Ready)</option>
+                        <option value="64">64 GB (4K Remux)</option>
                         <option value="0">Unlimited</option>
                     </select>
                 </div>
@@ -14390,40 +14537,47 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     </div>
 </div>
 
-<!-- Download Quality & Audio Language Picker Modal -->
+<!-- Download Quality & Audio Language Picker Modal (Minimal AMOLED Vault Design) -->
 <div class="modal-overlay" id="downloadPickerModal" onclick="if(event.target===this) closeDownloadPicker()" role="dialog" aria-modal="true" aria-labelledby="dlPickerTitle">
-    <div class="modal-dialog" style="max-width:500px;width:96%;text-align:left;padding:18px;">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;">
-            <div style="display:flex;gap:11px;align-items:center;min-width:0;">
-                <img id="dlPickerPoster" src="" alt="" style="width:46px;height:66px;border-radius:8px;object-fit:cover;background:var(--surface-2);display:none;flex-shrink:0;">
-                <div style="min-width:0;">
-                    <div style="font-size:0.68rem;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:0.6px;">Offline Download</div>
-                    <h2 id="dlPickerTitle" style="font-size:0.96rem;font-weight:700;color:#fff;line-height:1.25;">Movie Title</h2>
-                    <div id="dlPickerSub" style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">Low storage usage + Gallery hidden</div>
+    <div class="sh-dl-sheet">
+        <div class="sh-dl-head">
+            <img id="dlPickerPoster" class="sh-dl-head-bg" src="" alt="" style="display:none;">
+            <div class="sh-dl-head-top">
+                <span class="sh-dl-eyebrow">Private Offline Vault</span>
+                <button type="button" class="sh-dl-close" onclick="closeDownloadPicker()" aria-label="Close download picker">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="sh-dl-movie">
+                <h2 id="dlPickerTitle" class="sh-dl-title">Movie Title</h2>
+                <div class="sh-dl-meta">
+                    <span id="dlPickerSub">Hidden from Gallery</span>
+                    <span id="dlPickerBadge" class="sh-dl-hdr-pill" style="display:none;">4K HDR</span>
                 </div>
             </div>
-            <button class="btn-close-card" onclick="closeDownloadPicker()" aria-label="Close download picker">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </div>
+
+        <div class="sh-dl-body">
+            <div class="sh-dl-sec-lbl">Select Quality</div>
+            <div id="dlPickerQualities" class="sh-dl-list"></div>
+
+            <div class="sh-dl-audio-row">
+                <span class="sh-dl-sec-lbl" style="margin:0;flex-shrink:0;">Audio</span>
+                <div id="dlPickerLangs" class="sh-dl-audio-scroll"></div>
+            </div>
+        </div>
+
+        <div class="sh-dl-foot">
+            <div class="sh-dl-vbar"><div id="dlPickerBarUsed" class="sh-dl-vused" style="width:0%;"></div><div id="dlPickerBarNew" class="sh-dl-vnew" style="width:0%;"></div></div>
+            <div class="sh-dl-vault-line">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span id="dlPickerStorageHint">Hidden from Gallery &bull; Private App Storage</span>
+            </div>
+            <button type="button" id="btnStartDownloadConfirm" class="sh-dl-cta" onclick="confirmStartDownload()">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span id="dlPickerCtaLabel">Download Movie</span>
             </button>
         </div>
-
-        <div style="margin-bottom:12px;">
-            <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);margin-bottom:7px;">1. Select Video Quality (480p/720p saves space)</div>
-            <div id="dlPickerQualities" style="display:flex;flex-direction:column;gap:7px;max-height:210px;overflow-y:auto;"></div>
-        </div>
-
-        <div style="margin-bottom:14px;">
-            <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);margin-bottom:7px;">2. Preferred Audio Language</div>
-            <div id="dlPickerLangs" style="display:flex;gap:7px;flex-wrap:wrap;"></div>
-        </div>
-
-        <div id="dlPickerStorageHint" style="font-size:0.73rem;color:var(--text-muted);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-bottom:12px;">
-            Saves inside private app storage only • Auto-cleans when watched
-        </div>
-
-        <button type="button" id="btnStartDownloadConfirm" class="vlc-banner" style="min-height:44px;font-size:0.9rem;justify-content:center;" onclick="confirmStartDownload()">
-            Start Private Download
-        </button>
     </div>
 </div>
 
@@ -14795,8 +14949,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     let userSettingsState = {
         profile: { name: "StreamHub User", avatar: "film", preferred_language: "Auto" },
         theme: "netflix",
-        download_prefs: { storage_limit_gb: 16, auto_delete_watched: true, auto_expire_days: 7, default_quality: "720p" },
-        storage: { used_bytes: 0, limit_gb: 16, limit_bytes: 17179869184, active_count: 0, completed_count: 0, paused_count: 0, total_count: 0 }
+        download_prefs: { storage_limit_gb: 32, auto_delete_watched: true, auto_expire_days: 7, default_quality: "720p" },
+        storage: { used_bytes: 0, limit_gb: 32, limit_bytes: 34359738368, active_count: 0, completed_count: 0, paused_count: 0, total_count: 0 }
     };
     let startupPopupShownForVer = "";
     let deferredUpdatePopupData = null;
@@ -20891,10 +21045,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     function _inferQualityTag(text) {
         const t = String(text || '');
         let res = 'HD';
-        if (/2160p|4k|uhd/i.test(t)) res = '4K 2160p';
+        if (/(?:2160p|uhd)/i.test(t) || (/\b4k\b/i.test(t) && !/(?:1080p|720p|480p|ds4k)/i.test(t))) res = '4K 2160p';
         else if (/1080p/i.test(t)) res = '1080p';
         else if (/720p/i.test(t)) res = '720p';
         else if (/480p/i.test(t)) res = '480p';
+        else if (/\b4k\b|ds4k/i.test(t)) res = '4K 2160p';
         const mSz = t.match(/(\d+(?:\.\d+)?\s*(?:GB|MB))/i);
         return { res, size: mSz ? mSz[1].toUpperCase() : '' };
     }
@@ -20953,22 +21108,59 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 
         const titleEl = document.getElementById('dlPickerTitle');
         if (titleEl) titleEl.textContent = dlPickerState.ep_label ? `${dlPickerState.title} • ${dlPickerState.ep_label}` : dlPickerState.title;
+        const subEl = document.getElementById('dlPickerSub');
+        if (subEl) {
+            const yrM = String((cfg && cfg.year) || (currentMovieMeta && currentMovieMeta.year) || '').match(/\b(19\d{2}|20\d{2})\b/);
+            subEl.textContent = yrM ? `${yrM[1]} • Hidden from Gallery` : 'Hidden from Gallery • Private Vault';
+        }
+        const badgeEl = document.getElementById('dlPickerBadge');
+        if (badgeEl) {
+            const has4kOpt = options.some(o => _is4kText(o.label) && !_hasHdNon4kText(o.label));
+            badgeEl.textContent = has4kOpt ? '4K HDR' : 'FULL HD';
+            badgeEl.style.display = 'inline-block';
+        }
         const pImg = document.getElementById('dlPickerPoster');
         if (pImg) {
             if (dlPickerState.poster) { pImg.src = dlPickerState.poster; pImg.style.display = 'block'; }
             else pImg.style.display = 'none';
         }
         renderDownloadPickerChoices();
-
-        const st = userSettingsState.storage || {};
-        const dp = userSettingsState.download_prefs || {};
-        const limLabel = Number(dp.storage_limit_gb) > 0 ? `${dp.storage_limit_gb} GB` : 'Unlimited';
-        const hintEl = document.getElementById('dlPickerStorageHint');
-        if (hintEl) {
-            hintEl.textContent = `Private App Storage: ${fmtBytes(st.used_bytes || 0)} / ${limLabel} used • Hidden from Gallery/Files${dp.auto_delete_watched ? ' • Auto-delete after watching' : ''}`;
-        }
         const ov = document.getElementById('downloadPickerModal');
         if (ov) ov.classList.add('open');
+        _probeDownloadPickerOptions();
+    }
+
+    let _dlProbeToken = 0;
+    async function _probeDownloadPickerOptions() {
+        const tok = ++_dlProbeToken;
+        const opts = (dlPickerState && Array.isArray(dlPickerState.options)) ? dlPickerState.options : [];
+        if (!opts.length) return;
+        opts.forEach(o => { if (o && o.hdhub_link && !o._probeStatus) o._probeStatus = 'checking'; });
+        renderDownloadPickerChoices();
+        try {
+            const resp = await fetch('/api/downloads/check_options', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    options: opts.map(o => ({
+                        hdhub_link: o.hdhub_link || '',
+                        fallback_links: Array.isArray(o.fallback_links) ? o.fallback_links : [],
+                        label: o.label || '',
+                        size_label: o.size_label || ''
+                    }))
+                })
+            });
+            const data = await resp.json();
+            if (tok !== _dlProbeToken || !data || !data.results) return;
+            opts.forEach(o => {
+                const st = data.results[o.hdhub_link || ''];
+                if (st) {
+                    o._probeStatus = st.status || 'error';
+                    o._probeMsg = st.msg || '';
+                }
+            });
+            renderDownloadPickerChoices();
+        } catch (e) {}
     }
 
     function closeDownloadPicker() {
@@ -20976,25 +21168,80 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         _closeDialogAnimated(ov, () => setTimeout(_flushDeferredUpdatePopup, 120));
     }
 
+    function _formatDlRowMeta(opt, tag) {
+        const raw = String(opt.label || '');
+        const resName = /4k|2160p/i.test(tag.res)
+            ? (/remux/i.test(raw) ? '4K Remux' : (/hdr|dv/i.test(raw) ? '4K 2160p HDR' : '4K 2160p UHD'))
+            : (/1080p/i.test(tag.res) ? '1080p Full HD' : (/720p/i.test(tag.res) ? '720p HD' : (/480p/i.test(tag.res) ? '480p' : (tag.res || 'HD'))));
+        const codec = /10[\s-]*bit/i.test(raw) ? '10-Bit HEVC' : (/hevc|x265|h\.?265/i.test(raw) ? 'HEVC' : (/x264|h\.?264/i.test(raw) ? 'x264' : (/remux/i.test(raw) ? 'Remux' : 'WEB-DL')));
+        const desc = /480p/i.test(tag.res) ? 'Saver data' : (/720p/i.test(tag.res) ? 'Balanced' : (/1080p/i.test(tag.res) ? 'Crisp' : 'Direct'));
+        return { resName, subLine: `${codec} • ${desc}` };
+    }
+
     function renderDownloadPickerChoices() {
         const qWrap = document.getElementById('dlPickerQualities');
         const lWrap = document.getElementById('dlPickerLangs');
+        const limGb = Number((userSettingsState && userSettingsState.download_prefs && userSettingsState.download_prefs.storage_limit_gb) || 0);
+        const usedGb = Number(((userSettingsState && userSettingsState.storage && userSettingsState.storage.used_bytes) || 0) / (1024 ** 3));
+        const _estOptGb = (o, t) => {
+            const m = String((o && (o.size_label || t.size || o.label)) || '').match(/(\d+(?:\.\d+)?)\s*(GB|MB)/i);
+            return m ? (m[2].toUpperCase() === 'GB' ? parseFloat(m[1]) : parseFloat(m[1]) / 1024) : 0;
+        };
+
         if (qWrap) {
             qWrap.innerHTML = '';
             dlPickerState.options.forEach((opt, i) => {
                 const tag = _inferQualityTag(opt.label);
+                const meta = _formatDlRowMeta(opt, tag);
                 const is4kOpt = _is4kText(opt.label) && !_hasHdNon4kText(opt.label);
                 const locked4kOpt = Boolean(vipState.active && !vipState.allow_4k && is4kOpt);
+                const estGb = _estOptGb(opt, tag);
+                const overLimit = (limGb > 0 && (usedGb + estGb) > limGb);
+                const isDisabled = !locked4kOpt && (opt._probeStatus === 'blocked' || opt._probeStatus === 'hls' || opt._probeStatus === 'zip');
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = 'dl-q-pill' + (i === dlPickerState.selectedIdx ? ' active' : '');
-                btn.style.cssText = 'text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;';
-                const hintTag = /480p/i.test(tag.res) ? 'Low Size' : (/720p/i.test(tag.res) ? 'Balanced HD' : '');
-                const szText = locked4kOpt ? 'LOCKED (6M+ Plan)' : (opt.size_label || tag.size || hintTag || 'Direct');
-                btn.innerHTML = `<span style="font-weight:800;overflow:hidden;text-overflow:ellipsis;">${esc(opt.label)}</span><span style="font-size:0.72rem;opacity:0.9;white-space:nowrap;${locked4kOpt ? 'color:#fde047;font-weight:800;' : ''}">${esc(szText)}</span>`;
+                btn.className = 'sh-dl-row' + (i === dlPickerState.selectedIdx ? ' active' : '') + (isDisabled ? ' disabled' : '');
+
+                let subLine = meta.subLine;
+                let badgeTxt = 'Ready';
+                let badgeCls = 'ready';
+                if (locked4kOpt) {
+                    subLine = 'Requires 6 Months or 1 Year Plan';
+                    badgeTxt = '6M+ Plan';
+                    badgeCls = 'warn';
+                } else if (opt._probeStatus === 'checking') {
+                    badgeTxt = 'Checking';
+                    badgeCls = '';
+                } else if (opt._probeStatus === 'blocked') {
+                    subLine = 'Blocked or offline mirror';
+                    badgeTxt = 'No Direct Link';
+                    badgeCls = 'warn';
+                } else if (opt._probeStatus === 'preparing') {
+                    subLine = 'Server encoding file';
+                    badgeTxt = 'Preparing';
+                    badgeCls = 'warn';
+                } else if (opt._probeStatus === 'hls') {
+                    subLine = 'Adaptive stream only';
+                    badgeTxt = 'Stream Only';
+                    badgeCls = 'warn';
+                } else if (opt._probeStatus === 'zip') {
+                    subLine = 'Compressed archive';
+                    badgeTxt = 'No Resume';
+                    badgeCls = 'warn';
+                } else if (overLimit) {
+                    subLine = `Needs ${estGb.toFixed(1)} GB (cap ${limGb} GB)`;
+                    badgeTxt = 'Over Limit';
+                    badgeCls = 'bad';
+                } else if (opt._probeStatus === 'ready') {
+                    badgeTxt = 'Ready';
+                    badgeCls = 'ready';
+                }
+                const szText = opt.size_label || tag.size || (estGb > 0 ? `${estGb.toFixed(1)} GB` : '—');
+                btn.innerHTML = `<span class="sh-dl-radio"><span class="sh-dl-radio-dot"></span></span><span class="sh-dl-qmain"><span class="sh-dl-qname" style="display:block;">${esc(meta.resName)}</span><span class="sh-dl-qsub" style="display:block;">${esc(subLine)}</span></span><span class="sh-dl-qright"><span class="sh-dl-qsize">${esc(szText)}</span><span class="sh-dl-badge ${badgeCls}">${esc(badgeTxt)}</span></span>`;
                 btn.onclick = () => {
                     if (locked4kOpt) { closeDownloadPicker(); window.openVipUnlockModal(false, '4k'); return; }
-                    dlPickerState.selectedIdx = i; renderDownloadPickerChoices();
+                    dlPickerState.selectedIdx = i;
+                    renderDownloadPickerChoices();
                 };
                 qWrap.appendChild(btn);
             });
@@ -21011,8 +21258,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             langs.forEach(lg => {
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = 'dl-lang-pill' + (dlPickerState.selectedLang === lg ? ' active' : '');
-                btn.textContent = lg === 'Auto' ? 'Auto (Default)' : lg;
+                btn.className = 'sh-dl-apill' + (dlPickerState.selectedLang === lg ? ' active' : '');
+                btn.textContent = lg === 'Auto' ? 'Auto' : lg;
                 btn.onclick = () => {
                     dlPickerState.selectedLang = lg;
                     if (lg !== 'Auto' && dlPickerState.options.length > 1) {
@@ -21039,11 +21286,40 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 lWrap.appendChild(btn);
             });
         }
+        // Sync dynamic storage bar, vault line & CTA button label
+        const selOptCur = dlPickerState.options[dlPickerState.selectedIdx] || {};
+        const selTagCur = _inferQualityTag(selOptCur.label || '');
+        const selMetaCur = _formatDlRowMeta(selOptCur, selTagCur);
+        const selGbCur = _estOptGb(selOptCur, selTagCur);
+        const barUsed = document.getElementById('dlPickerBarUsed');
+        const barNew = document.getElementById('dlPickerBarNew');
+        const hintEl = document.getElementById('dlPickerStorageHint');
+        if (limGb > 0) {
+            if (barUsed) barUsed.style.width = `${Math.min(100, (usedGb / limGb) * 100)}%`;
+            if (barNew) barNew.style.width = `${Math.min(Math.max(0, 100 - (usedGb / limGb) * 100), (selGbCur / limGb) * 100)}%`;
+            const freeGb = Math.max(0, limGb - usedGb);
+            if (hintEl) hintEl.innerHTML = `Hidden from Gallery &bull; <strong style="color:#e4e4e7;">${freeGb.toFixed(1)} GB</strong> free of ${limGb} GB`;
+        } else {
+            if (barUsed) barUsed.style.width = usedGb > 0 ? '18%' : '0%';
+            if (barNew) barNew.style.width = selGbCur > 0 ? '26%' : '0%';
+            if (hintEl) hintEl.innerHTML = `Hidden from Gallery &bull; <strong style="color:#e4e4e7;">${usedGb.toFixed(1)} GB</strong> used &bull; Unlimited cap`;
+        }
+        const ctaBtn = document.getElementById('btnStartDownloadConfirm');
+        const ctaLbl = document.getElementById('dlPickerCtaLabel');
+        const szCta = selOptCur.size_label || selTagCur.size || '';
+        const blockedSel = selOptCur._probeStatus === 'blocked' || selOptCur._probeStatus === 'preparing' || selOptCur._probeStatus === 'hls' || selOptCur._probeStatus === 'zip';
+        if (ctaLbl) {
+            ctaLbl.textContent = blockedSel ? 'Mirror Unavailable' : (`Download ${selMetaCur.resName.replace(' Full HD', '').replace(' 2160p', '')}` + (szCta ? ` • ${szCta}` : ''));
+        }
+        if (ctaBtn) ctaBtn.disabled = Boolean(blockedSel);
     }
 
     function openDownloadPickerFromDetails() {
-        const list = (currentDetailsQualities && currentDetailsQualities.length)
-            ? currentDetailsQualities.map(q => ({
+        const allQuals = (currentDetailsQualities && currentDetailsQualities.length) ? currentDetailsQualities : [];
+        const directQuals = allQuals.filter(q => !/hdstream4u\.com|\.m3u8/i.test(String((q && q.link) || '')));
+        const useQuals = directQuals.length ? directQuals : allQuals;
+        const list = useQuals.length
+            ? useQuals.map(q => ({
                 label: q.title,
                 hdhub_link: q.link,
                 fallback_links: Array.isArray(q.fallback_links) ? q.fallback_links : [],
@@ -21229,8 +21505,14 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     async function confirmStartDownload() {
         const opt = dlPickerState.options[dlPickerState.selectedIdx];
         if (!opt) return;
+        if (opt._probeStatus === 'blocked' || opt._probeStatus === 'preparing' || opt._probeStatus === 'hls' || opt._probeStatus === 'zip') {
+            showToast(opt._probeMsg || 'This mirror cannot be downloaded right now — choose another quality.', 'err');
+            return;
+        }
         const btn = document.getElementById('btnStartDownloadConfirm');
-        if (btn) { btn.disabled = true; btn.textContent = 'Starting download...'; }
+        const lblStart = document.getElementById('dlPickerCtaLabel');
+        if (btn) btn.disabled = true;
+        if (lblStart) lblStart.textContent = 'Starting download...';
         try {
             const payload = {
                 title: dlPickerState.title,
@@ -21288,7 +21570,17 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         } catch (e) {
             showToast('Download request error: ' + e.message, 'err');
         } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Start Private Download'; }
+            if (btn) {
+                btn.disabled = false;
+                const lblEl = document.getElementById('dlPickerCtaLabel');
+                if (lblEl) {
+                    const curO = dlPickerState.options[dlPickerState.selectedIdx] || {};
+                    const curT = _inferQualityTag(curO.label || '');
+                    const curM = _formatDlRowMeta(curO, curT);
+                    const szC = curO.size_label || curT.size || '';
+                    lblEl.textContent = `Download ${curM.resName.replace(' Full HD', '').replace(' 2160p', '')}` + (szC ? ` • ${szC}` : '');
+                }
+            }
         }
     }
 
@@ -25469,6 +25761,14 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._json({"success": False, "error": str(e)}, status=500)
             return
 
+        if self.path == '/api/downloads/check_options':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                self._json(check_download_options(body))
+            except Exception as e:
+                self._json({"success": False, "error": str(e), "results": {}}, status=500)
+            return
+
         if self.path == '/api/downloads/start':
             try:
                 body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
@@ -26921,7 +27221,7 @@ _DEFAULT_PROFILES_LIST = [
     {"id": "kids", "name": "Kids", "is_kids": True, "color": "#27272a"},
 ]
 _DEFAULT_DOWNLOAD_PREFS = {
-    "storage_limit_gb": 16,      # 2, 4, 8, 16, or 0 for Unlimited
+    "storage_limit_gb": 32,      # 2, 4, 8, 16, 32, 64, or 0 for Unlimited
     "auto_delete_watched": True, # Clean up automatically once watched (>=95%)
     "auto_expire_days": 7,       # 7, 14, 30, or 0 for Never
     "default_quality": "720p",   # 480p, 720p, 1080p, ask (Offline downloads)
@@ -28757,7 +29057,7 @@ def get_user_settings():
         dp = cfg["download_prefs"]
         try:
             lim = int(dp.get("storage_limit_gb", prefs["storage_limit_gb"]))
-            if lim in (0, 2, 4, 8, 16):
+            if lim in (0, 2, 4, 8, 16, 32, 64):
                 prefs["storage_limit_gb"] = lim
         except Exception:
             pass
@@ -28975,7 +29275,7 @@ def save_user_settings(body):
         if "storage_limit_gb" in d_in:
             try:
                 lim = int(d_in["storage_limit_gb"])
-                if lim in (0, 2, 4, 8, 16):
+                if lim in (0, 2, 4, 8, 16, 32, 64):
                     dp["storage_limit_gb"] = lim
             except Exception:
                 pass
@@ -29383,6 +29683,8 @@ def _run_offline_download_worker(dl_id):
 
         if not stream_url and hdhub_link:
             allow_4k_dl = is_4k_unlocked()
+            orig_q_lbl = str(entry.get("quality_label") or "")
+            explicit_4k_dl = _is_4k_marker(orig_q_lbl) and not re.search(r'(?:1080p|720p|480p)', orig_q_lbl, re.I)
             dl_cands = []
             seen_dl_cands = set()
 
@@ -29392,20 +29694,29 @@ def _run_offline_download_worker(dl_id):
                     return
                 if 'hdstream4u' in lu.lower() or '.m3u8' in lu.lower():
                     return
-                if not allow_4k_dl and _is_4k_marker(f"{q_lbl} {sz_lbl}"):
+                opt_is_4k = _is_4k_marker(f"{q_lbl} {sz_lbl}") and not re.search(r'(?:1080p|720p|480p)', str(q_lbl or ''), re.I)
+                if not allow_4k_dl and opt_is_4k:
                     return
                 seen_dl_cands.add(lu)
                 dl_cands.append((lu, str(q_lbl or ''), str(sz_lbl or '')))
 
-            _push_dl_cand(hdhub_link, entry.get("quality_label", ""), entry.get("size_label", ""))
+            _push_dl_cand(hdhub_link, orig_q_lbl, entry.get("size_label", ""))
             for fb_u in (entry.get("fallback_links") or []):
-                _push_dl_cand(fb_u, entry.get("quality_label", ""), entry.get("size_label", ""))
+                _push_dl_cand(fb_u, orig_q_lbl, entry.get("size_label", ""))
             fb_quals = [fq for fq in (entry.get("fallback_qualities") or []) if isinstance(fq, dict)]
-            # Prefer non-4K direct HD qualities before 4K fallbacks to avoid huge surprise downloads
-            fb_quals.sort(key=lambda fq: (
-                1 if _is_4k_marker(f"{fq.get('quality_label', '')} {fq.get('size_label', '')}") else 0,
-                0 if '1080' in str(fq.get('quality_label', '')) else (1 if '720' in str(fq.get('quality_label', '')) else 2)
-            ))
+            if explicit_4k_dl:
+                # Never silently downgrade an explicit 4K download to 1080p; try sibling 4K mirrors only
+                fb_quals = [
+                    fq for fq in fb_quals
+                    if _is_4k_marker(f"{fq.get('quality_label', '')} {fq.get('size_label', '')}")
+                    and not re.search(r'(?:1080p|720p|480p)', str(fq.get('quality_label', '')), re.I)
+                ]
+            else:
+                # Prefer non-4K direct HD qualities before 4K fallbacks to avoid huge surprise downloads
+                fb_quals.sort(key=lambda fq: (
+                    1 if (_is_4k_marker(f"{fq.get('quality_label', '')} {fq.get('size_label', '')}") and not re.search(r'(?:1080p|720p|480p)', str(fq.get('quality_label', '')), re.I)) else 0,
+                    0 if '1080' in str(fq.get('quality_label', '')) else (1 if '720' in str(fq.get('quality_label', '')) else 2)
+                ))
             for fq in fb_quals:
                 _push_dl_cand(fq.get("hdhub_link"), fq.get("quality_label", ""), fq.get("size_label", ""))
                 for fbu in (fq.get("fallback_links") or []):
@@ -29414,7 +29725,7 @@ def _run_offline_download_worker(dl_id):
             res = None
             win_cand = None
             last_dl_err = ""
-            for c_lnk, c_qlbl, c_szlbl in (dl_cands or [(hdhub_link, entry.get("quality_label", ""), entry.get("size_label", ""))]):
+            for c_lnk, c_qlbl, c_szlbl in (dl_cands or [(hdhub_link, orig_q_lbl, entry.get("size_label", ""))]):
                 r_try = _resolve_episode_cached(c_lnk) or resolve_hubcloud(c_lnk)
                 if not r_try or not r_try.get("success"):
                     last_dl_err = (r_try or {}).get("error") or last_dl_err
@@ -29423,15 +29734,19 @@ def _run_offline_download_worker(dl_id):
                 t_su = str(r_try.get("stream_url") or "")
                 is_bad_dl = (not t_su or '.m3u8' in t_su or 'hdstream4u' in t_su or t_cm == 8)
                 if is_bad_dl and not (r_try.get("is_zip") and r_try.get("zip_entries") and not entry.get("sub_size")):
-                    last_dl_err = "Selected mirror is HLS or compressed ZIP; trying another quality"
+                    last_dl_err = "Selected mirror is HLS or compressed ZIP; trying another mirror"
                     continue
                 res = r_try
                 win_cand = (c_lnk, c_qlbl, c_szlbl)
                 break
             if not res or not res.get("success"):
+                fail_msg = (
+                    f"4K download unavailable ({last_dl_err or 'mirror offline'}) — try 1080p or another quality."
+                    if explicit_4k_dl else (last_dl_err or "Download link could not be resolved")
+                )
                 _update_offline_entry(dl_id, {
                     "status": "error",
-                    "error": last_dl_err or "Download link could not be resolved"
+                    "error": fail_msg
                 })
                 return
             cm = int(res.get("compress_method", 0) or 0)
@@ -29945,6 +30260,52 @@ def list_offline_downloads():
         "prefs": cfg["download_prefs"],
     }
 
+def check_download_options(body):
+    """Checks candidate download options in parallel and caches successful resolves for instant start."""
+    opts = (body or {}).get("options") if isinstance(body, dict) else []
+    opts = [o for o in (opts or []) if isinstance(o, dict)][:10]
+    if not opts:
+        return {"success": True, "results": {}}
+    allow_4k = is_4k_unlocked()
+
+    def _check_one(opt):
+        lnk = str(opt.get("hdhub_link") or "").strip()
+        if not lnk:
+            return lnk, {"status": "blocked", "msg": "Missing mirror link"}
+        if "hdstream4u" in lnk.lower() or ".m3u8" in lnk.lower():
+            return lnk, {"status": "hls", "msg": "Stream Only (HLS cannot be downloaded)"}
+        lbl = f"{opt.get('label', '')} {opt.get('size_label', '')}"
+        is_true_4k = _is_4k_marker(lbl) and not re.search(r'(?:1080p|720p|480p)', lbl, re.I)
+        if not allow_4k and is_true_4k:
+            return lnk, {"status": "locked", "msg": "4K requires 6M+ VIP Plan"}
+        cands = [lnk] + [str(u).strip() for u in (opt.get("fallback_links") or []) if str(u or "").strip()]
+        last_err = ""
+        for cu in dict.fromkeys(cands):
+            r = _resolve_episode_cached(cu)
+            if r and r.get("success") and r.get("stream_url"):
+                cm_v = int(r.get("compress_method", 0) or 0)
+                su_v = str(r.get("stream_url") or "")
+                if ".m3u8" in su_v or "hdstream4u" in su_v:
+                    last_err = "Stream Only (HLS)"
+                    continue
+                if cm_v == 8 and not r.get("zip_entries"):
+                    return lnk, {"status": "zip", "msg": "Compressed ZIP (method 8) — choose another quality"}
+                return lnk, {"status": "ready", "msg": "Direct download ready"}
+            last_err = str((r or {}).get("error") or last_err)
+        low_e = last_err.lower()
+        if "preparing" in low_e or "tbox" in low_e:
+            return lnk, {"status": "preparing", "msg": last_err}
+        if "hls" in low_e:
+            return lnk, {"status": "hls", "msg": last_err}
+        return lnk, {"status": "blocked", "msg": last_err or "Mirror offline or blocked — try another quality"}
+
+    results = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(opts))) as ex:
+        for lnk_k, info_v in ex.map(_check_one, opts):
+            if lnk_k:
+                results[lnk_k] = info_v
+    return {"success": True, "results": results}
+
 def start_offline_download(body):
     ok_vip, vip_err = _require_vip_or_error()
     if not ok_vip:
@@ -29962,7 +30323,7 @@ def start_offline_download(body):
 
     title = str(body.get("title") or "StreamHub Movie").strip()
     quality_label = str(body.get("quality_label") or "720p HD").strip()
-    if not is_4k_unlocked() and _is_4k_marker(f"{quality_label} {body.get('size_label', '')}"):
+    if not is_4k_unlocked() and _is_4k_marker(f"{quality_label} {body.get('size_label', '')}") and not re.search(r'(?:1080p|720p|480p)', quality_label, re.I):
         msg4k = "4K Offline Downloads require a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan."
         return {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
     language = str(body.get("language") or get_user_settings()["profile"].get("preferred_language") or "Auto").strip()

@@ -1,15 +1,15 @@
 {
-    "version":  "19",
-    "apk_version":  "19",
+    "version":  "20",
+    "apk_version":  "20",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v19/StreamHub.apk",
-    "apk_sha256":  "a812eb27e06374730e77abf21948990acd8d0afc70d1ab8ba3fecda6432ef16a",
-    "apk_size_bytes":  82407479,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v19/streamhub_app.py",
-    "py_sha256":  "c9c6ecbe49d5f7bc564885a4d3f1a5d4b859d927c8de236dd0a64095127a9851",
-    "min_apk_version_code":  69,
-    "notes":  "Wired player settings (auto-play next, auto-skip intro, Wi-Fi-only 4K warning, auto mirror switch, auto-load subtitles, dialogue boost, night norm, subtitle size/color, max rating filter), fixed per-profile watch history clear, dropped throttled \u003c80KB/s HTTP sockets, replaced WebView confirm/prompt dialogs with in-app sheets, fixed PlayerActivity audio focus leak, hardened WebView, and updated version labels and website fallbacks."
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v20/StreamHub.apk",
+    "apk_sha256":  "1a8491113c3afbba337c86aa05ae7be0d533395e5af0cc24336e6e7779a79822",
+    "apk_size_bytes":  82413159,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v20/streamhub_app.py",
+    "py_sha256":  "cf76bd521c8899c1c8447f30d3ac05150e0050fc4b6e4028c8e524c2e46804ab",
+    "min_apk_version_code":  70,
+    "notes":  "New Minimal AMOLED Offline Download Picker UI (radio rows, live Ready/Preparing/No Direct Link badges, audio pills, segmented vault bar, dynamic Download CTA), 32GB default + 64GB storage limits for 4K downloads, live /api/downloads/check_options probe, HLS filtering, 1080p DS4K tag fix, and strict 4K download error reporting instead of silent downgrade."
 }
