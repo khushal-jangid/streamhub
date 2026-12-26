@@ -1,15 +1,15 @@
 {
-    "version":  "23",
-    "apk_version":  "23",
+    "version":  "24",
+    "apk_version":  "24",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v23/StreamHub.apk",
-    "apk_sha256":  "116a988b7e9d30f2cb408a23f90ea89472e6f960feab0df5344d1a7a286c53ac",
-    "apk_size_bytes":  82420859,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v23/streamhub_app.py",
-    "py_sha256":  "94524c119acaed1800320dc69eb47c5672d8c25b9e28f5ed2dd1b76fe71f3d88",
-    "min_apk_version_code":  71,
-    "notes":  "New For You Home UI (3-poster peek hero carousel, quick tabs \u0026 3-col Fresh Tonight grid), Motion Starting Screen (3-poster Netflix-style live showcase with Ken Burns zoom), Compact Jump Back In Cards (Inline red progress bars \u0026 fast resume), Fixed Android Launch Motion (Shows live latest movies on cold start)"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v24/StreamHub.apk",
+    "apk_sha256":  "351492448db190ed890b2196872c1efa7b2a3fdf40588aec23ae802cd6724483",
+    "apk_size_bytes":  82868483,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v24/streamhub_app.py",
+    "py_sha256":  "ad0a6e9b15223667ded08a0188499734a56a29cfcfd4461852728f646c2d6985",
+    "min_apk_version_code":  74,
+    "notes":  "Native Motion Starting Screen (Replaced old loading spinner with 3-poster gliding carousel \u0026 Ken Burns zoom), Live Poster Auto-Sync (Caches latest movies for next launch splash), Zero Double Splash (Smooth fade straight into For You Home UI)"
 }

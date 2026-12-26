@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "23"
+APP_VERSION = "24"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -15680,6 +15680,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         }));
         if (!clean.length) return;
         _saveIntroShowcaseCache(clean);
+        try {
+            if (window.StreamHubAndroid && typeof window.StreamHubAndroid.cacheSplashPosters === 'function') {
+                window.StreamHubAndroid.cacheSplashPosters(JSON.stringify(clean.slice(0, 5)));
+            }
+        } catch (e) {}
         const el = document.getElementById('introSplash');
         if (el && !el.classList.contains('hide')) {
             _introItems = clean;
@@ -16344,10 +16349,15 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     });
 
     window.addEventListener('DOMContentLoaded', () => {
-        _startIntroMotion();
-        const isFirstUser = (() => { try { return localStorage.getItem('sh_profile_onboarded') !== '1'; } catch (e) { return false; } })();
-        if (!isFirstUser) {
-            setTimeout(dismissIntro, 3200);
+        const hasNativeSp = Boolean(window.StreamHubAndroid && typeof window.StreamHubAndroid.hasNativeSplash === 'function' && window.StreamHubAndroid.hasNativeSplash());
+        if (hasNativeSp) {
+            dismissIntro();
+        } else {
+            _startIntroMotion();
+            const isFirstUser = (() => { try { return localStorage.getItem('sh_profile_onboarded') !== '1'; } catch (e) { return false; } })();
+            if (!isFirstUser) {
+                setTimeout(dismissIntro, 3200);
+            }
         }
         const _inStage = document.getElementById('introShowcaseStage');
         if (_inStage) {
