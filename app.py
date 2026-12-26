@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "18"
+APP_VERSION = "19"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -581,7 +581,7 @@ class _PooledHTTPResponse:
             rx_dt = max(0.001, time.monotonic() - self._rx_t0)
             rate = self._rx_bytes / rx_dt
             throttled = (
-                (self._rx_bytes >= 65536 and rx_dt >= 1.0 and rate < 45_000.0)
+                (self._rx_bytes >= 65536 and rx_dt >= 0.35 and rate < 80_000.0)
                 or (rx_dt >= 4.0 and rate < 60_000.0)
             )
             reusable = bool(
@@ -8636,10 +8636,21 @@ PHONE_PLAY_PAGE = r"""<!DOCTYPE html>
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(FULL_URL)
         .then(() => showToast('Stream Link copied — paste in VLC New Stream'))
-        .catch(() => prompt('Copy link for VLC Network Stream:', FULL_URL));
+        .catch(() => _legacyCopy(FULL_URL, 'Stream Link copied — paste in VLC New Stream'));
     } else {
-      prompt('Copy link for VLC Network Stream:', FULL_URL);
+      _legacyCopy(FULL_URL, 'Stream Link copied — paste in VLC New Stream');
     }
+  }
+  function _legacyCopy(txt, msg) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:-9999px;opacity:0;';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      showToast(ok ? msg : 'Could not copy automatically');
+    } catch (e) { showToast('Could not copy automatically'); }
   }
 </script>
 </body>
@@ -13301,7 +13312,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 <span class="sh-v15-av-sm" id="settingsHeadAvatar">U</span>
                 <div style="flex:1;min-width:0;text-align:left;">
                     <div id="settingsProfileName" style="font-size:0.96rem;font-weight:600;color:#f4f4f5;">User</div>
-                    <div id="settingsHeadSub" style="font-size:0.78rem;color:#9a9aa2;margin-top:3px;">Active profile &bull; StreamHub v15</div>
+                    <div id="settingsHeadSub" style="font-size:0.78rem;color:#9a9aa2;margin-top:3px;">Active profile &bull; StreamHub v18</div>
                 </div>
                 <span class="sh-v14-chev">&#8250;</span>
             </button>
@@ -13409,7 +13420,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             </div>
 
             <button type="button" class="sh-v14-signout" onclick="confirmSignOutSession()">Sign Out</button>
-            <div class="sh-v14-footer-ver">StreamHub v15 &bull; Android</div>
+            <div class="sh-v14-footer-ver" id="settingsFooterVer">StreamHub v18 &bull; Android</div>
         </div>
     </div>
 </div>
@@ -16039,6 +16050,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             if (smartFilters.imdb7) {
                 const ri = ratingsMap[m.permalink] || (m.imdb_id ? ratingsMap[m.imdb_id] : null);
                 if (!ri || !ri.rating || Number(ri.rating) < 7.0) return false;
+            }
+            const curProfSafe = (typeof _v14Profiles !== 'undefined' && Array.isArray(_v14Profiles)) ? _v14Profiles.find(x => x && x.id === (typeof _v14ActiveProfileId === 'string' ? _v14ActiveProfileId : 'main')) : null;
+            const maxRatSafe = (typeof _v13Alerts !== 'undefined' && _v13Alerts && _v13Alerts.max_rating) || 'UA16';
+            if ((curProfSafe && curProfSafe.is_kids) || maxRatSafe !== 'A18') {
+                if (/(\[18\+\]|\b18\+\b|\bullu\b|\baltbalaji\b|\bkooku\b|\bprimeshots\b|\buncut\s*adult\b|\bxxx\b|\berotic\b)/i.test(hay)) return false;
             }
             return true;
         });
@@ -20845,7 +20861,15 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     async function clearAllOfflineDownloads() {
-        if (!confirm('Delete all offline downloaded movies?')) return;
+        if (typeof openV15Sheet === 'function' && document.getElementById('confirmClearDlSheet')) {
+            openV15Sheet('confirmClearDlSheet');
+            return;
+        }
+        await doClearAllOfflineDownloadsNow();
+    }
+
+    async function doClearAllOfflineDownloadsNow() {
+        if (typeof closeV15Sheet === 'function') closeV15Sheet('confirmClearDlSheet');
         try {
             const resp = await fetch('/api/downloads/action', {
                 method: 'POST',
@@ -22360,10 +22384,25 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function copyTextFallback(text, okMsg) {
+        const legacy = () => {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = String(text || '');
+                ta.setAttribute('readonly', '');
+                ta.style.cssText = 'position:fixed;top:-9999px;opacity:0;';
+                document.body.appendChild(ta);
+                ta.select();
+                const copied = document.execCommand('copy');
+                ta.remove();
+                showToast(copied ? okMsg : 'Copy unavailable on this browser', copied ? 'ok' : 'err');
+            } catch (e) {
+                showToast('Copy unavailable on this browser', 'err');
+            }
+        };
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => prompt('Copy link:', text));
+            navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(legacy);
         } else {
-            prompt('Copy link:', text);
+            legacy();
         }
     }
 
@@ -22528,6 +22567,9 @@ function _syncV13NativePrefs() {
             if (typeof window.StreamHubAndroid.setAudioSubPrefs === 'function') {
                 window.StreamHubAndroid.setAudioSubPrefs(_v13AudioSubs.dialogue_boost, Boolean(_v13AudioSubs.night_norm), _v13AudioSubs.sub_size, _v13AudioSubs.sub_color, Boolean(_v13AudioSubs.auto_load_subs));
             }
+            if (typeof window.StreamHubAndroid.setExtraPlaybackPrefs === 'function') {
+                window.StreamHubAndroid.setExtraPlaybackPrefs(Boolean(_v13Playback.wifi_only_4k), Boolean(_v13Playback.auto_switch_mirror));
+            }
         } catch (e) {}
     }
 }
@@ -22639,12 +22681,19 @@ function saveKidsPin() {
     document.getElementById('alKidsPinInput').value = '';
     _postV13Settings({ alert_safety_prefs: { kids_pin: raw, kids_pin_enabled: true } }, 'Kids 4-digit PIN saved');
 }
-function setMaxRatingPref(r) { _postV13Settings({ alert_safety_prefs: { max_rating: r } }, `Max rating: ${r}`); }
+function setMaxRatingPref(r) {
+    _v13Alerts.max_rating = r;
+    _postV13Settings({ alert_safety_prefs: { max_rating: r } }, `Max rating: ${r}`);
+    if (typeof renderCatalogGrid === 'function') renderCatalogGrid();
+}
 
 async function clearWatchHistoryUi() {
     try {
-        await fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear_all: true }) });
-        localStorage.removeItem('4kmovie_history');
+        const pid = (typeof _shActivePid === 'function') ? _shActivePid() : 'main';
+        await fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear_all: true, profile_id: pid }) });
+        const histKey = (typeof _shScopedKey === 'function') ? _shScopedKey('4kmovie_history') : '4kmovie_history';
+        localStorage.removeItem(histKey);
+        if (typeof progressMap !== 'undefined') progressMap = {};
         if (typeof renderLibraryShelf === 'function') renderLibraryShelf();
         showToast('Watch history cleared', 'ok');
     } catch (e) { showToast('Could not clear history', 'err'); }
@@ -22736,22 +22785,25 @@ function openHelpSupport() {
         openRemoteSupportUrl();
         return;
     }
-    const mail = 'mailto:streamhub842@gmail.com?subject=' + encodeURIComponent('StreamHub Support (v15)');
+    const _verLbl = `v${(userSettingsState && userSettingsState.version) || '18'}`;
+    const mail = 'mailto:streamhub842@gmail.com?subject=' + encodeURIComponent(`StreamHub Support (${_verLbl})`);
     if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openEmailComposer === 'function') window.StreamHubAndroid.openEmailComposer(mail);
     else window.location.href = mail;
 }
 
 function reportPlaybackIssueEmail() {
+    const _verLbl = `v${(userSettingsState && userSettingsState.version) || '18'}`;
     const did = (typeof vipState !== 'undefined' && vipState.device_id) || 'N/A';
-    const body = `App: StreamHub Android v15\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nDevice ID: ${did}\n\nMovie / Issue:\n`;
-    const mail = `mailto:streamhub842@gmail.com?subject=${encodeURIComponent('Playback Issue - StreamHub v15')}&body=${encodeURIComponent(body)}`;
+    const body = `App: StreamHub Android ${_verLbl}\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nDevice ID: ${did}\n\nMovie / Issue:\n`;
+    const mail = `mailto:streamhub842@gmail.com?subject=${encodeURIComponent(`Playback Issue - StreamHub ${_verLbl}`)}&body=${encodeURIComponent(body)}`;
     if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openEmailComposer === 'function') window.StreamHubAndroid.openEmailComposer(mail);
     else window.location.href = mail;
 }
 
 function shareDebugLogs() {
+    const _verLbl = `v${(userSettingsState && userSettingsState.version) || '18'}`;
     const did = (typeof vipState !== 'undefined' && vipState.device_id) || 'N/A';
-    const report = `StreamHub v15 Diagnostics\nDevice ID: ${did}\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nQuality: ${userSettingsState?.download_prefs?.stream_quality || 'auto'}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nTime: ${new Date().toISOString()}`;
+    const report = `StreamHub ${_verLbl} Diagnostics\nDevice ID: ${did}\nEngine: ${_v13Playback.player_engine}\nBuffer: ${_v13Playback.buffer_mode}\nQuality: ${userSettingsState?.download_prefs?.stream_quality || 'auto'}\nSpeed: ${_lastDiagSpeedMbps || 'untested'} Mbps\nTime: ${new Date().toISOString()}`;
     if (window.StreamHubAndroid && typeof window.StreamHubAndroid.shareText === 'function') window.StreamHubAndroid.shareText('StreamHub Debug Logs', report);
     else copyTextFallback(report, 'Debug logs copied');
 }
@@ -22767,9 +22819,11 @@ function showPrivacyTerms() {
 }
 
 function confirmSignOutSession() {
-    if (confirm('Lock current VIP session on this device? (Offline downloads stay safe.)')) {
-        if (typeof lockVipForTest === 'function') lockVipForTest();
+    if (typeof openV15Sheet === 'function' && document.getElementById('confirmSignOutSheet')) {
+        openV15Sheet('confirmSignOutSheet');
+        return;
     }
+    if (typeof lockVipForTest === 'function') lockVipForTest();
 }
 
 // Hook into existing settings load/open & update modal open
@@ -22943,14 +22997,12 @@ function switchUserProfile(pid) {
 }
 
 function addNewProfilePrompt() {
-    if (_v14Profiles.length >= 5) { showToast('Maximum 5 profiles allowed', 'err'); return; }
-    const nm = (prompt('New profile name:') || '').trim().slice(0, 14);
-    if (!nm) return;
-    const id = 'p_' + Date.now().toString(36).slice(-5);
-    _v14Profiles.push({ id, name: nm, is_kids: /kid|child/i.test(nm), color: '#2e2e36' });
-    _v14ActiveProfileId = id;
-    _postV13Settings({ profiles: _v14Profiles, active_profile_id: id }, `Created profile: ${nm}`);
-    renderV14ProfileCard();
+    if (_v14Profiles.length >= 6) { showToast('Maximum 6 profiles allowed', 'err'); return; }
+    if (typeof openV15Sheet === 'function' && document.getElementById('addProfileSheet')) {
+        openV15Sheet('addProfileSheet');
+        return;
+    }
+    showToast('Profile editor unavailable', 'err');
 }
 
 function openMyListFromProfile() {
@@ -23058,6 +23110,17 @@ if (typeof saveAlertSafetyPrefs === 'function') {
         <div style="display:flex;gap:10px;margin-top:20px;">
             <button type="button" class="sh-v15-btn-ghost" onclick="closeV15Sheet('confirmSignOutSheet')">Cancel</button>
             <button type="button" class="sh-v15-btn-red" onclick="doSignOutSessionNow()">Sign Out</button>
+        </div>
+    </div>
+</div>
+
+<div class="sh-v15-modal-bg" id="confirmClearDlSheet" onclick="if(event.target===this) closeV15Sheet('confirmClearDlSheet')">
+    <div class="sh-v15-sheet">
+        <div class="sh-v15-sheet-title">Clear All Downloads?</div>
+        <div class="sh-v15-sheet-sub">All offline saved movies and episodes will be permanently deleted from this device.</div>
+        <div style="display:flex;gap:10px;margin-top:20px;">
+            <button type="button" class="sh-v15-btn-ghost" onclick="closeV15Sheet('confirmClearDlSheet')">Cancel</button>
+            <button type="button" class="sh-v15-btn-red" onclick="doClearAllOfflineDownloadsNow()">Delete All</button>
         </div>
     </div>
 </div>
@@ -23272,7 +23335,10 @@ function _syncV15ProfileBadges() {
     const sn = document.getElementById('settingsProfileName');
     if (sn) sn.textContent = nm;
     const ss = document.getElementById('settingsHeadSub');
-    if (ss) ss.textContent = `${active && active.is_kids ? 'Kids Profile' : 'Active profile'} • StreamHub v15`;
+    const _verTag = `v${(userSettingsState && userSettingsState.version) || '18'}`;
+    if (ss) ss.textContent = `${active && active.is_kids ? 'Kids Profile' : 'Active profile'} • StreamHub ${_verTag}`;
+    const fv = document.getElementById('settingsFooterVer');
+    if (fv) fv.textContent = `StreamHub ${_verTag} • Android`;
     if (typeof renderV14ProfileCard === 'function') renderV14ProfileCard();
 }
 
