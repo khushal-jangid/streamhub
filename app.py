@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "35"
+APP_VERSION = "36"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13751,6 +13751,42 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     width: 100%; height: 36px; border: none; border-radius: 999px;
     background: transparent; color: #94a3b8; font-size: 0.8rem; font-weight: 700;
     cursor: pointer; margin-top: 6px;
+}
+
+/* === v36: 60/120 Hz GPU Compositor Engine (zero animations removed) === */
+html, body {
+    touch-action: manipulation;
+    -webkit-overflow-scrolling: touch;
+}
+button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh-v14-row {
+    touch-action: manipulation;
+}
+.hero-stage, .hero-card, .sh-h05-peek, .mobile-dock, .topbar,
+.modal-overlay.sh-full-page, .sh-bmc-overlay, .sh-bmc-ad {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+.modal-overlay.sh-full-page {
+    will-change: transform, opacity;
+    contain: layout style;
+}
+.movie-card, .rail-card, .cw-glass-card, .dl07-card {
+    contain: layout paint style;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+.movie-card img, .rail-card img, .cw-glass-card img, .dl07-bg {
+    transform: translateZ(0);
+}
+#browseSection, #ottHubSection, #librarySection {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 420px;
+}
+.rail-track, .cat-strip, .sh-h05-tabs, .doc-tabs, .modal-overlay.sh-full-page {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
 }
 
 /* Respect accessibility reduced-motion preference */
