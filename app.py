@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "39"
+APP_VERSION = "40"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13851,6 +13851,199 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
     overscroll-behavior-x: contain;
 }
 
+/* === v40: Selected 16 Animations + AN-04 Depth Sheet (60/120 Hz GPU-only) === */
+main.app-shell {
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), filter 0.34s ease, border-radius 0.34s ease;
+    transform-origin: center top;
+}
+html.sh-depth-active main.app-shell {
+    transform: scale(0.945) translateY(6px);
+    filter: brightness(0.56);
+    border-radius: 22px;
+    overflow: hidden;
+}
+
+/* #1 Card Press Spring + Crimson Tap Ripple */
+.movie-card, .rail-card, .cw-glass-card {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+.movie-card:active, .rail-card:active, .cw-glass-card:active {
+    transform: scale(0.955) !important;
+}
+.sh-tap-ripple {
+    position: absolute;
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 2px solid rgba(229, 9, 20, 0.85);
+    background: radial-gradient(circle, rgba(229,9,20,0.28), transparent 70%);
+    transform: translate(-50%, -50%) scale(0.25);
+    opacity: 0.95; pointer-events: none; z-index: 20;
+    animation: shRippleOut 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes shRippleOut {
+    to { transform: translate(-50%, -50%) scale(7.5); opacity: 0; }
+}
+
+/* #2 Skeleton Shimmer Wave */
+.sh-skel-card {
+    border-radius: 15px; overflow: hidden; background: #0d1018;
+    border: 1px solid rgba(255,255,255,0.07); padding-bottom: 10px;
+}
+.sh-skel-box { position: relative; overflow: hidden; background: #161a26; }
+.sh-skel-box.img { aspect-ratio: 3 / 4; width: 100%; }
+.sh-skel-box.l1 { height: 11px; width: 72%; margin: 10px 10px 6px; border-radius: 99px; }
+.sh-skel-box.l2 { height: 9px; width: 48%; margin: 0 10px; border-radius: 99px; }
+.sh-skel-box::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(105deg, transparent 22%, rgba(255,255,255,0.12) 50%, transparent 78%);
+    transform: translateX(-110%);
+    animation: shSkelShim 1.35s linear infinite;
+}
+@keyframes shSkelShim { to { transform: translateX(110%); } }
+
+/* #4 Scroll Reveal Stagger Cascade */
+.sh-reveal-pre { opacity: 0; transform: translateY(18px) scale(0.97); }
+.sh-reveal-in {
+    opacity: 1 !important; transform: translateY(0) scale(1) !important;
+    transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* #6 Liquid Download Ring Pop */
+.card-dl-btn.sh-dl-ring-ok {
+    border-color: #22c55e !important; color: #4ade80 !important;
+    animation: shPopBounce 0.42s cubic-bezier(0.22, 1.5, 0.36, 1);
+}
+@keyframes shPopBounce {
+    0% { transform: scale(0.8); } 55% { transform: scale(1.22); } 100% { transform: scale(1); }
+}
+
+/* #7 Heart / My List Particle Burst */
+.sh-heart-spark {
+    position: fixed; width: 6px; height: 6px; border-radius: 50%;
+    background: #ff4d57; pointer-events: none; z-index: 400;
+    box-shadow: 0 0 8px rgba(229,9,20,0.8);
+    animation: shSparkFly 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes shSparkFly {
+    0% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--a)) translateX(8px) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateX(42px) scale(0.15); }
+}
+.fav-btn.sh-heart-pop, #btnDetailFav.sh-heart-pop {
+    animation: shPopBounce 0.42s cubic-bezier(0.22, 1.5, 0.36, 1);
+}
+
+/* #8 Ambient CTA Sheen Sweep */
+.btn-nf-play, .vip-nf-main-cta, #btnStartupUpdateNow {
+    position: relative; overflow: hidden;
+}
+.btn-nf-play::after, .vip-nf-main-cta::after, #btnStartupUpdateNow::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(110deg, transparent 28%, rgba(255,255,255,0.34) 50%, transparent 72%);
+    transform: translateX(-130%);
+    animation: shCtaSheen 3.6s ease-in-out infinite;
+}
+@keyframes shCtaSheen {
+    0%, 58% { transform: translateX(-130%); }
+    100% { transform: translateX(130%); }
+}
+
+/* #9 Pull-to-Refresh Elastic Spinner */
+#shPullRefreshIndicator {
+    position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%;
+    width: 38px; height: 38px; border-radius: 50%;
+    background: rgba(14,16,24,0.94); border: 1px solid rgba(255,255,255,0.16);
+    display: grid; place-items: center; z-index: 250; pointer-events: none;
+    transform: translate(-50%, -64px) scale(0.7); opacity: 0;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    box-shadow: 0 10px 24px rgba(0,0,0,0.6);
+}
+#shPullRefreshIndicator i {
+    width: 18px; height: 18px; border-radius: 50%; display: block;
+    border: 2.5px solid rgba(255,255,255,0.18); border-top-color: #e50914;
+}
+#shPullRefreshIndicator.show { opacity: 1; }
+#shPullRefreshIndicator.spin i { animation: shSpin360 0.72s linear infinite; }
+@keyframes shSpin360 { to { transform: rotate(360deg); } }
+
+/* #10 Smooth Tab Underline Glide */
+.sh-h05-tabs, .cat-strip { position: relative; }
+.sh-tab-glide {
+    position: absolute; bottom: 0; height: 2.5px; border-radius: 99px;
+    background: #e50914; box-shadow: 0 0 10px rgba(229,9,20,0.75);
+    pointer-events: none; left: 0;
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* #11 Smooth Detail Sheet Spring Slide-Up */
+#movieDetailPageModal.sh-page-visible {
+    animation: shDetailRise 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes shDetailRise {
+    from { opacity: 0.4; transform: translateY(38px) scale(0.975); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* #14 Toast Slide-In + Shrinking Timer Bar */
+.toast {
+    position: relative !important; overflow: hidden !important;
+    animation: shToastIn 0.28s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+.toast::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px;
+    background: #22c55e; transform-origin: left;
+    animation: shToastTimer var(--sh-toast-ms, 3200ms) linear forwards;
+}
+.toast.toast-err::after { background: #ef4444; }
+@keyframes shToastIn {
+    from { opacity: 0; transform: translateY(16px) scale(0.94); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes shToastTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* #16 Rotating VIP Border Beam (Flagship 1Y / 6M) */
+.vip-plan-item.tier-1y, .vip-plan-item.tier-6m {
+    position: relative;
+    box-shadow: 0 0 0 1px rgba(229,9,20,0.42), 0 12px 30px rgba(229,9,20,0.16);
+    animation: shVipGlowPulse 2.8s ease-in-out infinite;
+}
+@keyframes shVipGlowPulse {
+    0%, 100% { box-shadow: 0 0 0 1px rgba(229,9,20,0.38), 0 10px 26px rgba(229,9,20,0.14); }
+    50% { box-shadow: 0 0 0 1.5px rgba(251,191,36,0.72), 0 14px 36px rgba(229,9,20,0.34); }
+}
+
+/* #18 Search Bar Focus Morph */
+.mobile-search-row input, #searchInput {
+    transition: box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease, transform 0.24s ease;
+}
+.mobile-search-row input:focus, #searchInput:focus {
+    border-color: rgba(229,9,20,0.7) !important;
+    box-shadow: 0 0 0 3px rgba(229,9,20,0.18), 0 10px 26px rgba(0,0,0,0.4) !important;
+}
+
+/* #19 Live Striped Download Progress Bar */
+.dl07-bar:not(.paused) i, #updateProgFill, #startupUpdProgFill {
+    background-image: repeating-linear-gradient(-45deg, #e50914 0 10px, #ff3b45 10px 20px) !important;
+    background-size: 28px 28px !important;
+    animation: shStripeMove 0.85s linear infinite !important;
+}
+@keyframes shStripeMove { from { background-position: 0 0; } to { background-position: 28px 0; } }
+
+/* #20 Modal Backdrop Blur + Spring Pop-In */
+.sh-bmc-overlay.show {
+    backdrop-filter: blur(10px);
+    animation: shFadeIn 0.22s ease;
+}
+.sh-bmc-overlay.show .sh-bmc-ad {
+    animation: shModalPop 0.3s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+#startupUpdateModal.sh-page-visible .startup-update-card {
+    animation: shModalPop 0.32s cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+@keyframes shFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes shModalPop {
+    from { opacity: 0; transform: scale(0.88) translateY(16px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -16985,7 +17178,9 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
     function showToast(msg, kind, onClick) {
         const wrap = document.getElementById('toastContainer');
         const el = document.createElement('div');
+        const durMs = typeof onClick === 'function' ? 6000 : 3200;
         el.className = 'toast ' + (kind === 'err' ? 'toast-err' : 'toast-ok');
+        el.style.setProperty('--sh-toast-ms', durMs + 'ms');
         el.textContent = msg;
         if (typeof onClick === 'function') {
             el.style.cursor = 'pointer';
@@ -16994,8 +17189,9 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
         wrap.appendChild(el);
         setTimeout(() => {
             el.style.opacity = '0';
+            el.style.transform = 'translateY(10px) scale(0.95)';
             setTimeout(() => el.remove(), 220);
-        }, typeof onClick === 'function' ? 6000 : 3200);
+        }, durMs);
     }
 
     const _SH_PROFILE_SCOPED_KEYS = {
@@ -17071,6 +17267,7 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
             });
             favs = favs.slice(0, 40);
             showToast('Saved to My List / Favorites');
+            try { if (typeof _shBurstHearts === 'function') _shBurstHearts(ev && ev.currentTarget ? ev.currentTarget : document.getElementById('btnDetailFav')); } catch (e) {}
         }
         writeStore('4kmovie_favs', favs);
         renderLibraryShelf();
@@ -22347,6 +22544,7 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
         const dockEl = document.querySelector('nav.mobile-dock');
         if (topOpen) {
             document.body.setAttribute('data-sh-subview', '1');
+            document.documentElement.classList.toggle('sh-depth-active', topOpen.id === 'movieDetailPageModal' || topOpen.id === 'startupUpdateModal');
             if (dockEl) {
                 const keepDock = SH_DOCK_KEEP_BAR_PAGES.has(topOpen.id);
                 dockEl.classList.toggle('sh-view-hidden', !keepDock);
@@ -22356,6 +22554,7 @@ button, a, .movie-card, .rail-card, .cw-glass-card, .dl07-card, .sh-h05-tab, .sh
             else if (topOpen.id === 'settingsModalOverlay') setDockActive(document.getElementById('dockBtnQr'));
         } else {
             document.body.removeAttribute('data-sh-subview');
+            document.documentElement.classList.remove('sh-depth-active');
             if (dockEl) dockEl.classList.remove('sh-view-hidden');
             setDockActive(document.getElementById('dockBtnHome'));
             if (deferredUpdatePopupData) {
@@ -25881,6 +26080,142 @@ function openStreamHubFaq() {
         copyTextFallback(STREAMHUB_FAQ_URL, 'FAQ link copied');
     }
 }
+
+/* === v40 Motion Controller (#1 Ripple, #2 Shimmer, #4 Reveal, #6 DL Pop, #7 Burst, #9 Pull-to-Refresh, #10 Tab Glide) === */
+function _shBurstHearts(anchorEl) {
+    if (!anchorEl || !anchorEl.getBoundingClientRect) return;
+    const r = anchorEl.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    try { anchorEl.classList.remove('sh-heart-pop'); void anchorEl.offsetWidth; anchorEl.classList.add('sh-heart-pop'); } catch (e) {}
+    for (let i = 0; i < 6; i++) {
+        const dot = document.createElement('i');
+        dot.className = 'sh-heart-spark';
+        dot.style.left = cx + 'px'; dot.style.top = cy + 'px';
+        dot.style.setProperty('--a', (i * 60) + 'deg');
+        document.body.appendChild(dot);
+        setTimeout(() => dot.remove(), 600);
+    }
+}
+
+(function _initV40Motion() {
+    // #1 Card Press Ripple + #6 Download Button Pop
+    document.addEventListener('pointerdown', (e) => {
+        const dlBtn = e.target && e.target.closest ? e.target.closest('.card-dl-btn') : null;
+        if (dlBtn) {
+            dlBtn.classList.remove('sh-dl-ring-ok');
+            void dlBtn.offsetWidth;
+            dlBtn.classList.add('sh-dl-ring-ok');
+            setTimeout(() => dlBtn.classList.remove('sh-dl-ring-ok'), 900);
+        }
+        const card = e.target && e.target.closest ? e.target.closest('.movie-card, .rail-card, .cw-glass-card') : null;
+        if (!card) return;
+        const r = card.getBoundingClientRect();
+        const rip = document.createElement('span');
+        rip.className = 'sh-tap-ripple';
+        rip.style.left = (e.clientX - r.left) + 'px';
+        rip.style.top = (e.clientY - r.top) + 'px';
+        card.appendChild(rip);
+        setTimeout(() => rip.remove(), 600);
+    }, { passive: true });
+
+    // #2 Skeleton Shimmer while #searchGrid is initially empty
+    const sg = document.getElementById('searchGrid');
+    if (sg && !sg.children.length) {
+        let skHtml = '';
+        for (let i = 0; i < 4; i++) {
+            skHtml += '<div class="sh-skel-card"><div class="sh-skel-box img"></div><div class="sh-skel-box l1"></div><div class="sh-skel-box l2"></div></div>';
+        }
+        sg.innerHTML = skHtml;
+    }
+
+    // #4 Scroll Reveal Stagger Cascade via IntersectionObserver + MutationObserver
+    if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+            let wave = 0;
+            entries.forEach(en => {
+                if (!en.isIntersecting) return;
+                const el = en.target;
+                io.unobserve(el);
+                const delay = Math.min(wave * 45, 270);
+                wave++;
+                setTimeout(() => {
+                    el.classList.add('sh-reveal-in');
+                    setTimeout(() => el.classList.remove('sh-reveal-pre', 'sh-reveal-in'), 480);
+                }, delay);
+            });
+        }, { threshold: 0.04, rootMargin: '40px 0px' });
+        const observeCard = (node) => {
+            if (!node || node.nodeType !== 1 || !node.classList.contains('movie-card')) return;
+            if (node.dataset.shObs) return;
+            node.dataset.shObs = '1';
+            node.classList.add('sh-reveal-pre');
+            io.observe(node);
+        };
+        if (sg) {
+            sg.querySelectorAll('.movie-card').forEach(observeCard);
+            new MutationObserver((muts) => {
+                muts.forEach(m => m.addedNodes.forEach(observeCard));
+            }).observe(sg, { childList: true });
+        }
+    }
+
+    // #9 Pull-to-Refresh Elastic Spinner
+    const ptr = document.createElement('div');
+    ptr.id = 'shPullRefreshIndicator';
+    ptr.innerHTML = '<i></i>';
+    document.body.appendChild(ptr);
+    let pStartY = 0, pDist = 0, pActive = false;
+    window.addEventListener('touchstart', (e) => {
+        if (window.scrollY <= 2 && document.body.getAttribute('data-sh-subview') !== '1' && e.touches.length === 1) {
+            pStartY = e.touches[0].clientY; pDist = 0; pActive = true;
+        } else pActive = false;
+    }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+        if (!pActive) return;
+        const dy = e.touches[0].clientY - pStartY;
+        if (dy > 14 && window.scrollY <= 2) {
+            pDist = Math.min(dy * 0.55, 86);
+            ptr.classList.add('show');
+            ptr.style.transform = `translate(-50%, ${Math.round(pDist - 42)}px) scale(${(0.75 + Math.min(pDist / 86, 1) * 0.3).toFixed(2)}) rotate(${Math.round(pDist * 4)}deg)`;
+        }
+    }, { passive: true });
+    window.addEventListener('touchend', () => {
+        if (!pActive) return;
+        pActive = false;
+        if (pDist >= 58) {
+            ptr.classList.add('show', 'spin');
+            ptr.style.transform = 'translate(-50%, 16px) scale(1)';
+            Promise.resolve(typeof refreshHomeFeed === 'function' ? refreshHomeFeed() : null)
+                .catch(() => {})
+                .finally(() => setTimeout(() => {
+                    ptr.classList.remove('show', 'spin');
+                    ptr.style.transform = 'translate(-50%, -64px) scale(0.7)';
+                }, 700));
+        } else {
+            ptr.classList.remove('show');
+            ptr.style.transform = 'translate(-50%, -64px) scale(0.7)';
+        }
+        pDist = 0;
+    }, { passive: true });
+
+    // #10 Sliding Crimson Underline on Quick Tabs & Category Strip
+    ['homeQuickTabs', 'categoryStrip'].forEach(id => {
+        const bar = document.getElementById(id);
+        if (!bar) return;
+        const line = document.createElement('i');
+        line.className = 'sh-tab-glide';
+        bar.appendChild(line);
+        const moveLine = () => {
+            const act = bar.querySelector('.active');
+            if (!act) return;
+            line.style.width = Math.max(18, act.offsetWidth - 16) + 'px';
+            line.style.transform = `translateX(${act.offsetLeft + 8}px)`;
+        };
+        bar.addEventListener('click', () => setTimeout(moveLine, 30));
+        setTimeout(moveLine, 120);
+        window.addEventListener('resize', moveLine);
+    });
+})();
 
 function openAppDoctorModal(initialView) {
     dismissIntro();
