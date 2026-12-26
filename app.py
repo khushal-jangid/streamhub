@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "41"
+APP_VERSION = "42"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -14803,6 +14803,12 @@ html.sh-depth-active main.app-shell {
 
             <div class="sh-v14-sec-lbl">APP &amp; SUPPORT</div>
             <div class="sh-v14-group">
+                <button type="button" class="sh-v14-row" onclick="openTvAppModeFromSettings()">
+                    <span class="sh-v14-ico" style="color:#ff5a64;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>
+                    <span class="sh-v14-row-title">Cast Full App to TV</span>
+                    <span class="sh-v14-row-val" id="settingsTvAppBadge">Wi-Fi Link</span>
+                    <span class="sh-v14-chev">&#8250;</span>
+                </button>
                 <button type="button" class="sh-v14-row" onclick="openAppDoctorModal('hub')">
                     <span class="sh-v14-ico" style="color:#4ade80;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
                     <span class="sh-v14-row-title">App Doctor &amp; Privacy</span>
@@ -16662,14 +16668,18 @@ html.sh-depth-active main.app-shell {
             </div>
         </div>
         <div class="settings-body" style="padding:18px 18px calc(30px + env(safe-area-inset-bottom));gap:14px;display:flex;flex-direction:column;">
-            <div id="tvCastStatus" style="text-align:center;font-size:0.82rem;font-weight:700;color:#86efac;padding:9px 12px;border-radius:12px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.32);">Preparing TV stream...</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px;border-radius:99px;background:#111420;border:1px solid rgba(255,255,255,0.09);">
+                <button type="button" id="tvTabFullApp" class="lan-pill red" style="height:34px;font-size:0.74rem;" onclick="switchTvModalTab('full')">Full App on TV</button>
+                <button type="button" id="tvTabMovie" class="lan-pill dark" style="height:34px;font-size:0.74rem;" onclick="switchTvModalTab('movie')">Single Movie</button>
+            </div>
+            <div id="tvCastStatus" style="text-align:center;font-size:0.82rem;font-weight:700;color:#86efac;padding:9px 12px;border-radius:12px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.32);">Ready to cast on Wi-Fi</div>
             <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px;border-radius:20px;background:#0d1018;border:1px solid rgba(255,255,255,0.1);">
-                <div class="vip-qr-box" id="tvCastQrBox" style="width:186px;height:186px;padding:10px;background:#fff;border-radius:16px;display:grid;place-items:center;color:#05060a;font-size:0.74rem;font-weight:700;text-align:center;">QR loading...</div>
-                <div style="font-size:0.72rem;color:#94a3b8;text-align:center;">Scan QR or type this link in your Smart TV browser:</div>
+                <div class="vip-qr-box" id="tvCastQrBox" style="width:186px;height:186px;padding:10px;background:#fff;border-radius:16px;display:grid;place-items:center;color:#05060a;font-size:0.74rem;font-weight:700;text-align:center;">Tap Start below</div>
+                <div id="tvCastHintLabel" style="font-size:0.72rem;color:#94a3b8;text-align:center;">Scan QR or type this link in your Smart TV browser:</div>
                 <div id="tvCastUrlText" style="width:100%;word-break:break-all;text-align:center;padding:10px 12px;border-radius:12px;background:#07080d;border:1px solid rgba(255,255,255,0.12);color:#f8fafc;font-family:monospace;font-size:0.78rem;font-weight:700;">—</div>
                 <button type="button" class="lan-pill dark lg" style="width:100%;" onclick="copyTvCastUrl()">Copy TV Browser Link</button>
             </div>
-            <div style="padding:14px;border-radius:18px;background:#0d1018;border:1px solid rgba(255,255,255,0.09);">
+            <div id="tvRemoteDeck" style="padding:14px;border-radius:18px;background:#0d1018;border:1px solid rgba(255,255,255,0.09);">
                 <div style="font-size:0.72rem;font-weight:800;color:#94a3b8;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:10px;">TV Remote Control</div>
                 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
                     <button type="button" class="lan-pill dark lg" onclick="sendTvCastCmd('seek_back')">&laquo; 10s</button>
@@ -16678,8 +16688,12 @@ html.sh-depth-active main.app-shell {
                     <button type="button" class="lan-pill dark lg" onclick="sendTvCastCmd('seek_fwd')">10s &raquo;</button>
                 </div>
             </div>
-            <button type="button" class="lan-pill red lg" style="width:100%;" onclick="stopTvCastSession()">Stop TV Stream</button>
-            <div style="font-size:0.69rem;color:#64748b;text-align:center;line-height:1.45;">Phone &amp; Smart TV must be on the same Wi-Fi. Works on Chrome, Samsung Internet, LG webOS, Fire TV Silk &amp; Android TV Browser.</div>
+            <div id="tvFullAppActions" style="display:none;flex-direction:column;gap:8px;">
+                <button type="button" id="btnStartFullAppTv" class="lan-pill red lg" style="width:100%;" onclick="startFullAppTvSession()">Start Full App on TV</button>
+                <div style="font-size:0.72rem;color:#94a3b8;text-align:center;line-height:1.45;">Opens the <b>entire StreamHub app</b> (Home, Search, 4K, My List &amp; Offline Movies) right inside your Smart TV browser — protected by a private Wi-Fi session link!</div>
+            </div>
+            <button type="button" id="btnStopTvStream" class="lan-pill red lg" style="width:100%;" onclick="stopTvCastSession()">Stop TV Stream</button>
+            <div style="font-size:0.69rem;color:#64748b;text-align:center;line-height:1.45;">Phone &amp; Smart TV must be on the same Wi-Fi. Works on Chrome, Samsung Internet, LG webOS, Fire TV Silk &amp; Android TV Browser. Zero TV app download needed.</div>
         </div>
     </div>
 </div>
@@ -26106,6 +26120,87 @@ setInterval(() => {
     if (!_bmcAdShownOnce) _maybeShowInAppBmcAd();
 }, 2200);
 
+let _tvModalMode = 'movie';
+
+function switchTvModalTab(mode) {
+    _tvModalMode = mode === 'full' ? 'full' : 'movie';
+    const tf = document.getElementById('tvTabFullApp');
+    const tm = document.getElementById('tvTabMovie');
+    const rd = document.getElementById('tvRemoteDeck');
+    const fa = document.getElementById('tvFullAppActions');
+    const stopB = document.getElementById('btnStopTvStream');
+    const hl = document.getElementById('tvCastHintLabel');
+    if (tf) tf.className = 'lan-pill ' + (_tvModalMode === 'full' ? 'red' : 'dark');
+    if (tm) tm.className = 'lan-pill ' + (_tvModalMode === 'movie' ? 'red' : 'dark');
+    if (rd) rd.style.display = _tvModalMode === 'movie' ? 'block' : 'none';
+    if (fa) fa.style.display = _tvModalMode === 'full' ? 'flex' : 'none';
+    if (stopB) stopB.textContent = _tvModalMode === 'full' ? 'Stop Full App TV Link' : 'Stop TV Stream';
+    if (hl) hl.textContent = _tvModalMode === 'full'
+        ? 'Scan QR or open this link on TV browser to launch the FULL StreamHub App:'
+        : 'Scan QR or type this link in your Smart TV browser:';
+    if (_tvModalMode === 'full') _refreshFullAppTvStatus();
+}
+
+function _renderFullAppTvUi(data) {
+    const st = document.getElementById('tvCastStatus');
+    const urlEl = document.getElementById('tvCastUrlText');
+    const qrBox = document.getElementById('tvCastQrBox');
+    const btn = document.getElementById('btnStartFullAppTv');
+    const stopB = document.getElementById('btnStopTvStream');
+    const badge = document.getElementById('settingsTvAppBadge');
+    const sub = document.getElementById('tvCastMovieSub');
+    if (sub) sub.textContent = data && data.active ? `Full App live on ${data.lan_ip}:${data.port}` : 'Full StreamHub App via Wi-Fi link';
+    if (badge) badge.textContent = (data && data.active) ? 'LIVE' : 'Wi-Fi Link';
+    if (data && data.active && data.url) {
+        if (st) { st.textContent = `FULL APP LIVE (${data.lan_ip}:${data.port}) — open on TV!`; st.style.color = '#86efac'; }
+        if (urlEl) urlEl.textContent = data.url;
+        if (btn) btn.textContent = 'Generate New Private Link';
+        if (stopB) stopB.style.display = 'block';
+        if (qrBox) {
+            let svg = '';
+            try { if (window.StreamHubAndroid && window.StreamHubAndroid.makeQrSvg) svg = window.StreamHubAndroid.makeQrSvg(data.url); } catch (e) {}
+            qrBox.innerHTML = svg || '<span>Type the link below in your Smart TV browser</span>';
+        }
+    } else {
+        if (st) { st.textContent = 'Off — tap Start to mirror full app to TV'; st.style.color = '#cbd5e1'; }
+        if (urlEl) urlEl.textContent = '—';
+        if (btn) btn.textContent = 'Start Full App on TV';
+        if (stopB) stopB.style.display = 'none';
+        if (qrBox) qrBox.textContent = 'Tap "Start Full App on TV"';
+    }
+}
+
+async function _refreshFullAppTvStatus() {
+    try {
+        const resp = await fetch('/api/tv_app/status?_t=' + Date.now(), { cache: 'no-store' });
+        const d = await resp.json();
+        _renderFullAppTvUi(d);
+    } catch (e) {}
+}
+
+async function startFullAppTvSession() {
+    const st = document.getElementById('tvCastStatus');
+    if (st) { st.textContent = 'Starting private Wi-Fi TV link...'; st.style.color = '#fcd34d'; }
+    try {
+        const resp = await fetch('/api/tv_app/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const d = await resp.json();
+        if (!d || !d.success) throw new Error((d && d.error) || 'Failed');
+        _renderFullAppTvUi(d);
+        showToast('Full App TV link ready!');
+    } catch (e) {
+        if (st) { st.textContent = 'Error: ' + e.message; st.style.color = '#fca5a5'; }
+        showToast('TV App Mode error: ' + e.message, 'err');
+    }
+}
+
+function openTvAppModeFromSettings() {
+    dismissIntro();
+    const ov = document.getElementById('tvCastModal');
+    _markModalOpened(ov, true);
+    _syncFullPageView();
+    switchTvModalTab('full');
+}
+
 function _renderTvCastModal(data) {
     const st = document.getElementById('tvCastStatus');
     const urlEl = document.getElementById('tvCastUrlText');
@@ -26127,7 +26222,10 @@ function _renderTvCastModal(data) {
 
 async function _startTvCastPayload(payload) {
     dismissIntro();
+    switchTvModalTab('movie');
     const ov = document.getElementById('tvCastModal');
+    const stopB = document.getElementById('btnStopTvStream');
+    if (stopB) stopB.style.display = 'block';
     const st = document.getElementById('tvCastStatus');
     const qrBox = document.getElementById('tvCastQrBox');
     const urlEl = document.getElementById('tvCastUrlText');
@@ -26197,7 +26295,17 @@ async function sendTvCastCmd(cmd) {
     }
 }
 
-function stopTvCastSession() {
+async function stopTvCastSession() {
+    if (_tvModalMode === 'full') {
+        try {
+            await fetch('/api/tv_app/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            _renderFullAppTvUi({ active: false });
+            showToast('Full App TV link stopped');
+        } catch (e) {
+            showToast('Stop failed', 'err');
+        }
+        return;
+    }
     sendTvCastCmd('stop');
 }
 
@@ -28576,6 +28684,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._json(get_tv_cast_status())
             return
 
+        if path == '/api/tv_app/status':
+            self._json(get_tv_app_status())
+            return
+
         if path == '/api/remote_config':
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             force_ref = str((qs.get('refresh') or ['0'])[0]).strip() in ('1', 'true', 'yes')
@@ -29364,6 +29476,21 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
                 res = send_tv_cast_cmd(str(body.get("cmd") or "").strip())
                 self._json(res, status=200 if res.get("success") else 400)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/tv_app/start':
+            try:
+                res = start_tv_app_server()
+                self._json(res, status=200 if res.get("success") else 400)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/tv_app/stop':
+            try:
+                self._json(stop_tv_app_server())
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
             return
@@ -34557,6 +34684,165 @@ def get_tv_cast_status():
             "mode": _TV_CAST_STATE.get("mode", ""),
             "lan_ip": _TV_CAST_STATE.get("lan_ip", ""),
             "port": int(_TV_CAST_STATE.get("port", 0) or 0),
+        }
+
+# === Full StreamHub App on Smart TV Browser (Token + Cookie Protected LAN Proxy) ===
+_TV_APP_LOCK = threading.Lock()
+_TV_APP_SERVER = None
+_TV_APP_STATE = {"active": False, "token": "", "lan_ip": "", "port": 0, "url": ""}
+_TV_APP_BLOCKED_PREFIXES = (
+    "/api/doctor/backup", "/api/doctor/restore", "/api/apply_update",
+    "/api/apply_ota_py", "/api/update_config", "/api/tv_app/", "/api/tv_cast/start",
+)
+
+def _tv_cookie_token(cookie_hdr):
+    for part in str(cookie_hdr or "").split(";"):
+        if "=" in part:
+            k, v = part.strip().split("=", 1)
+            if k.strip() == "sh_tv_auth":
+                return v.strip()
+    return ""
+
+class _FullAppTvHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        return
+
+    def _auth_ok(self, parsed, qp):
+        with _TV_APP_LOCK:
+            active = bool(_TV_APP_STATE.get("active"))
+            cur = str(_TV_APP_STATE.get("token") or "")
+        if not active or not cur:
+            return False, False
+        qtok = str((qp.get("t") or [""])[0]).strip()
+        if qtok and hmac.compare_digest(qtok, cur):
+            return True, True
+        ctok = _tv_cookie_token(self.headers.get("Cookie", ""))
+        if ctok and hmac.compare_digest(ctok, cur):
+            return True, False
+        return False, False
+
+    def _proxy(self, method):
+        parsed = urllib.parse.urlparse(self.path)
+        qp = urllib.parse.parse_qs(parsed.query)
+        ok, from_query = self._auth_ok(parsed, qp)
+        if not ok:
+            self.send_response(403)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"StreamHub TV App Mode is locked or stopped. Open the fresh QR link from phone Settings.")
+            return
+        if parsed.path.startswith(_TV_APP_BLOCKED_PREFIXES):
+            self.send_response(403)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"success":false,"error":"Blocked on TV browser for security"}')
+            return
+        # Clean first-visit URL (?t=...) -> set HttpOnly session cookie & redirect to /
+        if method == "GET" and parsed.path in ("/", "") and from_query:
+            with _TV_APP_LOCK:
+                tok = str(_TV_APP_STATE.get("token") or "")
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header("Set-Cookie", f"sh_tv_auth={tok}; HttpOnly; SameSite=Lax; Path=/")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+        target_port = int(globals().get("_ACTIVE_PORT", 5050) or 5050)
+        body = None
+        if method == "POST":
+            try:
+                clen = int(self.headers.get("Content-Length", "0") or 0)
+            except Exception:
+                clen = 0
+            body = self.rfile.read(clen) if clen > 0 else b""
+        conn = None
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", target_port, timeout=30)
+            fwd_hdrs = {}
+            for hk in ("Content-Type", "Range", "Accept", "Accept-Encoding", "User-Agent"):
+                hv = self.headers.get(hk)
+                if hv:
+                    fwd_hdrs[hk] = hv
+            fwd_hdrs["Host"] = f"127.0.0.1:{target_port}"
+            conn.request(method, self.path, body=body, headers=fwd_hdrs)
+            resp = conn.getresponse()
+            self.send_response(resp.status)
+            for k, v in resp.getheaders():
+                kl = k.lower()
+                if kl in ("transfer-encoding", "connection", "keep-alive"):
+                    continue
+                self.send_header(k, v)
+            if from_query:
+                with _TV_APP_LOCK:
+                    tok = str(_TV_APP_STATE.get("token") or "")
+                self.send_header("Set-Cookie", f"sh_tv_auth={tok}; HttpOnly; SameSite=Lax; Path=/")
+            self.end_headers()
+            while method != "HEAD":
+                chunk = resp.read(131072)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        except Exception:
+            try:
+                self.send_response(502)
+                self.end_headers()
+            except Exception:
+                pass
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    def do_GET(self):
+        self._proxy("GET")
+
+    def do_HEAD(self):
+        self._proxy("HEAD")
+
+    def do_POST(self):
+        self._proxy("POST")
+
+class _FullAppTvServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+def start_tv_app_server():
+    global _TV_APP_SERVER
+    lan_ip = _detect_lan_ip()
+    tok = uuid.uuid4().hex[:8]
+    with _TV_APP_LOCK:
+        if _TV_APP_SERVER is None:
+            last_err = None
+            for port in list(range(8795, 8806)) + [0]:
+                try:
+                    srv = _FullAppTvServer(("0.0.0.0", port), _FullAppTvHandler)
+                    threading.Thread(target=srv.serve_forever, daemon=True).start()
+                    _TV_APP_SERVER = srv
+                    break
+                except Exception as exc:
+                    last_err = exc
+            if _TV_APP_SERVER is None:
+                return {"success": False, "error": f"Could not bind TV app port: {last_err}"}
+        port = _TV_APP_SERVER.server_address[1]
+        url = f"http://{lan_ip}:{port}/?t={tok}"
+        _TV_APP_STATE.update({"active": True, "token": tok, "lan_ip": lan_ip, "port": port, "url": url})
+    return {"success": True, "active": True, "url": url, "lan_ip": lan_ip, "port": port}
+
+def stop_tv_app_server():
+    with _TV_APP_LOCK:
+        _TV_APP_STATE.update({"active": False, "token": "", "url": ""})
+    return {"success": True, "active": False}
+
+def get_tv_app_status():
+    with _TV_APP_LOCK:
+        return {
+            "success": True,
+            "active": bool(_TV_APP_STATE.get("active")),
+            "url": _TV_APP_STATE.get("url", ""),
+            "lan_ip": _TV_APP_STATE.get("lan_ip", ""),
+            "port": int(_TV_APP_STATE.get("port", 0) or 0),
         }
 
 def list_offline_downloads():

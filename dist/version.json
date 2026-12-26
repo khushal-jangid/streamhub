@@ -1,6 +1,6 @@
 {
-    "version":  "41",
-    "apk_version":  "41",
+    "version":  "42",
+    "apk_version":  "42",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v40/StreamHub.apk",
     "apk_sha256":  "ad73378b086bd697d18099cf4076c5794d1539d9980862c0d9453c52e85c10c6",
     "apk_size_bytes":  41507667,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v41/streamhub_app.py",
-    "py_sha256":  "d94fe83e10f79070d5ce73f92c4c1a5f04ea2c9a0bf31f141ff512bb98954905",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v42/streamhub_app.py",
+    "py_sha256":  "2b10dc52def11783ecf0177035ac3a378c73f729dbe37c25e4750fb735b1db15",
     "min_apk_version_code":  88,
-    "notes":  "Smart TV Browser Cast (Zero TV App Needed! Same Wi-Fi QR + browser link + live phone remote Play/Pause/-10s/+10s/Stop, supports both offline movies with HTTP Range 206 seeking \u0026 online streams). Instant 1.8 MB OTA for v40 users!"
+    "notes":  "Cast Full App to TV in Settings! Mirror the ENTIRE StreamHub app (Home, Search, 4K, My List \u0026 Offline Movies) to any Smart TV browser via a private Wi-Fi QR/link with HttpOnly cookie auth, admin endpoint blocklist \u0026 1-tap Stop. Instant 1.8 MB OTA!"
 }
