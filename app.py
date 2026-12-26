@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "40"
+APP_VERSION = "41"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -11587,7 +11587,7 @@ body[data-sh-subview="1"]::before {
     padding: 0 0 32px !important;
 }
 #movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal, #vipOrdersPageModal, #playbackPageModal, #audioSubsPageModal, #alertsPageModal,
-#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal, #katMoviesHubModal {
+#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal, #katMoviesHubModal, #tvCastModal {
     z-index: 140 !important;
 }
 #downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
@@ -16135,6 +16135,9 @@ html.sh-depth-active main.app-shell {
                     <button type="button" class="sh-circle-action" id="btnDetailFav" onclick="toggleActiveFavorite()" aria-label="Save to My List">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     </button>
+                    <button type="button" class="sh-circle-action" id="btnDetailTvCast" onclick="openTvCastFromDetail()" aria-label="Cast to Smart TV Browser" title="Cast to Smart TV (No TV App Needed)">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    </button>
                 </div>
 
                 <div class="sh-d14-pbar" id="detailProgressRow" style="display:none;">
@@ -16648,6 +16651,39 @@ html.sh-depth-active main.app-shell {
     </div>
 </div>
 
+<!-- Smart TV Browser Cast Modal (Zero TV App Needed) -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="tvCastModal" onclick="if(event.target===this) closeTvCastModal()" role="dialog" aria-modal="true" aria-labelledby="tvCastTitle">
+    <div class="settings-dialog" style="background:#05060a;max-width:480px;">
+        <div class="settings-head" style="background:rgba(5,6,10,0.95);border-bottom:1px solid rgba(255,255,255,0.08);">
+            <button type="button" class="sh-glass-circle" style="width:36px;height:36px;min-width:36px;" onclick="closeTvCastModal()" aria-label="Back">&larr;</button>
+            <div style="flex:1;min-width:0;padding:0 10px;">
+                <h2 id="tvCastTitle" style="font-size:1.05rem;font-weight:900;color:#fff;">Cast to Smart <span style="color:#e50914;">TV</span></h2>
+                <div id="tvCastMovieSub" style="font-size:0.72rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">No TV app needed &bull; Same Wi-Fi browser</div>
+            </div>
+        </div>
+        <div class="settings-body" style="padding:18px 18px calc(30px + env(safe-area-inset-bottom));gap:14px;display:flex;flex-direction:column;">
+            <div id="tvCastStatus" style="text-align:center;font-size:0.82rem;font-weight:700;color:#86efac;padding:9px 12px;border-radius:12px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.32);">Preparing TV stream...</div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px;border-radius:20px;background:#0d1018;border:1px solid rgba(255,255,255,0.1);">
+                <div class="vip-qr-box" id="tvCastQrBox" style="width:186px;height:186px;padding:10px;background:#fff;border-radius:16px;display:grid;place-items:center;color:#05060a;font-size:0.74rem;font-weight:700;text-align:center;">QR loading...</div>
+                <div style="font-size:0.72rem;color:#94a3b8;text-align:center;">Scan QR or type this link in your Smart TV browser:</div>
+                <div id="tvCastUrlText" style="width:100%;word-break:break-all;text-align:center;padding:10px 12px;border-radius:12px;background:#07080d;border:1px solid rgba(255,255,255,0.12);color:#f8fafc;font-family:monospace;font-size:0.78rem;font-weight:700;">—</div>
+                <button type="button" class="lan-pill dark lg" style="width:100%;" onclick="copyTvCastUrl()">Copy TV Browser Link</button>
+            </div>
+            <div style="padding:14px;border-radius:18px;background:#0d1018;border:1px solid rgba(255,255,255,0.09);">
+                <div style="font-size:0.72rem;font-weight:800;color:#94a3b8;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:10px;">TV Remote Control</div>
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+                    <button type="button" class="lan-pill dark lg" onclick="sendTvCastCmd('seek_back')">&laquo; 10s</button>
+                    <button type="button" class="lan-pill dark lg" onclick="sendTvCastCmd('play')">&#9654; Play</button>
+                    <button type="button" class="lan-pill dark lg" onclick="sendTvCastCmd('pause')">&#10074;&#10074;</button>
+                    <button type="button" class="lan-pill dark lg" onclick="sendTvCastCmd('seek_fwd')">10s &raquo;</button>
+                </div>
+            </div>
+            <button type="button" class="lan-pill red lg" style="width:100%;" onclick="stopTvCastSession()">Stop TV Stream</button>
+            <div style="font-size:0.69rem;color:#64748b;text-align:center;line-height:1.45;">Phone &amp; Smart TV must be on the same Wi-Fi. Works on Chrome, Samsung Internet, LG webOS, Fire TV Silk &amp; Android TV Browser.</div>
+        </div>
+    </div>
+</div>
+
 <!-- KatMovies Access Key Modal (Locked by Default) -->
 <div class="sh-bmc-overlay" id="katMoviesPinOverlay" onclick="if(event.target===this) closeKatMoviesPinModal()" role="dialog" aria-modal="true" aria-label="Locked Section">
     <div class="sh-bmc-ad" style="border-color:rgba(229,9,20,0.48);background:radial-gradient(circle at top, rgba(229,9,20,0.18), #11131a 62%);">
@@ -17097,6 +17133,7 @@ html.sh-depth-active main.app-shell {
             else if (topPageId === 'updateModalOverlay') closeUpdateModal();
             else if (topPageId === 'appDoctorModal') closeAppDoctorModal();
             else if (topPageId === 'katMoviesHubModal') closeKatMoviesHub();
+            else if (topPageId === 'tvCastModal') closeTvCastModal();
             else if (topPageId === 'lanShareModal') closeLanShareModal();
             else if (topPageId === 'downloadsModalOverlay') closeDownloadsModal();
             else if (topPageId === 'settingsModalOverlay') closeSettingsModal();
@@ -21166,7 +21203,7 @@ html.sh-depth-active main.app-shell {
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
         'vipOrdersPageModal', 'playbackPageModal', 'audioSubsPageModal', 'alertsPageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
-        'lanShareModal', 'appDoctorModal', 'katMoviesHubModal', 'vipUnlockModal', 'startupUpdateModal'
+        'lanShareModal', 'appDoctorModal', 'katMoviesHubModal', 'tvCastModal', 'vipUnlockModal', 'startupUpdateModal'
     ];
 
     let vipState = {
@@ -23696,7 +23733,7 @@ html.sh-depth-active main.app-shell {
                 const shareIco = lanUnlocked
                     ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>`
                     : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
-                shareBtnHtml = `<button type="button" class="dl07-share${lanUnlocked ? '' : ' is-locked'}" onclick="openLanSendSingle('${esc(item.id)}')" aria-label="${lanUnlocked ? 'Share movie offline' : 'LAN Share locked (3M+ VIP required)'}" title="${lanUnlocked ? 'Share Offline (LAN)' : 'Requires 3 Months+ VIP Plan'}">${shareIco}</button>`;
+                shareBtnHtml = `<button type="button" class="dl07-share${lanUnlocked ? '' : ' is-locked'}" onclick="openLanSendSingle('${esc(item.id)}')" aria-label="${lanUnlocked ? 'Share movie offline' : 'LAN Share locked (3M+ VIP required)'}" title="${lanUnlocked ? 'Share Offline (LAN)' : 'Requires 3 Months+ VIP Plan'}">${shareIco}</button><button type="button" class="dl07-share" style="right:90px;" onclick="openTvCastOffline('${esc(item.id)}')" aria-label="Cast offline movie to TV" title="Cast to Smart TV Browser"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></button>`;
             } else if (isActive) {
                 tagCls = 'dl07-tag active';
                 tagTxt = st === 'queued' ? 'QUEUED' : `${Math.round(pct)}% • ${spdTxt}`;
@@ -26069,6 +26106,101 @@ setInterval(() => {
     if (!_bmcAdShownOnce) _maybeShowInAppBmcAd();
 }, 2200);
 
+function _renderTvCastModal(data) {
+    const st = document.getElementById('tvCastStatus');
+    const urlEl = document.getElementById('tvCastUrlText');
+    const qrBox = document.getElementById('tvCastQrBox');
+    const sub = document.getElementById('tvCastMovieSub');
+    if (sub) sub.textContent = `${data.title || 'Movie'} • ${data.quality || 'HD'} (${data.mode === 'offline' ? 'Offline File' : 'Live Stream'})`;
+    if (st) { st.textContent = `Live on Wi-Fi (${data.lan_ip}:${data.port}) — open link on TV browser`; st.style.color = '#86efac'; }
+    if (urlEl) urlEl.textContent = data.url || '—';
+    if (qrBox) {
+        let svg = '';
+        try {
+            if (window.StreamHubAndroid && typeof window.StreamHubAndroid.makeQrSvg === 'function' && data.url) {
+                svg = window.StreamHubAndroid.makeQrSvg(data.url);
+            }
+        } catch (e) {}
+        qrBox.innerHTML = svg || '<span>Type the link below in your Smart TV browser</span>';
+    }
+}
+
+async function _startTvCastPayload(payload) {
+    dismissIntro();
+    const ov = document.getElementById('tvCastModal');
+    const st = document.getElementById('tvCastStatus');
+    const qrBox = document.getElementById('tvCastQrBox');
+    const urlEl = document.getElementById('tvCastUrlText');
+    if (st) { st.textContent = 'Starting Wi-Fi TV stream server...'; st.style.color = '#fcd34d'; }
+    if (qrBox) qrBox.textContent = 'Preparing QR...';
+    if (urlEl) urlEl.textContent = '—';
+    _markModalOpened(ov, true);
+    _syncFullPageView();
+    try {
+        const resp = await fetch('/api/tv_cast/start', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!data || !data.success) throw new Error((data && data.error) || 'Failed to start TV stream');
+        _renderTvCastModal(data);
+        showToast('TV Stream ready! Open link on Smart TV browser.');
+    } catch (e) {
+        if (st) { st.textContent = 'Error: ' + e.message; st.style.color = '#fca5a5'; }
+        if (qrBox) qrBox.textContent = 'Retry';
+        showToast('TV Cast error: ' + e.message, 'err');
+    }
+}
+
+function openTvCastOffline(dlId) {
+    _startTvCastPayload({ offline_id: dlId });
+}
+
+function openTvCastFromDetail() {
+    if (!currentMovieMeta) return;
+    const qList = (typeof currentDetailsQualities !== 'undefined' && currentDetailsQualities && currentDetailsQualities.length) ? currentDetailsQualities : [];
+    const pick = qList.find(q => !/hdstream4u\.com|\.m3u8/i.test(String((q && q.link) || ''))) || qList[0];
+    if (!pick || !pick.link) {
+        showToast('Select a movie/episode link first', 'err');
+        return;
+    }
+    _startTvCastPayload({
+        title: cleanDisplayTitle(currentMovieMeta.title || 'StreamHub Movie'),
+        quality: (_inferQualityTag(pick.title || '').res || 'HD'),
+        hdhub_link: pick.link,
+        fallback_links: Array.isArray(pick.fallback_links) ? pick.fallback_links : []
+    });
+}
+
+function closeTvCastModal() {
+    _closeFullPageAnimated('tvCastModal');
+}
+
+function copyTvCastUrl() {
+    const txt = (document.getElementById('tvCastUrlText')?.textContent || '').trim();
+    if (!txt || txt === '—') return;
+    copyTextFallback(txt, 'TV Browser link copied!');
+}
+
+async function sendTvCastCmd(cmd) {
+    try {
+        await fetch('/api/tv_cast/cmd', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cmd })
+        });
+        if (cmd === 'stop') {
+            showToast('TV stream stopped');
+            closeTvCastModal();
+        }
+    } catch (e) {
+        showToast('TV remote failed', 'err');
+    }
+}
+
+function stopTvCastSession() {
+    sendTvCastCmd('stop');
+}
+
 function openStreamHubFaq() {
     try {
         if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openExternalUrl === 'function') {
@@ -28440,6 +28572,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._json(res, status=200 if res.get('success') else 400)
             return
 
+        if path == '/api/tv_cast/status':
+            self._json(get_tv_cast_status())
+            return
+
         if path == '/api/remote_config':
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             force_ref = str((qs.get('refresh') or ['0'])[0]).strip() in ('1', 'true', 'yes')
@@ -29210,6 +29346,24 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 res = register_lan_download_item(body)
                 st_c = 403 if res.get("vip_required") else (200 if res.get("success") else 400)
                 self._json(res, status=st_c)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/tv_cast/start':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                res = start_tv_cast(body)
+                self._json(res, status=200 if res.get("success") else 400)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/tv_cast/cmd':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                res = send_tv_cast_cmd(str(body.get("cmd") or "").strip())
+                self._json(res, status=200 if res.get("success") else 400)
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
             return
@@ -34123,6 +34277,287 @@ def register_lan_download_item(body):
         items.append(rec)
         _save_offline_db_unlocked(items)
     return {"success": True, "item": rec, **list_offline_downloads()}
+
+# === F6: Smart TV Browser Cast Server (Zero TV App Needed, Token-Gated) ===
+_TV_CAST_LOCK = threading.Lock()
+_TV_CAST_SERVER = None
+_TV_CAST_STATE = {
+    "active": False, "token": "", "title": "", "quality": "HD",
+    "mode": "", "file_path": "", "stream_url": "", "lan_ip": "",
+    "port": 0, "url": "", "cmd_seq": 0, "last_cmd": "", "started_at": 0.0,
+}
+
+def _detect_lan_ip():
+    ip = "127.0.0.1"
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.8)
+        s.connect(("8.8.8.8", 80))
+        cand = s.getsockname()[0]
+        s.close()
+        if cand and not cand.startswith("127."):
+            return cand
+    except Exception:
+        pass
+    try:
+        host_ip = socket.gethostbyname(socket.gethostname())
+        if host_ip and not host_ip.startswith("127."):
+            return host_ip
+    except Exception:
+        pass
+    return ip
+
+def _tv_player_html(title, quality, token):
+    safe_t = _html.escape(str(title or "StreamHub Movie"))
+    safe_q = _html.escape(str(quality or "HD"))
+    safe_tok = urllib.parse.quote(str(token or ""))
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{safe_t} — StreamHub TV</title>
+<style>
+*{{box-sizing:border-box;margin:0;padding:0}}
+body{{background:#000;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}}
+header{{padding:12px 20px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,rgba(0,0,0,.92),transparent);position:fixed;top:0;left:0;right:0;z-index:10;pointer-events:none}}
+.brand{{display:flex;align-items:center;gap:10px;font-weight:900;font-size:15px}}
+.logo{{width:28px;height:28px;border-radius:7px;background:#e50914;display:grid;place-items:center}}
+.pill{{background:rgba(229,9,20,.22);border:1px solid rgba(229,9,20,.55);color:#fca5a5;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:800}}
+video{{width:100%;height:100%;background:#000;object-fit:contain}}
+.note{{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);font-size:12px;color:#94a3b8;background:rgba(0,0,0,.65);padding:5px 14px;border-radius:99px;pointer-events:none}}
+</style></head><body>
+<header><div class="brand"><div class="logo">S</div><span>{safe_t}</span></div><span class="pill">{safe_q} &bull; TV</span></header>
+<video id="tvVid" src="/tv/stream?t={safe_tok}" controls autoplay playsinline></video>
+<div class="note" id="tvHint">Connected to StreamHub Phone Remote</div>
+<script>
+const v=document.getElementById('tvVid'), h=document.getElementById('tvHint');
+let lastSeq=0;
+async function pollCmd(){{
+  try{{
+    const r=await fetch('/tv/cmd?t={safe_tok}&last='+lastSeq,{{cache:'no-store'}});
+    if(!r.ok) return;
+    const d=await r.json();
+    if(d.seq && d.seq!==lastSeq){{
+      lastSeq=d.seq;
+      if(d.cmd==='play') v.play().catch(()=>{{}});
+      else if(d.cmd==='pause') v.pause();
+      else if(d.cmd==='seek_back') v.currentTime=Math.max(0,(v.currentTime||0)-10);
+      else if(d.cmd==='seek_fwd') v.currentTime=(v.currentTime||0)+10;
+      else if(d.cmd==='stop'){{ v.pause(); v.removeAttribute('src'); v.load(); h.textContent='TV stream stopped from phone.'; return; }}
+    }}
+  }}catch(e){{}}
+  setTimeout(pollCmd, 1100);
+}}
+setTimeout(pollCmd, 1100);
+v.addEventListener('error',()=>{{ h.textContent='Codec not supported by TV browser — try VLC/Chrome on TV.'; }});
+</script></body></html>""".encode("utf-8")
+
+class _TvCastHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        return
+
+    def _valid_token(self, qp):
+        tok = str((qp.get("t") or [""])[0]).strip()
+        with _TV_CAST_LOCK:
+            cur = str(_TV_CAST_STATE.get("token") or "")
+            active = bool(_TV_CAST_STATE.get("active"))
+        return active and bool(cur) and hmac.compare_digest(tok, cur)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        qp = urllib.parse.parse_qs(parsed.query)
+        if not self._valid_token(qp):
+            self.send_response(403)
+            self.end_headers()
+            self.wfile.write(b"StreamHub TV session expired or invalid token.")
+            return
+        with _TV_CAST_LOCK:
+            st = dict(_TV_CAST_STATE)
+        if parsed.path in ("/", "/tv"):
+            body = _tv_player_html(st["title"], st["quality"], st["token"])
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if parsed.path == "/tv/cmd":
+            payload = json.dumps({"seq": int(st["cmd_seq"]), "cmd": st["last_cmd"]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if parsed.path == "/tv/stream":
+            range_hdr = self.headers.get("Range")
+            if st["mode"] == "offline":
+                fp = st["file_path"]
+                base = os.path.realpath(_OFFLINE_DIR)
+                rp = os.path.realpath(fp) if fp else ""
+                if not rp or not rp.startswith(base + os.sep) or not os.path.isfile(rp):
+                    self.send_response(404); self.end_headers(); return
+                fsize = os.path.getsize(rp)
+                start, end = 0, fsize - 1
+                code = 200
+                if range_hdr and range_hdr.startswith("bytes="):
+                    try:
+                        part = range_hdr[6:].split(",")[0].strip()
+                        s_s, e_s = part.split("-", 1)
+                        if s_s:
+                            start = int(s_s)
+                        if e_s:
+                            end = min(int(e_s), fsize - 1)
+                        if start <= end and start < fsize:
+                            code = 206
+                    except Exception:
+                        start, end, code = 0, fsize - 1, 200
+                ctype = "video/mp4" if rp.lower().endswith(".mp4") else "video/x-matroska"
+                clen = max(0, end - start + 1)
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(clen))
+                if code == 206:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{fsize}")
+                self.end_headers()
+                try:
+                    with open(rp, "rb") as f:
+                        f.seek(start)
+                        rem = clen
+                        while rem > 0:
+                            chunk = f.read(min(131072, rem))
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            rem -= len(chunk)
+                except Exception:
+                    pass
+                return
+            up_url = str(st.get("stream_url") or "").strip()
+            if not up_url:
+                self.send_response(404); self.end_headers(); return
+            try:
+                hdrs = {"User-Agent": "Mozilla/5.0"}
+                if range_hdr:
+                    hdrs["Range"] = range_hdr
+                req = urllib.request.Request(up_url, headers=hdrs)
+                with urllib.request.urlopen(req, timeout=18) as resp:
+                    self.send_response(getattr(resp, "status", 200))
+                    for hk in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+                        hv = resp.headers.get(hk)
+                        if hv:
+                            self.send_header(hk, hv)
+                    if not resp.headers.get("Accept-Ranges"):
+                        self.send_header("Accept-Ranges", "bytes")
+                    self.end_headers()
+                    while True:
+                        buf = resp.read(131072)
+                        if not buf:
+                            break
+                        self.wfile.write(buf)
+            except Exception:
+                pass
+            return
+        self.send_response(404); self.end_headers()
+
+class _TvCastServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+def _ensure_tv_cast_server_locked():
+    global _TV_CAST_SERVER
+    if _TV_CAST_SERVER is not None:
+        return _TV_CAST_SERVER.server_address[1]
+    last_err = None
+    for port in list(range(8790, 8800)) + [0]:
+        try:
+            srv = _TvCastServer(("0.0.0.0", port), _TvCastHandler)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            _TV_CAST_SERVER = srv
+            return srv.server_address[1]
+        except Exception as exc:
+            last_err = exc
+    raise RuntimeError(f"Could not bind TV cast port: {last_err}")
+
+def start_tv_cast(body):
+    if not isinstance(body, dict):
+        return {"success": False, "error": "Invalid TV cast request"}
+    off_id = str(body.get("offline_id") or "").strip()
+    title = str(body.get("title") or "StreamHub Movie").strip()
+    quality = str(body.get("quality") or "HD").strip()
+    mode = "proxy"
+    file_path = ""
+    stream_url = str(body.get("stream_url") or "").strip()
+
+    if off_id:
+        with _OFFLINE_LOCK:
+            item = next((x for x in _load_offline_db_unlocked() if x.get("id") == off_id), None)
+        if not item:
+            return {"success": False, "error": "Offline movie not found"}
+        fp = _offline_item_path(item, part=False)
+        if not fp or not os.path.isfile(fp):
+            return {"success": False, "error": "Offline movie file missing"}
+        mode = "offline"
+        file_path = fp
+        title = str(item.get("title") or title)
+        quality = str(item.get("quality_label") or quality)
+    elif not stream_url:
+        cands = [str(body.get("hdhub_link") or "").strip()] + [str(u).strip() for u in (body.get("fallback_links") or []) if str(u or "").strip()]
+        cands = [u for u in dict.fromkeys(cands) if u]
+        if not cands:
+            return {"success": False, "error": "No playable link found for TV cast"}
+        resolved = None
+        for cu in cands:
+            r = _resolve_episode_cached(cu)
+            if r and r.get("success") and r.get("stream_url"):
+                resolved = r
+                break
+        if not resolved:
+            return {"success": False, "error": "Could not resolve stream link for TV"}
+        stream_url = str(resolved["stream_url"]).strip()
+
+    lan_ip = _detect_lan_ip()
+    tok = uuid.uuid4().hex[:8]
+    with _TV_CAST_LOCK:
+        port = _ensure_tv_cast_server_locked()
+        url = f"http://{lan_ip}:{port}/tv?t={tok}"
+        _TV_CAST_STATE.update({
+            "active": True, "token": tok, "title": title, "quality": quality,
+            "mode": mode, "file_path": file_path, "stream_url": stream_url,
+            "lan_ip": lan_ip, "port": port, "url": url,
+            "cmd_seq": 0, "last_cmd": "", "started_at": time.time(),
+        })
+    return {"success": True, "active": True, "url": url, "lan_ip": lan_ip, "port": port, "token": tok, "title": title, "quality": quality, "mode": mode}
+
+def send_tv_cast_cmd(cmd):
+    cmd = str(cmd or "").strip().lower()
+    if cmd not in ("play", "pause", "seek_back", "seek_fwd", "stop"):
+        return {"success": False, "error": "Invalid remote command"}
+    with _TV_CAST_LOCK:
+        if not _TV_CAST_STATE.get("active"):
+            return {"success": False, "error": "No active TV cast session"}
+        _TV_CAST_STATE["cmd_seq"] = int(_TV_CAST_STATE.get("cmd_seq", 0)) + 1
+        _TV_CAST_STATE["last_cmd"] = cmd
+        if cmd == "stop":
+            _TV_CAST_STATE["active"] = False
+            _TV_CAST_STATE["token"] = ""
+            _TV_CAST_STATE["stream_url"] = ""
+            _TV_CAST_STATE["file_path"] = ""
+    return {"success": True, "cmd": cmd}
+
+def get_tv_cast_status():
+    with _TV_CAST_LOCK:
+        return {
+            "success": True,
+            "active": bool(_TV_CAST_STATE.get("active")),
+            "url": _TV_CAST_STATE.get("url", ""),
+            "title": _TV_CAST_STATE.get("title", ""),
+            "quality": _TV_CAST_STATE.get("quality", ""),
+            "mode": _TV_CAST_STATE.get("mode", ""),
+            "lan_ip": _TV_CAST_STATE.get("lan_ip", ""),
+            "port": int(_TV_CAST_STATE.get("port", 0) or 0),
+        }
 
 def list_offline_downloads():
     _cleanup_offline_downloads()
