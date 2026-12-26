@@ -1,15 +1,15 @@
 {
-    "version":  "24",
-    "apk_version":  "24",
+    "version":  "25",
+    "apk_version":  "25",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v24/StreamHub.apk",
-    "apk_sha256":  "351492448db190ed890b2196872c1efa7b2a3fdf40588aec23ae802cd6724483",
-    "apk_size_bytes":  82868483,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v24/streamhub_app.py",
-    "py_sha256":  "ad0a6e9b15223667ded08a0188499734a56a29cfcfd4461852728f646c2d6985",
-    "min_apk_version_code":  74,
-    "notes":  "Native Motion Starting Screen (Replaced old loading spinner with 3-poster gliding carousel \u0026 Ken Burns zoom), Live Poster Auto-Sync (Caches latest movies for next launch splash), Zero Double Splash (Smooth fade straight into For You Home UI)"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v25/StreamHub.apk",
+    "apk_sha256":  "b58a375f59ed4d7d900dd770e78907e59271c32539e0af6937e7f0b17f01fbf1",
+    "apk_size_bytes":  82872983,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v25/streamhub_app.py",
+    "py_sha256":  "66b45b59260d6b2370571fb0a5b7309dc16430dd2e572ea6c912110357025d40",
+    "min_apk_version_code":  75,
+    "notes":  "New Disney+/Max Player HUD (Sky-blue seekbar, white Play/Pause, top-right Lock, left/right timestamps \u0026 SKIP INTRO pill), New Next Episode Card (Floating dark frosted card with thumbnail, countdown \u0026 Play/Cancel pills)"
 }
