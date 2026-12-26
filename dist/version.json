@@ -1,15 +1,15 @@
 {
-    "version":  "29",
-    "apk_version":  "29",
+    "version":  "30",
+    "apk_version":  "30",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v29/StreamHub.apk",
-    "apk_sha256":  "ef14c472a16ab0c69293a7a572921eda6ce2a39626d70d73491841ce4d97734a",
-    "apk_size_bytes":  83243921,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v29/streamhub_app.py",
-    "py_sha256":  "c076b840d764e1b24a10a92ccf89b9e9a97d12f1311197cd2bcd62061d13c018",
-    "min_apk_version_code":  78,
-    "notes":  "Fixed LAN Share Modal Not Opening / Unclickable Buttons (Registered lanShareModal in SH_FULL_PAGES and z-index 140 stacking), Instant Tap Feedback (Async connect and peer invite with live Connecting toast)"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v30/StreamHub.apk",
+    "apk_sha256":  "087d0bdafd63058dcc6c34adbbf4aeca8ede77c1107bf74392bd574693f3238b",
+    "apk_size_bytes":  83263509,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v30/streamhub_app.py",
+    "py_sha256":  "4fb8504621c123e8f5cd22b503177fed0a1a6022c719c2daa67bb89e260b106a",
+    "min_apk_version_code":  80,
+    "notes":  "Built-In QR Scanner (Camera2 + ZXing offline scanner inside AirBeam Share), Auto Private Hotspot P2P (Share across different phones without same Wi-Fi or internet), 3M+ VIP Lock for LAN Share (Unlocked on 3 Months, 6 Months \u0026 1 Year plans + crisp square UPI QR box)"
 }

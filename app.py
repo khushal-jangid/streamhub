@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "29"
+APP_VERSION = "30"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -10349,8 +10349,9 @@ body.sh-vip-4k-locked .sh-4k-card-locked .hover-play { display: none !important;
 .vip-qr-box {
     width: 190px; height: 190px; margin: 10px auto 12px; padding: 6px;
     background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;
-    display: flex; align-items: center; justify-content: center;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
+.vip-qr-box svg { width: 100%; height: 100%; display: block; }
 .vip-upi-pill {
     display: inline-flex; align-items: center; gap: 8px; background: #0f172a; color: #f8fafc;
     padding: 7px 12px; border-radius: 999px; font-family: ui-monospace, Consolas, monospace;
@@ -13528,12 +13529,27 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     border: 1px solid rgba(255,255,255,0.20); color: #fff;
     display: grid; place-items: center; cursor: pointer;
 }
+.dl07-share.is-locked {
+    border-color: rgba(234,179,8,0.55); color: #fde047;
+    background: rgba(34,26,8,0.82);
+}
 .dl07-card.is-selected { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56,189,248,0.45); }
 .dl07-lan-banner {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 12px 13px; border-radius: 18px;
     background: linear-gradient(135deg, rgba(229,9,20,0.22), rgba(14,17,24,0.95));
     border: 1px solid rgba(229,9,20,0.36);
+}
+.dl07-lan-banner.is-locked {
+    background: linear-gradient(135deg, rgba(234,179,8,0.14), rgba(14,17,24,0.96));
+    border-color: rgba(234,179,8,0.42);
+}
+.dl07-lan-banner.is-locked .dl07-lan-ic {
+    background: rgba(234,179,8,0.18); border-color: rgba(234,179,8,0.48); color: #fde047;
+}
+.lan-pill.is-locked {
+    background: rgba(234,179,8,0.14) !important; color: #fde047 !important;
+    border: 1px solid rgba(234,179,8,0.48) !important; box-shadow: none !important;
 }
 .dl07-lan-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .dl07-lan-ic {
@@ -15255,13 +15271,13 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
                     </div>
                     <div style="min-width:0;">
-                        <div style="font-size:0.84rem;font-weight:800;color:#fff;white-space:nowrap;">Share Offline (LAN)</div>
-                        <div style="font-size:0.68rem;color:#cbd5e1;white-space:nowrap;">No internet &bull; Direct Wi-Fi</div>
+                        <div id="dlLanShareTitle" style="font-size:0.84rem;font-weight:800;color:#fff;white-space:nowrap;">Share Offline (LAN)</div>
+                        <div id="dlLanShareSub" style="font-size:0.68rem;color:#cbd5e1;white-space:nowrap;">No internet &bull; Direct Wi-Fi</div>
                     </div>
                 </div>
                 <div class="dl07-lan-btns">
-                    <button type="button" class="lan-pill white" onclick="openLanReceive()">Receive</button>
-                    <button type="button" class="lan-pill red" onclick="openLanSendSelectedOrPicker()">Send</button>
+                    <button type="button" id="dlLanRecvBtn" class="lan-pill white" onclick="openLanReceive()">Receive</button>
+                    <button type="button" id="dlLanSendBtn" class="lan-pill red" onclick="openLanSendSelectedOrPicker()">Send</button>
                 </div>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 2px;">
@@ -15304,10 +15320,19 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             <!-- View 1: QR Beam Sender (share-02) -->
             <div class="lan-pane active" id="lanPaneQr">
                 <div id="lanQrItemSummary" class="settings-card" style="display:flex;align-items:center;gap:12px;padding:10px 12px;"></div>
+                <button type="button" id="lanAutoHotspotBtn" class="lan-pill dark lg" style="width:100%;border-color:rgba(56,189,248,0.42);color:#7dd3fc;" onclick="toggleLanAutoHotspot()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                    No Wi-Fi? Start Auto Hotspot (Offline)
+                </button>
+                <div id="lanHotspotInfoBox" style="display:none;padding:9px 12px;border-radius:14px;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.38);font-size:0.74rem;color:#bbf7d0;line-height:1.4;text-align:center;"></div>
                 <div class="lan-qr-card">
+                    <div style="display:flex;gap:6px;justify-content:center;margin-bottom:10px;">
+                        <button type="button" id="lanQrModeAppBtn" class="lan-pill red" style="height:26px;font-size:10.5px;" onclick="setLanQrMode('app')">App Scan QR</button>
+                        <button type="button" id="lanQrModeWebBtn" class="lan-pill dark" style="height:26px;font-size:10.5px;" onclick="setLanQrMode('web')">Browser QR</button>
+                    </div>
                     <div class="lan-qr-box" id="lanQrSvgWrap"></div>
-                    <div style="margin-top:14px;font-size:0.9rem;font-weight:800;color:#f8fafc;">Scan with Friend's Phone</div>
-                    <div style="margin-top:3px;font-size:0.72rem;color:#94a3b8;">Works in StreamHub App or any browser</div>
+                    <div id="lanQrCaption" style="margin-top:14px;font-size:0.9rem;font-weight:800;color:#f8fafc;">Scan with StreamHub App</div>
+                    <div id="lanQrSubCaption" style="margin-top:3px;font-size:0.72rem;color:#94a3b8;">Auto-joins offline Hotspot &bull; Zero internet</div>
                     <div class="lan-pin-row" id="lanPinBoxes"></div>
                     <div id="lanExpiryText" style="margin-top:6px;font-size:0.65rem;font-weight:800;letter-spacing:0.1em;color:#64748b;">SESSION PIN</div>
                 </div>
@@ -15325,8 +15350,12 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 </div>
             </div>
 
-            <!-- View 2: Nearby Radar + Manual Receive Connect (share-03) -->
+            <!-- View 2: Nearby Radar + In-App QR Scanner + Manual Receive Connect (share-03) -->
             <div class="lan-pane" id="lanPaneRadar">
+                <button type="button" class="lan-pill red lg" style="width:100%;" onclick="openLanQrScanner()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>
+                    Scan QR Code (Offline Auto-Connect)
+                </button>
                 <div class="lan-radar-field">
                     <div class="lan-ring" style="width:240px;height:240px;"></div>
                     <div class="lan-ring" style="width:168px;height:168px;border-color:rgba(229,9,20,0.44);"></div>
@@ -21260,6 +21289,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 
             const dlBan = document.getElementById('downloadsVipBanner');
             if (dlBan) dlBan.style.display = (!isActive || isDlLocked) ? 'block' : 'none';
+            if (typeof _syncLanShareLockUi === 'function') _syncLanShareLockUi();
             const dlBtnDetails = document.getElementById('btnDownloadQuality');
             if (dlBtnDetails) dlBtnDetails.title = (!isActive || isDlLocked) ? 'Offline Downloads require a 3M+ VIP Plan' : 'Download for offline viewing';
             const dlBtnActive = document.getElementById('btnOfflineDownloadActive');
@@ -22913,7 +22943,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                     ? `toggleLanPickItem('${esc(item.id)}')`
                     : `playOfflineDownload('${esc(item.id)}')`;
                 btnHtml = `<button type="button" class="dl07-cta${isSel ? ' pause' : ''}" onclick="${ctaAct}">${ctaLbl}</button>`;
-                shareBtnHtml = `<button type="button" class="dl07-share" onclick="openLanSendSingle('${esc(item.id)}')" aria-label="Share movie offline" title="Share Offline (LAN)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>`;
+                const lanUnlocked = _isLanShareUnlocked();
+                const shareIco = lanUnlocked
+                    ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>`
+                    : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+                shareBtnHtml = `<button type="button" class="dl07-share${lanUnlocked ? '' : ' is-locked'}" onclick="openLanSendSingle('${esc(item.id)}')" aria-label="${lanUnlocked ? 'Share movie offline' : 'LAN Share locked (3M+ VIP required)'}" title="${lanUnlocked ? 'Share Offline (LAN)' : 'Requires 3 Months+ VIP Plan'}">${shareIco}</button>`;
             } else if (isActive) {
                 tagCls = 'dl07-tag active';
                 tagTxt = st === 'queued' ? 'QUEUED' : `${Math.round(pct)}% • ${spdTxt}`;
@@ -22996,6 +23030,9 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     let lanPollTimer = null;
     let lanCurrentView = 'qr';
     let lanCurrentShareUrl = '';
+    let lanCurrentBeamQr = '';
+    let lanQrMode = 'app';
+    let lanHotspotActive = false;
     let lanIncomingObj = null;
 
     function _lanBridge() {
@@ -23011,7 +23048,58 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         } catch (e) { return 'StreamHub'; }
     }
 
+    function _isLanShareUnlocked() {
+        const rem = (typeof _vipRemainingNow === 'function')
+            ? _vipRemainingNow()
+            : Number((typeof vipState !== 'undefined' && vipState && vipState.remaining_sec) || 0);
+        return Boolean(
+            typeof vipState !== 'undefined' && vipState &&
+            vipState.active && rem > 0 &&
+            vipState.allow_download
+        );
+    }
+
+    function _requireLanShareVip() {
+        if (_isLanShareUnlocked()) return true;
+        showToast('Offline LAN Share unlocks on 3 Months (₹119), 6 Months (₹199), or 1 Year (₹349) VIP Plan.', 'warn');
+        if (typeof openVipUnlockModal === 'function') openVipUnlockModal(false, 'download');
+        return false;
+    }
+
+    function _syncLanShareLockUi() {
+        const unlocked = _isLanShareUnlocked();
+        const ban = document.getElementById('dlLanShareBanner');
+        const title = document.getElementById('dlLanShareTitle');
+        const sub = document.getElementById('dlLanShareSub');
+        const recvBtn = document.getElementById('dlLanRecvBtn');
+        const sendBtn = document.getElementById('dlLanSendBtn');
+        const multiBtn = document.getElementById('dlSelectMultiBtn');
+        if (ban) ban.classList.toggle('is-locked', !unlocked);
+        if (title) title.textContent = unlocked ? 'Share Offline (LAN)' : 'Share Offline • 3M+ VIP';
+        if (sub) sub.textContent = unlocked ? 'No internet • Direct Wi-Fi' : 'Unlock with 3M (₹119)+ Plan';
+        if (recvBtn) {
+            recvBtn.classList.toggle('is-locked', !unlocked);
+            recvBtn.textContent = unlocked ? 'Receive' : 'Locked';
+        }
+        if (sendBtn) {
+            sendBtn.classList.toggle('is-locked', !unlocked);
+            sendBtn.textContent = unlocked ? 'Send' : '3M+ Plan';
+        }
+        if (multiBtn) {
+            if (!unlocked) {
+                lanSelectMode = false;
+                lanSelectedIds.clear();
+                multiBtn.textContent = '3M+ Only';
+                multiBtn.style.color = '#fde047';
+            } else {
+                multiBtn.textContent = lanSelectMode ? `Done (${lanSelectedIds.size})` : 'Select Multiple';
+                multiBtn.style.color = '#e50914';
+            }
+        }
+    }
+
     function toggleLanSelectMode() {
+        if (!_requireLanShareVip()) return;
         lanSelectMode = !lanSelectMode;
         if (!lanSelectMode) lanSelectedIds.clear();
         const btn = document.getElementById('dlSelectMultiBtn');
@@ -23020,6 +23108,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function toggleLanPickItem(id) {
+        if (!_requireLanShareVip()) return;
         if (lanSelectedIds.has(id)) lanSelectedIds.delete(id);
         else lanSelectedIds.add(id);
         const btn = document.getElementById('dlSelectMultiBtn');
@@ -23028,6 +23117,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function openLanSendSelectedOrPicker() {
+        if (!_requireLanShareVip()) return;
         const done = (offlineDownloadsList || []).filter(x => x.status === 'completed');
         if (!done.length) {
             showToast('Download a movie first to share offline!', 'warn');
@@ -23038,12 +23128,14 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function openLanSendSingle(id) {
+        if (!_requireLanShareVip()) return;
         const it = (offlineDownloadsList || []).find(x => x.id === id && x.status === 'completed');
         if (!it) return;
         _startLanShareWithItems([it]);
     }
 
     function _startLanShareWithItems(items) {
+        if (!_requireLanShareVip()) return;
         const br = _lanBridge();
         if (!br) {
             showToast('Offline LAN Share is available in StreamHub Android APK', 'warn');
@@ -23065,6 +23157,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function openLanReceive() {
+        if (!_requireLanShareVip()) return;
         const br = _lanBridge();
         if (!br) {
             showToast('Offline LAN Share is available in StreamHub Android APK', 'warn');
@@ -23076,6 +23169,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function _openLanShareModal(view) {
+        if (!_requireLanShareVip()) return;
         const ov = document.getElementById('lanShareModal');
         if (ov && !ov.classList.contains('open')) {
             _markModalOpened(ov, true);
@@ -23133,8 +23227,12 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         }
         const qrWrap = document.getElementById('lanQrSvgWrap');
         const br = _lanBridge();
-        if (qrWrap && br && res.url && typeof br.makeQrSvg === 'function') {
-            qrWrap.innerHTML = br.makeQrSvg(res.url);
+        if (res.url) lanCurrentShareUrl = res.url;
+        if (res.beam_qr) lanCurrentBeamQr = res.beam_qr;
+        else if (!lanCurrentBeamQr && res.url) lanCurrentBeamQr = res.url;
+        const activeQrText = (lanQrMode === 'app' && lanCurrentBeamQr) ? lanCurrentBeamQr : (lanCurrentShareUrl || res.url || '');
+        if (qrWrap && br && activeQrText && typeof br.makeQrSvg === 'function') {
+            qrWrap.innerHTML = br.makeQrSvg(activeQrText);
         }
         const pinEl = document.getElementById('lanPinBoxes');
         if (pinEl) {
@@ -23142,8 +23240,99 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             pinEl.innerHTML = pin.split('').map(d => `<div class="lan-pin-box">${esc(d)}</div>`).join('');
         }
         const urlEl = document.getElementById('lanShareUrlText');
-        if (urlEl) urlEl.textContent = res.url || '';
+        if (urlEl) urlEl.textContent = lanCurrentShareUrl || res.url || '';
     }
+
+    function setLanQrMode(mode) {
+        lanQrMode = (mode === 'web') ? 'web' : 'app';
+        const appBtn = document.getElementById('lanQrModeAppBtn');
+        const webBtn = document.getElementById('lanQrModeWebBtn');
+        const cap = document.getElementById('lanQrCaption');
+        const sub = document.getElementById('lanQrSubCaption');
+        if (appBtn) { appBtn.classList.toggle('red', lanQrMode === 'app'); appBtn.classList.toggle('dark', lanQrMode !== 'app'); }
+        if (webBtn) { webBtn.classList.toggle('red', lanQrMode === 'web'); webBtn.classList.toggle('dark', lanQrMode !== 'web'); }
+        if (cap) cap.textContent = lanQrMode === 'app' ? 'Scan with StreamHub App' : 'Scan with Phone Camera / Browser';
+        if (sub) sub.textContent = lanQrMode === 'app'
+            ? (lanHotspotActive ? 'Auto-joins offline Hotspot • Zero internet' : 'Direct Wi-Fi / Hotspot transfer')
+            : 'Opens download page in Chrome (no app needed)';
+        const qrWrap = document.getElementById('lanQrSvgWrap');
+        const br = _lanBridge();
+        const txt = (lanQrMode === 'app' && lanCurrentBeamQr) ? lanCurrentBeamQr : lanCurrentShareUrl;
+        if (qrWrap && br && txt && typeof br.makeQrSvg === 'function') {
+            qrWrap.innerHTML = br.makeQrSvg(txt);
+        }
+    }
+
+    function openLanQrScanner() {
+        if (!_requireLanShareVip()) return;
+        const br = _lanBridge();
+        if (!br || typeof br.lanOpenQrScanner !== 'function') {
+            showToast('In-app QR Scanner requires StreamHub Android v30+', 'warn');
+            return;
+        }
+        br.lanOpenQrScanner();
+    }
+
+    function toggleLanAutoHotspot() {
+        if (!_requireLanShareVip()) return;
+        const br = _lanBridge();
+        if (!br || typeof br.lanStartAutoHotspot !== 'function') {
+            showToast('Auto Hotspot requires StreamHub Android v30+', 'warn');
+            return;
+        }
+        if (lanHotspotActive) {
+            try { br.lanStopAutoHotspot(); } catch (e) {}
+            lanHotspotActive = false;
+            _renderHotspotUi({ active: false });
+            showToast('Auto Hotspot stopped', 'ok');
+            return;
+        }
+        showToast('Starting offline private Hotspot...', 'ok');
+        try {
+            const r = JSON.parse(br.lanStartAutoHotspot());
+            if (r && !r.success) showToast(r.error || 'Could not start Hotspot', 'err');
+        } catch (e) {
+            showToast('Hotspot error: ' + e.message, 'err');
+        }
+    }
+
+    function _renderHotspotUi(hs) {
+        if (!hs) return;
+        lanHotspotActive = Boolean(hs.active);
+        const btn = document.getElementById('lanAutoHotspotBtn');
+        const box = document.getElementById('lanHotspotInfoBox');
+        if (btn) {
+            btn.textContent = lanHotspotActive ? 'Stop Offline Hotspot (Active)' : 'No Wi-Fi? Start Auto Hotspot (Offline)';
+            btn.style.color = lanHotspotActive ? '#4ade80' : '#7dd3fc';
+            btn.style.borderColor = lanHotspotActive ? 'rgba(34,197,94,0.48)' : 'rgba(56,189,248,0.42)';
+        }
+        if (box) {
+            if (lanHotspotActive && hs.ssid) {
+                box.style.display = 'block';
+                box.innerHTML = `Offline Wi-Fi ON &bull; Name: <b>${esc(hs.ssid)}</b> &bull; Pass: <b>${esc(hs.pwd)}</b>`;
+            } else if (hs.error) {
+                box.style.display = 'block';
+                box.style.color = '#fca5a5';
+                box.textContent = hs.error;
+            } else {
+                box.style.display = 'none';
+            }
+        }
+        if (hs.url) lanCurrentShareUrl = hs.url;
+        if (hs.beam_qr) lanCurrentBeamQr = hs.beam_qr;
+        const urlEl = document.getElementById('lanShareUrlText');
+        if (urlEl && lanCurrentShareUrl) urlEl.textContent = lanCurrentShareUrl;
+        setLanQrMode(lanQrMode);
+    }
+
+    window.__shOnLanHotspotState = function(rawJson) {
+        try {
+            const hs = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+            _renderHotspotUi(hs);
+            if (hs && hs.active) showToast('Offline Hotspot ready! Friend can scan QR now.', 'ok');
+            else if (hs && hs.error) showToast(hs.error, 'warn');
+        } catch (e) {}
+    };
 
     function copyLanShareUrl() {
         const br = _lanBridge();
@@ -23163,6 +23352,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function connectLanInviteManual() {
+        if (!_requireLanShareVip()) return;
         const br = _lanBridge();
         if (!br) return;
         const raw = (document.getElementById('lanRecvHostInp') || {}).value || '';
@@ -23257,6 +23447,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function acceptLanIncoming() {
+        if (!_requireLanShareVip()) return;
         const br = _lanBridge();
         if (!br || !lanIncomingObj) return;
         try {
@@ -23316,6 +23507,14 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     function _pollLanStatus() {
+        if (!_isLanShareUnlocked()) {
+            const ov = document.getElementById('lanShareModal');
+            if (ov && ov.classList.contains('open')) {
+                closeLanShareModal();
+                _requireLanShareVip();
+            }
+            return;
+        }
         const br = _lanBridge();
         if (!br) return;
         try {
@@ -23336,6 +23535,18 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             if (sub && st.ip) sub.textContent = `Wi-Fi IP: ${st.ip} • Zero Mobile Data`;
 
             const expEl = document.getElementById('lanExpiryText');
+            if (st.beam_qr && st.beam_qr !== lanCurrentBeamQr) {
+                lanCurrentBeamQr = st.beam_qr;
+                if (st.url) lanCurrentShareUrl = st.url;
+                _renderHotspotUi({
+                    active: st.hotspot_active,
+                    ssid: st.hotspot_ssid,
+                    pwd: st.hotspot_pwd,
+                    error: st.hotspot_error,
+                    url: st.url,
+                    beam_qr: st.beam_qr
+                });
+            }
             if (expEl && st.expires_in_sec > 0) {
                 const m = Math.floor(st.expires_in_sec / 60);
                 const s = String(st.expires_in_sec % 60).padStart(2, '0');
@@ -23432,8 +23643,13 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     window.__shOnLanIncomingInvite = function(rawJson) {
+        if (!_isLanShareUnlocked()) { _requireLanShareVip(); return; }
         try {
             const obj = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+            if (obj && obj.success === false) {
+                showToast(obj.error || obj.message || 'Could not connect to friend', obj.connected_only ? 'ok' : 'err');
+                return;
+            }
             if (obj && obj.items && obj.items.length) _showLanIncomingInvite(obj);
         } catch (e) {}
     };
@@ -27669,7 +27885,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             try:
                 body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
                 res = register_lan_download_item(body)
-                self._json(res, status=200 if res.get("success") else 400)
+                st_c = 403 if res.get("vip_required") else (200 if res.get("success") else 400)
+                self._json(res, status=st_c)
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
             return
@@ -32128,6 +32345,12 @@ def _run_offline_download_worker(dl_id):
 
 def register_lan_download_item(body):
     """Safely registers a movie received over Phone-to-Phone LAN Share into offline_downloads.json."""
+    ok_vip, vip_err = _require_vip_or_error()
+    if not ok_vip:
+        return vip_err
+    if not is_download_unlocked():
+        msg_dl = "Offline LAN Share requires a 3 Months (Rs 119), 6 Months (Rs 199), or 1 Year (Rs 349) VIP Plan."
+        return {"success": False, "vip_required": True, "upgrade_download_required": True, "error": msg_dl, "message": msg_dl}
     if not isinstance(body, dict):
         return {"success": False, "error": "Invalid LAN item payload"}
     _ensure_offline_dir()
