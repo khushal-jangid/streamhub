@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "25"
+APP_VERSION = "26"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8377,6 +8377,8 @@ def resolve_hubcloud(input_url):
                 err_msg = "Mirror server (TBOX) is still preparing this file — please try another quality."
             elif has_ff_only and not mirrors:
                 err_msg = "Only blocked external mirror (Buzz/403) is available for this quality — please try another quality."
+            elif re.fullmatch(r'(?:<[^>]+>\s*)*404!?(?:\s*Not Found)?(?:\s*<[^>]+>)*', (html or '').strip(), re.I):
+                err_msg = "Source file was removed on the host server (404) — please try another quality."
             else:
                 err_msg = "No working stream link found. The server may be offline."
             return {
@@ -13322,6 +13324,97 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 }
 
+/* ── v26 Offline Cinema Downloads Page (dl-07) ── */
+#downloadsModalOverlay .settings-dialog {
+    background: #07080c !important;
+    border: none !important;
+}
+#downloadsModalOverlay .settings-head {
+    background: rgba(7,8,12,0.94) !important;
+    border-bottom: 1px solid rgba(255,255,255,0.08) !important;
+    padding: calc(12px + env(safe-area-inset-top)) 18px 12px !important;
+}
+#downloadsModalOverlay .settings-body {
+    padding: 12px 18px calc(86px + env(safe-area-inset-bottom)) !important;
+    gap: 12px !important;
+}
+.dl07-free-pill {
+    font-size: 11px; font-weight: 800; padding: 5px 11px; border-radius: 99px;
+    background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.28);
+    white-space: nowrap; flex-shrink: 0;
+}
+.dl07-eyebrow {
+    font-size: 11px; font-weight: 800; color: #94a3b8; letter-spacing: 0.12em;
+    text-transform: uppercase; padding: 2px 2px 4px;
+}
+#downloadsListWrap { display: flex; flex-direction: column; gap: 14px; }
+.dl07-card {
+    position: relative; width: 100%; height: 192px; border-radius: 18px;
+    overflow: hidden; background: linear-gradient(135deg, #1b1114, #0d0f16);
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 14px 34px rgba(0,0,0,0.55); flex-shrink: 0;
+}
+.dl07-card.is-active {
+    border-color: #e50914;
+    box-shadow: 0 14px 34px rgba(229,9,20,0.18);
+}
+.dl07-bg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: center 20%; display: block;
+}
+.dl07-fade {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.12) 28%, rgba(0,0,0,0.92) 100%);
+}
+.dl07-rm {
+    position: absolute; top: 11px; right: 11px; z-index: 4;
+    width: 34px; height: 34px; border-radius: 99px;
+    background: rgba(7,8,12,0.68); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.18); color: #f1f5f9;
+    display: grid; place-items: center; cursor: pointer;
+}
+.dl07-body {
+    position: absolute; left: 15px; right: 15px; bottom: 13px; z-index: 3;
+    display: flex; flex-direction: column; gap: 8px;
+}
+.dl07-row {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+}
+.dl07-meta { min-width: 0; flex: 1; }
+.dl07-tag {
+    display: inline-flex; align-items: center; font-size: 9.5px; font-weight: 800;
+    padding: 3px 8px; border-radius: 99px; letter-spacing: 0.04em; text-transform: uppercase;
+    background: rgba(34,197,94,0.20); color: #4ade80; border: 1px solid rgba(34,197,94,0.28);
+}
+.dl07-tag.series { background: rgba(56,189,248,0.20); color: #7dd3fc; border-color: rgba(56,189,248,0.32); }
+.dl07-tag.active { background: rgba(229,9,20,0.24); color: #ff6b73; border-color: rgba(229,9,20,0.42); }
+.dl07-tag.paused { background: rgba(245,158,11,0.22); color: #fde68a; border-color: rgba(245,158,11,0.36); }
+.dl07-title {
+    font-size: 1.22rem; font-weight: 900; color: #fff; line-height: 1.15;
+    margin-top: 5px; letter-spacing: -0.02em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    text-shadow: 0 3px 14px rgba(0,0,0,0.85);
+}
+.dl07-err {
+    font-size: 10.5px; color: #fca5a5; margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dl07-cta {
+    flex-shrink: 0; height: 38px; padding: 0 16px; border-radius: 99px; border: none;
+    background: #ffffff; color: #07080c; font-size: 12px; font-weight: 800;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+}
+.dl07-cta.pause { background: #e50914; color: #ffffff; }
+.dl07-bar {
+    width: 100%; height: 5px; border-radius: 99px;
+    background: rgba(255,255,255,0.16); overflow: hidden;
+}
+.dl07-bar i {
+    display: block; height: 100%; border-radius: 99px; background: #e50914; transition: width 0.25s ease;
+}
+.dl07-bar.paused i { background: #f59e0b; }
+
 /* Respect accessibility reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -14853,23 +14946,20 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     </div>
 </div>
 
-<!-- Sub-Page 6 / Downloads Dedicated Page -->
+<!-- Sub-Page 6 / Downloads Dedicated Page (Offline Cinema dl-07) -->
 <div class="modal-overlay fullscreen-mobile sh-full-page" id="downloadsModalOverlay" onclick="if(event.target===this) closeDownloadsModal()" role="dialog" aria-modal="true" aria-labelledby="downloadsModalTitle">
     <div class="settings-dialog">
         <div class="settings-head">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-                <button type="button" class="btn-sm btn-copy-sm" onclick="closeDownloadsModal()">Back</button>
-                <div style="min-width:0;">
-                    <h2 id="downloadsModalTitle" style="font-size:1rem;font-weight:700;color:#fff;">My Downloads</h2>
-                    <div style="font-size:0.7rem;color:#86efac;margin-top:1px;">Private App Storage • Offline Playback</div>
-                </div>
+                <button type="button" class="sh-glass-circle" style="width:36px;height:36px;min-width:36px;" onclick="closeDownloadsModal()" aria-label="Back">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                </button>
+                <h2 id="downloadsModalTitle" style="font-size:1.38rem;font-weight:900;color:#fff;letter-spacing:-0.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Offline Cinema</h2>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
-                <button type="button" class="btn-sm btn-copy-sm" onclick="openSettingsSubPage('dlSettingsPageModal');" title="Storage Limit &amp; Auto-Delete Settings" aria-label="Download storage settings">
+                <span class="dl07-free-pill" id="dlModalFreePill">32 GB Free</span>
+                <button type="button" class="sh-glass-circle" style="width:36px;height:36px;min-width:36px;" onclick="openSettingsSubPage('dlSettingsPageModal');" title="Storage Limit &amp; Auto-Delete Settings" aria-label="Download storage settings">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </button>
-                <button class="btn-close-card" onclick="closeAllSettingsPages()" aria-label="Close downloads">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
         </div>
@@ -14883,13 +14973,12 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                     <button type="button" class="btn-sm btn-vlc-sm" style="min-height:36px;padding:0 12px;" onclick="openVipUnlockModal(false, 'download')">Upgrade 3M+ Plan</button>
                 </div>
             </div>
-            <div class="settings-card" style="padding:12px 14px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.76rem;font-weight:600;color:var(--text);">
-                    <span id="dlModalStorageText">Used: 0 MB / 4 GB Limit</span>
-                    <span id="dlModalPolicyText" style="color:var(--text-muted);font-size:0.71rem;">Auto-Delete Watched: ON • Expire: 7d</span>
-                </div>
-                <div class="storage-bar-track"><div class="storage-bar-fill" id="dlModalStorageFill"></div></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 2px;">
+                <span class="dl07-eyebrow">Ready To Watch</span>
+                <span id="dlModalStorageText" style="font-size:0.7rem;color:#64748b;font-weight:600;">Used: 0 MB / 32 GB</span>
             </div>
+            <div class="storage-bar-track" style="height:3px;margin:-6px 0 2px;background:rgba(255,255,255,0.08);"><div class="storage-bar-fill" id="dlModalStorageFill"></div></div>
+            <span id="dlModalPolicyText" style="display:none;"></span>
             <div id="downloadsListWrap"></div>
         </div>
     </div>
@@ -19767,6 +19856,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 
         const dlTxt = document.getElementById('dlModalStorageText');
         if (dlTxt) dlTxt.textContent = txt;
+        const dlFreePill = document.getElementById('dlModalFreePill');
+        if (dlFreePill) {
+            const freeBytes = Math.max(0, Number(limGb || 32) * 1024 * 1024 * 1024 - Number(used || 0));
+            dlFreePill.textContent = `${fmtBytes(freeBytes)} Free`;
+        }
         const dlFill = document.getElementById('dlModalStorageFill');
         if (dlFill) dlFill.style.width = pct + '%';
         const dlPol = document.getElementById('dlModalPolicyText');
@@ -22345,53 +22439,57 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         wrap.innerHTML = '';
         offlineDownloadsList.forEach(item => {
             const card = document.createElement('div');
-            card.className = 'dl-item-card';
-            const pct = Number(item.pct || 0);
+            const pct = Math.max(0, Math.min(100, Number(item.pct || 0)));
             const spd = Number(item.speed_bps || 0);
-            const spdTxt = spd > 0 ? ` • ${fmtBytes(spd)}/s` : '';
+            const spdTxt = spd > 0 ? `${fmtBytes(spd)}/s` : 'Connecting...';
             const st = item.status || 'paused';
-            let statusLine = '';
-            let actionsHtml = '';
+            const isActive = st === 'downloading' || st === 'queued';
+            card.className = 'dl07-card' + (isActive ? ' is-active' : '');
+            const szTxt = fmtBytes(item.total_bytes || item.downloaded_bytes);
+            const isSeries = Boolean(item.ep_label);
+            let tagCls = 'dl07-tag';
+            let tagTxt = `OFFLINE • ${szTxt}`;
+            let btnHtml = '';
+            let barHtml = '';
+            let errHtml = '';
             if (st === 'completed') {
-                const expTxt = (item.expires_in_days !== null && item.expires_in_days !== undefined) ? ` • ${item.expires_in_days}d left` : '';
-                const watchTxt = Number(item.last_watched_pct || 0) >= 5 ? ` • Watched ${Math.round(item.last_watched_pct)}%` : '';
-                statusLine = `<span style="color:#86efac;font-weight:600;">Ready Offline (${fmtBytes(item.total_bytes || item.downloaded_bytes)})</span>${watchTxt}${expTxt}`;
-                actionsHtml = `
-                    <button type="button" class="btn-sm btn-vlc-sm" onclick="playOfflineDownload('${esc(item.id)}')">${_SH_ICONS.play} Play Offline</button>
-                    <button type="button" class="btn-sm btn-copy-sm" onclick="downloadAction('${esc(item.id)}','delete')" aria-label="Delete">${_SH_ICONS.trash}</button>
-                `;
-            } else if (st === 'downloading' || st === 'queued') {
-                statusLine = `<span style="color:#93c5fd;font-weight:600;">${st === 'queued' ? 'Connecting...' : `Downloading ${pct.toFixed(1)}%`}</span> • ${fmtBytes(item.downloaded_bytes)} / ${item.total_bytes > 0 ? fmtBytes(item.total_bytes) : '...'}${spdTxt}`;
-                actionsHtml = `
-                    <button type="button" class="btn-sm btn-indigo-sm" onclick="downloadAction('${esc(item.id)}','pause')">${_SH_ICONS.pause} Pause</button>
-                    <button type="button" class="btn-sm btn-copy-sm" onclick="downloadAction('${esc(item.id)}','delete')" aria-label="Cancel">${_SH_ICONS.close}</button>
-                `;
+                if (isSeries) {
+                    tagCls = 'dl07-tag series';
+                    tagTxt = `${item.ep_label} • ${szTxt}`;
+                }
+                const ctaLbl = isSeries ? `&#9654; ${esc(item.ep_label)}` : `&#9654; Watch`;
+                btnHtml = `<button type="button" class="dl07-cta" onclick="playOfflineDownload('${esc(item.id)}')">${ctaLbl}</button>`;
+            } else if (isActive) {
+                tagCls = 'dl07-tag active';
+                tagTxt = st === 'queued' ? 'QUEUED' : `${Math.round(pct)}% • ${spdTxt}`;
+                btnHtml = `<button type="button" class="dl07-cta pause" onclick="downloadAction('${esc(item.id)}','pause')">Pause</button>`;
+                barHtml = `<div class="dl07-bar"><i style="width:${pct}%;"></i></div>`;
             } else {
                 const isErr = st === 'error';
-                statusLine = `<span style="color:${isErr ? '#fca5a5' : '#fde68a'};font-weight:600;">${isErr ? 'Error' : 'Paused'} (${pct.toFixed(1)}%)</span> • ${fmtBytes(item.downloaded_bytes)}${item.error ? ' — ' + esc(item.error) : ''}`;
-                actionsHtml = `
-                    <button type="button" class="btn-sm btn-vlc-sm" onclick="downloadAction('${esc(item.id)}','resume')">${_SH_ICONS.play} Resume</button>
-                    <button type="button" class="btn-sm btn-copy-sm" onclick="downloadAction('${esc(item.id)}','delete')" aria-label="Delete">${_SH_ICONS.trash}</button>
-                `;
+                tagCls = isErr ? 'dl07-tag active' : 'dl07-tag paused';
+                tagTxt = `${isErr ? 'ERROR' : 'PAUSED'} • ${Math.round(pct)}%`;
+                if (item.error) errHtml = `<div class="dl07-err">${esc(item.error)}</div>`;
+                btnHtml = `<button type="button" class="dl07-cta" onclick="downloadAction('${esc(item.id)}','resume')">&#9654; ${isErr ? 'Retry' : 'Resume'}</button>`;
+                barHtml = `<div class="dl07-bar paused"><i style="width:${pct}%;"></i></div>`;
             }
             const imgHtml = item.poster
-                ? `<img class="dl-poster" src="${esc(item.poster)}" alt="">`
-                : `<div class="dl-poster" style="display:grid;place-items:center;color:var(--text-muted);">${_SH_ICONS.film}</div>`;
-            const progBar = (st !== 'completed')
-                ? `<div class="storage-bar-track" style="height:6px;margin:7px 0;"><div class="storage-bar-fill" style="width:${pct}%"></div></div>`
+                ? `<img class="dl07-bg" src="${esc(_upgradeBackdropUrl(item.poster))}" alt="${esc(item.title)}" loading="lazy">`
                 : '';
-
+            const rmLabel = isActive ? 'Cancel download' : 'Delete download';
             card.innerHTML = `
                 ${imgHtml}
-                <div style="flex:1;min-width:0;">
-                    <div style="font-size:0.88rem;font-weight:800;color:#fff;line-height:1.25;">${esc(item.title)}${item.ep_label ? ' &bull; ' + esc(item.ep_label) : ''}</div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:5px 0;">
-                        <span class="badge" style="font-size:0.68rem;padding:2px 7px;">${esc(item.quality_label || 'HD')}</span>
-                        <span class="badge badge-gold" style="font-size:0.68rem;padding:2px 7px;">Audio: ${esc(item.language || 'Auto')}</span>
+                <div class="dl07-fade"></div>
+                <button type="button" class="dl07-rm" onclick="downloadAction('${esc(item.id)}','delete')" aria-label="${rmLabel}">${_SH_ICONS.trash}</button>
+                <div class="dl07-body">
+                    <div class="dl07-row">
+                        <div class="dl07-meta">
+                            <span class="${tagCls}">${esc(tagTxt)}</span>
+                            <div class="dl07-title">${esc(cleanHeroTitle(item.title))}${isSeries && st !== 'completed' ? ' &bull; ' + esc(item.ep_label) : ''}</div>
+                            ${errHtml}
+                        </div>
+                        ${btnHtml}
                     </div>
-                    <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.35;">${statusLine}</div>
-                    ${progBar}
-                    <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:8px;">${actionsHtml}</div>
+                    ${barHtml}
                 </div>
             `;
             wrap.appendChild(card);
@@ -27707,7 +27805,7 @@ def _prepare_play_target(body, srv_port=None):
                             fallback_first = (r_try, idx_q, c_link)
                         last_err = 'Server returned 403 / timeout — trying alternate mirror'
                         continue
-            if cand_cm == 8 and is_auto_mode and len(cand_links) > 1:
+            if cand_cm == 8 and len(cand_links) > 1:
                 if fallback_first is None:
                     fallback_first = (r_try, idx_q, c_link)
                 last_err = 'Compressed ZIP stream (unseekable) — trying direct stream'

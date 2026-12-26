@@ -1,15 +1,15 @@
 {
-    "version":  "25",
-    "apk_version":  "25",
+    "version":  "26",
+    "apk_version":  "26",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v25/StreamHub.apk",
-    "apk_sha256":  "b58a375f59ed4d7d900dd770e78907e59271c32539e0af6937e7f0b17f01fbf1",
-    "apk_size_bytes":  82872983,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v25/streamhub_app.py",
-    "py_sha256":  "66b45b59260d6b2370571fb0a5b7309dc16430dd2e572ea6c912110357025d40",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v26/StreamHub.apk",
+    "apk_sha256":  "998896f2d06461be76d56b7f6c9a6419ae3bdebc0c3bb85b4e6d5e78d89594d4",
+    "apk_size_bytes":  82873747,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v26/streamhub_app.py",
+    "py_sha256":  "f7dade64a96830dc9d7097c509cbc98e8f3fbc890b5a46c30c2d85f72c38ad28",
     "min_apk_version_code":  75,
-    "notes":  "New Disney+/Max Player HUD (Sky-blue seekbar, white Play/Pause, top-right Lock, left/right timestamps \u0026 SKIP INTRO pill), New Next Episode Card (Floating dark frosted card with thumbnail, countdown \u0026 Play/Cancel pills)"
+    "notes":  "New Offline Cinema Downloads Page (Large widescreen backdrop cards, green Free Space pill, Pause/Resume/Watch pills \u0026 red active progress bar), Fixed Marvel 4K Seeking (Auto-skips unseekable compressed MKV-ZIP to seekable 4K/HD mirror), Clear 404 Source Errors (Friendly message when host deletes a file)"
 }
