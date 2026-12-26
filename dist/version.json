@@ -1,15 +1,15 @@
 {
-    "version":  "34",
-    "apk_version":  "34",
+    "version":  "35",
+    "apk_version":  "35",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v34/StreamHub.apk",
-    "apk_sha256":  "11e627f8637a6c5694344cdf7c27c43a6b45062cfaa995864f1e9c7ee3cdeb08",
-    "apk_size_bytes":  83282893,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v34/streamhub_app.py",
-    "py_sha256":  "e8fd70e08355e766f39cd83c3baa946828be0bd1611e608621959535bd05f9ae",
-    "min_apk_version_code":  81,
-    "notes":  "Added KatMovies Backup Tab (Opens https://new3.katmoviehd.top/ in external browser directly from Home quick tabs bar)"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v35/StreamHub.apk",
+    "apk_sha256":  "e1c4fb390b4e049a9981f2143dd09ee2627da61103263e99ab4a3d2851c57b53",
+    "apk_size_bytes":  83289785,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v35/streamhub_app.py",
+    "py_sha256":  "7b13b7b637aedfd053ad9df6da92787aa38ca071ab3ecae2b4ef9a568a8e96db",
+    "min_apk_version_code":  85,
+    "notes":  "KatMovies In-App Backup Hub \u0026 WebView Browser (Locked behind access key, in-app Back/Reload/Home/Bookmark/Chrome toolbar, re-lock support)"
 }

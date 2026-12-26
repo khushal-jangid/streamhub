@@ -10,6 +10,7 @@ import json
 import re
 import base64
 import hashlib
+import hmac
 import html as _html
 import io
 import os
@@ -407,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "34"
+APP_VERSION = "35"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -11586,7 +11587,7 @@ body[data-sh-subview="1"]::before {
     padding: 0 0 32px !important;
 }
 #movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal, #vipOrdersPageModal, #playbackPageModal, #audioSubsPageModal, #alertsPageModal,
-#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal {
+#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal, #katMoviesHubModal {
     z-index: 140 !important;
 }
 #downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
@@ -13906,7 +13907,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     <button type="button" class="sh-h05-tab" data-hq="4k" onclick="pickHomeQuickTab(this, '4k')">4K HDR</button>
     <button type="button" class="sh-h05-tab" data-hq="south" onclick="pickHomeQuickTab(this, 'south')">South</button>
     <button type="button" class="sh-h05-tab" data-hq="series" onclick="pickHomeQuickTab(this, 'series')">Series</button>
-    <button type="button" class="sh-h05-tab" data-hq="katmovies" onclick="pickHomeQuickTab(this, 'katmovies')" aria-label="Open KatMovies external backup site">KatMovies &#8599;</button>
+    <button type="button" class="sh-h05-tab" data-hq="katmovies" onclick="pickHomeQuickTab(this, 'katmovies')" aria-label="Open KatMovies backup hub">KatMovies</button>
 </div>
 
 <!-- Full-Bleed Cinema Hero Spotlight (3-Poster Peek on Mobile home-05) -->
@@ -16314,6 +16315,61 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     </div>
 </div>
 
+<!-- KatMovies Hub Full-Page Modal (backup-01) -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="katMoviesHubModal" onclick="if(event.target===this) closeKatMoviesHub()" role="dialog" aria-modal="true" aria-labelledby="katMoviesHubTitle">
+    <div class="settings-dialog" style="background:#000;max-width:520px !important;">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                <button type="button" class="sh-glass-circle" style="width:36px;height:36px;min-width:36px;" onclick="closeKatMoviesHub()" aria-label="Back">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                </button>
+                <div style="min-width:0;">
+                    <h2 id="katMoviesHubTitle" style="font-size:1.12rem;font-weight:900;color:#fff;letter-spacing:-0.02em;">KatMovies <span style="color:#e50914;">Hub</span></h2>
+                    <div style="font-size:0.68rem;color:#94a3b8;font-weight:700;">In-App Backup Browser &amp; Bookmarks</div>
+                </div>
+            </div>
+            <button type="button" class="lan-pill dark" style="height:30px;font-size:10.5px;" onclick="lockKatMoviesHub()">Lock</button>
+        </div>
+        <div class="settings-body" style="padding:12px 18px calc(30px + env(safe-area-inset-bottom)) !important;gap:13px !important;">
+            <div class="settings-card" style="padding:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,rgba(229,9,20,0.22),rgba(14,17,24,0.96));border-color:rgba(229,9,20,0.38);">
+                <div style="min-width:0;">
+                    <div style="font-size:0.88rem;font-weight:900;color:#fff;">Open Inside StreamHub</div>
+                    <div style="font-size:0.69rem;color:#cbd5e1;margin-top:2px;">new3.katmoviehd.top &bull; In-App WebView</div>
+                </div>
+                <button type="button" class="lan-pill red" style="height:34px;padding:0 14px;" onclick="launchKatMoviesBrowser()">Open Live</button>
+            </div>
+            <div class="settings-card" style="padding:13px;display:flex;align-items:center;justify-content:space-between;border-color:rgba(34,197,94,0.32);">
+                <div><div style="font-size:0.82rem;font-weight:800;color:#fff;">Primary Source Status</div><div style="font-size:0.68rem;color:#94a3b8;">4K Cinema &amp; Main Catalog</div></div>
+                <span class="doc-pill-green">READY</span>
+            </div>
+            <div class="settings-card" style="padding:13px;display:flex;align-items:center;justify-content:space-between;border-color:rgba(245,158,11,0.36);">
+                <div><div style="font-size:0.82rem;font-weight:800;color:#fff;">Backup Browser Mode</div><div style="font-size:0.68rem;color:#94a3b8;">Standard WebView when main links are slow</div></div>
+                <span class="doc-pill-amber">BACKUP</span>
+            </div>
+            <div class="doc-eyebrow">Saved Bookmarks</div>
+            <div id="katBookmarksList" style="display:flex;flex-direction:column;gap:9px;"></div>
+            <div style="display:flex;gap:10px;margin-top:4px;">
+                <button type="button" class="lan-pill dark lg" style="flex:1;" onclick="openAppDoctorModal('hub')">App Doctor</button>
+                <button type="button" class="lan-pill dark lg" style="flex:1;" onclick="openKatMoviesExternal()">Open Chrome</button>
+            </div>
+            <div style="font-size:0.66rem;color:#64748b;text-align:center;line-height:1.4;">Opens site in standard in-app WebView browser. No ads bypassed or external files scraped.</div>
+        </div>
+    </div>
+</div>
+
+<!-- KatMovies Access Key Modal (Locked by Default) -->
+<div class="sh-bmc-overlay" id="katMoviesPinOverlay" onclick="if(event.target===this) closeKatMoviesPinModal()" role="dialog" aria-modal="true" aria-label="Locked Section">
+    <div class="sh-bmc-ad" style="border-color:rgba(229,9,20,0.48);background:radial-gradient(circle at top, rgba(229,9,20,0.18), #11131a 62%);">
+        <button type="button" class="sh-bmc-close" onclick="closeKatMoviesPinModal()" aria-label="Close">&times;</button>
+        <span class="sh-bmc-tag" style="background:rgba(229,9,20,0.2);color:#ff8a90;">LOCKED SECTION</span>
+        <h3 style="font-size:1.22rem;font-weight:900;color:#fff;margin-top:10px;">Enter Access Key</h3>
+        <div style="font-size:0.76rem;color:#94a3b8;margin-top:4px;">This section is currently locked.</div>
+        <input type="password" id="katPinInput" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Access key" onkeydown="if(event.key==='Enter') submitKatMoviesUnlock()" style="width:100%;height:46px;margin-top:16px;border-radius:14px;background:#07080d;border:1px solid rgba(255,255,255,0.18);color:#fff;font-size:1.1rem;font-weight:800;letter-spacing:0.25em;text-align:center;outline:none;">
+        <div id="katPinErr" style="min-height:18px;font-size:0.74rem;color:#fca5a5;margin-top:8px;font-weight:700;"></div>
+        <button type="button" class="lan-pill red lg" style="width:100%;margin-top:6px;" onclick="submitKatMoviesUnlock()">Unlock</button>
+    </div>
+</div>
+
 <!-- Centered Dismissible Buy Me a Coffee Ad Modal (In-App) -->
 <div class="sh-bmc-overlay" id="shBmcAdOverlay" onclick="if(event.target===this) dismissInAppBmcAd(event)" role="dialog" aria-modal="true" aria-label="Support StreamHub on Buy Me a Coffee">
     <div class="sh-bmc-ad" id="shBmcAdCard">
@@ -16533,17 +16589,112 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 
     const STREAMHUB_KATMOVIES_URL = 'https://new3.katmoviehd.top/';
 
-    function openKatMoviesSite() {
+    function openKatMoviesExternal() {
         try {
-            showToast('Opening KatMovies (backup site)...', 'ok');
+            showToast('Opening KatMovies in browser...', 'ok');
             if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openExternalUrl === 'function') {
                 window.StreamHubAndroid.openExternalUrl(STREAMHUB_KATMOVIES_URL);
             } else {
                 window.open(STREAMHUB_KATMOVIES_URL, '_blank', 'noopener');
             }
         } catch (e) {
-            copyTextFallback(STREAMHUB_KATMOVIES_URL, 'KatMovies link copied');
+            copyTextFallback(STREAMHUB_KATMOVIES_URL, 'Link copied');
         }
+    }
+
+    function launchKatMoviesBrowser(customUrl) {
+        const url = customUrl || STREAMHUB_KATMOVIES_URL;
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openInAppBrowser === 'function') {
+            window.StreamHubAndroid.openInAppBrowser(url, 'KatMovies Hub');
+        } else {
+            openKatMoviesExternal();
+        }
+    }
+
+    async function openKatMoviesSite() {
+        try {
+            const r = await fetch('/api/katmovies/status');
+            const d = await r.json();
+            if (d && d.unlocked) {
+                openKatMoviesHub();
+                return;
+            }
+        } catch (e) {}
+        const ov = document.getElementById('katMoviesPinOverlay');
+        const inp = document.getElementById('katPinInput');
+        const err = document.getElementById('katPinErr');
+        if (err) err.textContent = '';
+        if (inp) inp.value = '';
+        if (ov) ov.classList.add('show');
+        setTimeout(() => { if (inp) inp.focus(); }, 120);
+    }
+
+    function closeKatMoviesPinModal() {
+        const ov = document.getElementById('katMoviesPinOverlay');
+        if (ov) ov.classList.remove('show');
+    }
+
+    async function submitKatMoviesUnlock() {
+        const inp = document.getElementById('katPinInput');
+        const err = document.getElementById('katPinErr');
+        const val = inp ? String(inp.value || '').trim() : '';
+        if (!val) {
+            if (err) err.textContent = 'Enter access key';
+            return;
+        }
+        try {
+            const r = await fetch('/api/katmovies/unlock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key: val })
+            });
+            const d = await r.json();
+            if (d && d.success && d.unlocked) {
+                closeKatMoviesPinModal();
+                openKatMoviesHub();
+                showToast('Section unlocked', 'ok');
+            } else {
+                if (err) err.textContent = 'Incorrect key';
+                if (inp) inp.value = '';
+            }
+        } catch (e) {
+            if (err) err.textContent = 'Verification error';
+        }
+    }
+
+    function openKatMoviesHub() {
+        const ov = document.getElementById('katMoviesHubModal');
+        if (ov && !ov.classList.contains('open')) {
+            _markModalOpened(ov, true);
+            _syncFullPageView();
+        }
+        renderKatBookmarks();
+    }
+
+    function closeKatMoviesHub() {
+        _closeFullPageAnimated('katMoviesHubModal');
+    }
+
+    async function lockKatMoviesHub() {
+        try { await fetch('/api/katmovies/lock', { method: 'POST' }); } catch (e) {}
+        closeKatMoviesHub();
+        showToast('Section locked', 'ok');
+    }
+
+    function renderKatBookmarks() {
+        const wrap = document.getElementById('katBookmarksList');
+        if (!wrap) return;
+        let list = [];
+        try {
+            if (window.StreamHubAndroid && typeof window.StreamHubAndroid.getBackupBookmarksJson === 'function') {
+                list = JSON.parse(window.StreamHubAndroid.getBackupBookmarksJson() || '[]');
+            }
+        } catch (e) {}
+        if (!Array.isArray(list) || !list.length) {
+            wrap.innerHTML = `<div class="settings-card" style="text-align:center;font-size:0.74rem;color:#94a3b8;padding:16px;">No bookmarks yet. Tap <b>★ Save</b> inside the in-app browser to save pages here.</div>`;
+            return;
+        }
+        wrap.innerHTML = list.map(it => `<button type="button" class="doc-nav" onclick="launchKatMoviesBrowser('${esc(it.url)}')"><div style="flex:1;min-width:0;"><div style="font-size:0.84rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(it.title || 'Saved Page')}</div><div style="font-size:0.66rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(it.url)}</div></div><span style="color:#e50914;font-size:1.1rem;">&#8250;</span></button>`).join('');
     }
 
     function pickHomeQuickTab(btn, kind) {
@@ -16613,6 +16764,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     window.__shAndroidHandleBack = function() {
+        const kmPin = document.getElementById('katMoviesPinOverlay');
+        if (kmPin && kmPin.classList.contains('show')) {
+            closeKatMoviesPinModal();
+            return true;
+        }
         const bmcOv = document.getElementById('shBmcAdOverlay');
         if (bmcOv && bmcOv.classList.contains('show')) {
             dismissInAppBmcAd();
@@ -16649,6 +16805,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             else if (topPageId === 'hub4kPageModal') closeHub4kModal();
             else if (topPageId === 'updateModalOverlay') closeUpdateModal();
             else if (topPageId === 'appDoctorModal') closeAppDoctorModal();
+            else if (topPageId === 'katMoviesHubModal') closeKatMoviesHub();
             else if (topPageId === 'lanShareModal') closeLanShareModal();
             else if (topPageId === 'downloadsModalOverlay') closeDownloadsModal();
             else if (topPageId === 'settingsModalOverlay') closeSettingsModal();
@@ -20714,7 +20871,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
         'vipOrdersPageModal', 'playbackPageModal', 'audioSubsPageModal', 'alertsPageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
-        'lanShareModal', 'appDoctorModal', 'vipUnlockModal', 'startupUpdateModal'
+        'lanShareModal', 'appDoctorModal', 'katMoviesHubModal', 'vipUnlockModal', 'startupUpdateModal'
     ];
 
     let vipState = {
@@ -28198,6 +28355,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._json(export_local_backup_json())
             return
 
+        if path == '/api/katmovies/status':
+            self._json({"success": True, "unlocked": bool(_load_app_config().get("katmovies_unlocked", False))})
+            return
+
         if path == '/api/debrid/status':
             self._json({"success": True, "debrid": get_debrid_config(include_secret=False)})
             return
@@ -28488,6 +28649,27 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     body.get('fix_label', ''),
                 )
                 self._json({"success": True})
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/katmovies/unlock':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                raw_k = str(body.get('key') or '').strip()
+                digest = hashlib.sha256(f"sh_km_v1:{raw_k}".encode('utf-8')).hexdigest()
+                ok = hmac.compare_digest(digest, _KATMOVIES_KEY_HASH)
+                if ok:
+                    _save_app_config({"katmovies_unlocked": True})
+                self._json({"success": ok, "unlocked": ok}, status=200 if ok else 403)
+            except Exception as e:
+                self._json({"success": False, "unlocked": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/katmovies/lock':
+            try:
+                _save_app_config({"katmovies_unlocked": False})
+                self._json({"success": True, "unlocked": False})
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
             return
@@ -31971,6 +32153,7 @@ def clear_diagnostics_cache():
         "cache_mb": round(after / (1024 * 1024), 1),
     }
 
+_KATMOVIES_KEY_HASH = "f2dc74497069197390e0bafcb050e8fc7c8d46b22e333033716ca50a609a0f67"
 _DOCTOR_ERR_FILE = os.path.join(_APP_DATA_DIR, "doctor_errors.json")
 _DOCTOR_LOCK = threading.Lock()
 _DEFAULT_PRIVACY_PREFS = {
