@@ -1,15 +1,15 @@
 {
-    "version":  "16",
-    "apk_version":  "16",
-    "exe_version":  "16",
-    "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v16/StreamHub.exe",
-    "sha256":  "1c5db95f3dcc554da3be44e6fe4a411b96581ceb19995282549bd1f6ba4bd006",
-    "size_bytes":  88248601,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v16/StreamHub.apk",
-    "apk_sha256":  "aa8226c0d497f6a12be38957b86bf1a78b9b9e046c2fe54020065b5e9c20ea15",
-    "apk_size_bytes":  82398095,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v16/streamhub_app.py",
-    "py_sha256":  "e7103f85bffb6a379346a30ee6af318687e1e429b43379d2d39fdf3bfa11901e",
-    "min_apk_version_code":  66,
-    "notes":  " Version 16, ApkOnly ON, MinApkVersionCode = 64"
+    "version":  "17",
+    "apk_version":  "17",
+    "exe_version":  "17",
+    "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
+    "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
+    "size_bytes":  88252666,
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.apk",
+    "apk_sha256":  "93ff0a66e30e4c182c6419b7339ddc65838a6c687276291411a99db7df33d4f2",
+    "apk_size_bytes":  82399623,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/streamhub_app.py",
+    "py_sha256":  "cc2b618975df0ffcdbec5da6197d10b1f98242f23534e15eec4a74096188f16d",
+    "min_apk_version_code":  67,
+    "notes":  "fsfs"
 }

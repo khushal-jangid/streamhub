@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "16"
+APP_VERSION = "17"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -14753,8 +14753,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     let userSettingsState = {
         profile: { name: "StreamHub User", avatar: "film", preferred_language: "Auto" },
         theme: "netflix",
-        download_prefs: { storage_limit_gb: 4, auto_delete_watched: true, auto_expire_days: 7, default_quality: "720p" },
-        storage: { used_bytes: 0, limit_gb: 4, limit_bytes: 4294967296, active_count: 0, completed_count: 0, paused_count: 0, total_count: 0 }
+        download_prefs: { storage_limit_gb: 16, auto_delete_watched: true, auto_expire_days: 7, default_quality: "720p" },
+        storage: { used_bytes: 0, limit_gb: 16, limit_bytes: 17179869184, active_count: 0, completed_count: 0, paused_count: 0, total_count: 0 }
     };
     let startupPopupShownForVer = "";
     let deferredUpdatePopupData = null;
@@ -26705,7 +26705,7 @@ _DEFAULT_PROFILES_LIST = [
     {"id": "kids", "name": "Kids", "is_kids": True, "color": "#27272a"},
 ]
 _DEFAULT_DOWNLOAD_PREFS = {
-    "storage_limit_gb": 4,       # 2, 4, 8, 16, or 0 for Unlimited
+    "storage_limit_gb": 16,      # 2, 4, 8, 16, or 0 for Unlimited
     "auto_delete_watched": True, # Clean up automatically once watched (>=95%)
     "auto_expire_days": 7,       # 7, 14, 30, or 0 for Never
     "default_quality": "720p",   # 480p, 720p, 1080p, ask (Offline downloads)
@@ -29192,14 +29192,14 @@ def _run_offline_download_worker(dl_id):
         if not stream_url or '.m3u8' in stream_url or 'hdstream4u' in stream_url:
             _update_offline_entry(dl_id, {
                 "status": "error",
-                "error": "This mirror is a live HLS stream; choose another quality or CDN mirror for direct download"
+                "error": "Direct download unavailable: this mirror serves an HLS (.m3u8) stream. Choose a direct MP4/MKV quality or another mirror."
             })
             return
 
         if cm == 8:
             _update_offline_entry(dl_id, {
                 "status": "error",
-                "error": "Compressed Deflate ZIP entries do not support resumable direct download yet"
+                "error": "Direct download unavailable: this file is inside a Deflate-compressed ZIP (method 8). Choose a direct MP4/MKV quality or another mirror."
             })
             return
 
@@ -29227,27 +29227,30 @@ def _run_offline_download_worker(dl_id):
             _update_offline_entry(dl_id, {"status": "error", "error": "Download URL is not available"})
             return
 
-        # Probe Range capability + true content size for fast parallel downloading
-        probe_url = ordered_urls[0]
+        # Probe Range capability + true content size (only add actually verified 206 URLs)
         range_supported = False
         verified_range_urls = []
-        for cand_u in (range_first or ordered_urls):
+        probe_candidates = range_first or ordered_urls
+        for cand_u in probe_candidates:
             if dl_id in _OFFLINE_DELETED_IDS:
                 _delete_offline_files_only(entry); return
             if dl_id in _OFFLINE_PAUSED_IDS:
                 _update_offline_entry(dl_id, {"status": "paused", "speed_bps": 0}); return
+            if len(verified_range_urls) >= 4:
+                break
+            p_timeout = 15 if not range_supported else 6
             try:
-                p_resp, p_st = open_upstream_range(cand_u, range_hdr=f"bytes={base_off}-{base_off + 1}", hedges=(2, 5, 8), timeout=15)
+                p_resp, p_st = open_upstream_range(cand_u, range_hdr=f"bytes={base_off}-{base_off + 1}", hedges=(2, 5, 8), timeout=p_timeout)
                 with p_resp:
                     if p_st == 206:
                         range_supported = True
-                        verified_range_urls.append(cand_u)
+                        if cand_u not in verified_range_urls:
+                            verified_range_urls.append(cand_u)
                         if total_bytes <= 0:
                             cr = p_resp.headers.get('Content-Range', '')
-                            m_cr = re.search(r'/(\d+)$', cr)
+                            m_cr = re.search(r'/(\d+)\s*$', cr)
                             if m_cr:
                                 total_bytes = int(m_cr.group(1))
-                        break
                     elif p_st == 200 and total_bytes <= 0:
                         cl = p_resp.headers.get('Content-Length', '')
                         if cl:
@@ -29255,13 +29258,8 @@ def _run_offline_download_worker(dl_id):
             except Exception:
                 continue
 
-        if verified_range_urls:
-            for u in range_first:
-                if u not in verified_range_urls:
-                    verified_range_urls.append(u)
-
         cfg = get_user_settings()
-        limit_bytes = int(cfg["download_prefs"].get("storage_limit_gb", 4) or 0) * (1024 ** 3)
+        limit_bytes = int(cfg["download_prefs"].get("storage_limit_gb", _DEFAULT_DOWNLOAD_PREFS["storage_limit_gb"]) or 0) * (1024 ** 3)
         downloaded = int(entry.get("downloaded_bytes") or 0)
         remaining_est = max(0, total_bytes - downloaded) if total_bytes > 0 else _parse_size_to_bytes(entry.get("size_label"))
         ok_cap, _, cap_err = _evict_for_storage(remaining_est, limit_bytes)
@@ -29271,17 +29269,17 @@ def _run_offline_download_worker(dl_id):
         if total_bytes > 0:
             _update_offline_entry(dl_id, {"total_bytes": total_bytes})
 
-        # ── Fast Multi-Connection Segmented Parallel Range Mode (up to 10 parallel streams) ──
+        # ── Fast Multi-Connection Segmented Parallel Range Mode (gentle cap + 429 sequential fallback) ──
         if range_supported and total_bytes >= 2 * 1024 * 1024 and verified_range_urls:
             if total_bytes >= 256 * 1024 * 1024:
                 chunk_size = 4 * 1024 * 1024
-                max_conns = 10
+                max_conns = 6
             elif total_bytes >= 16 * 1024 * 1024:
                 chunk_size = 2 * 1024 * 1024
-                max_conns = 8
+                max_conns = 4
             else:
                 chunk_size = 512 * 1024
-                max_conns = 6
+                max_conns = 4
             done_set = set()
             if os.path.isfile(seg_path):
                 try:
@@ -29316,7 +29314,73 @@ def _run_offline_download_worker(dl_id):
             cursor = [0]
             inflight_bytes = {}  # {worker_id: int}
             worker_errors = []
+            bad_urls = set()
+            rate_limited = [False]
             n_workers = min(max_conns, max(1, len(pending_segs)))
+
+            def _pick_seg_url(seg_idx, attempt, url_pool):
+                with seg_lock:
+                    live = [u for u in url_pool if u not in bad_urls]
+                pool = live if live else list(url_pool)
+                return pool[(seg_idx + attempt) % len(pool)]
+
+            def _download_one_seg(seg_idx, wid, max_attempts, url_pool, abort_evt):
+                seg_off = seg_idx * chunk_size
+                seg_len = min(chunk_size, total_bytes - seg_off)
+                written = 0
+                for attempt in range(max_attempts):
+                    if abort_evt.is_set() or dl_id in _OFFLINE_DELETED_IDS or dl_id in _OFFLINE_PAUSED_IDS:
+                        abort_evt.set()
+                        return False
+                    u = _pick_seg_url(seg_idx, attempt, url_pool)
+                    u_start = base_off + seg_off + written
+                    u_end = base_off + seg_off + seg_len - 1
+                    try:
+                        resp, st = open_upstream_range(u, range_hdr=f"bytes={u_start}-{u_end}", hedges=(1, 2, 4), timeout=20)
+                        with resp:
+                            if st != 206 and not (st == 200 and u_start == 0):
+                                raise RuntimeError(f"HTTP {st}")
+                            with open(part_path, 'r+b', buffering=1048576) as out_f:
+                                out_f.seek(seg_off + written)
+                                while written < seg_len:
+                                    if abort_evt.is_set() or dl_id in _OFFLINE_DELETED_IDS or dl_id in _OFFLINE_PAUSED_IDS:
+                                        abort_evt.set()
+                                        return False
+                                    buf = resp.read(min(524288, seg_len - written))
+                                    if not buf:
+                                        break
+                                    out_f.write(buf)
+                                    written += len(buf)
+                                    if wid is not None:
+                                        with seg_lock:
+                                            inflight_bytes[wid] = written
+                                out_f.flush()
+                        if written >= seg_len:
+                            return True
+                    except urllib.error.HTTPError as he:
+                        if he.code in (400, 401, 403, 404, 410):
+                            with seg_lock:
+                                bad_urls.add(u)
+                                all_bad = all(x in bad_urls for x in url_pool)
+                            worker_errors.append(f"HTTP {he.code}")
+                            if all_bad:
+                                return False
+                            continue
+                        if he.code == 429:
+                            rate_limited[0] = True
+                            worker_errors.append("HTTP 429")
+                            if max_attempts > 3 and wid is not None:
+                                # Stop parallel thrashing and let sequential single-socket pass finish
+                                abort_evt.set()
+                                return False
+                            abort_evt.wait(min(5.0, 0.9 * (attempt + 1)))
+                            continue
+                        worker_errors.append(f"HTTP {he.code}")
+                        abort_evt.wait(min(2.5, 0.45 * (attempt + 1)))
+                    except Exception as wex:
+                        worker_errors.append(str(wex))
+                        abort_evt.wait(min(2.0, 0.35 * (attempt + 1)))
+                return False
 
             def _chunk_worker(wid):
                 while not stop_flag.is_set():
@@ -29331,44 +29395,7 @@ def _run_offline_download_worker(dl_id):
                         cursor[0] += 1
                         inflight_bytes[wid] = 0
 
-                    seg_off = seg_idx * chunk_size
-                    seg_len = min(chunk_size, total_bytes - seg_off)
-                    written = 0
-                    seg_ok = False
-                    for attempt in range(7):
-                        if stop_flag.is_set() or dl_id in _OFFLINE_DELETED_IDS or dl_id in _OFFLINE_PAUSED_IDS:
-                            stop_flag.set()
-                            return
-                        u = verified_range_urls[(seg_idx + attempt) % len(verified_range_urls)]
-                        u_start = base_off + seg_off + written
-                        u_end = base_off + seg_off + seg_len - 1
-                        try:
-                            resp, st = open_upstream_range(u, range_hdr=f"bytes={u_start}-{u_end}", hedges=(1, 2, 4), timeout=20)
-                            with resp:
-                                if st != 206 and not (st == 200 and u_start == 0):
-                                    raise RuntimeError(f"HTTP {st}")
-                                with open(part_path, 'r+b', buffering=1048576) as out_f:
-                                    out_f.seek(seg_off + written)
-                                    while written < seg_len:
-                                        if stop_flag.is_set() or dl_id in _OFFLINE_DELETED_IDS or dl_id in _OFFLINE_PAUSED_IDS:
-                                            stop_flag.set()
-                                            return
-                                        buf = resp.read(min(524288, seg_len - written))
-                                        if not buf:
-                                            break
-                                        out_f.write(buf)
-                                        written += len(buf)
-                                        with seg_lock:
-                                            inflight_bytes[wid] = written
-                                    out_f.flush()
-                            if written >= seg_len:
-                                seg_ok = True
-                                break
-                        except Exception as wex:
-                            if attempt == 6:
-                                worker_errors.append(str(wex))
-                            stop_flag.wait(min(2.0, 0.35 * (attempt + 1)))
-
+                    seg_ok = _download_one_seg(seg_idx, wid, 5, verified_range_urls, stop_flag)
                     with seg_lock:
                         inflight_bytes.pop(wid, None)
                         if seg_ok:
@@ -29416,6 +29443,34 @@ def _run_offline_download_worker(dl_id):
                 t.join(timeout=2.0)
 
             _save_offline_segs(seg_path, chunk_size, total_bytes, done_set)
+
+            # Single-socket sequential segment fallback (preserves already completed segments, avoids 429/flaky pool loss)
+            if (len(done_set) < total_segs
+                    and dl_id not in _OFFLINE_DELETED_IDS
+                    and dl_id not in _OFFLINE_PAUSED_IDS):
+                seq_stop = threading.Event()
+                seq_pool = list(verified_range_urls)
+                for u in ordered_urls:
+                    if u not in seq_pool:
+                        seq_pool.append(u)
+                if rate_limited[0]:
+                    seq_stop.wait(1.5)
+                remaining_segs = [i for i in range(total_segs) if i not in done_set]
+                for seg_idx in remaining_segs:
+                    if dl_id in _OFFLINE_DELETED_IDS or dl_id in _OFFLINE_PAUSED_IDS:
+                        break
+                    seg_ok = _download_one_seg(seg_idx, None, 6, seq_pool, seq_stop)
+                    if not seg_ok:
+                        break
+                    done_set.add(seg_idx)
+                    cur_done_bytes = min(total_bytes, sum(_seg_len(i) for i in done_set if 0 <= i < total_segs))
+                    _update_offline_entry(dl_id, {
+                        "downloaded_bytes": cur_done_bytes,
+                        "total_bytes": total_bytes,
+                        "speed_bps": int(speed_ema),
+                    })
+                    _save_offline_segs(seg_path, chunk_size, total_bytes, done_set)
+
             downloaded = min(total_bytes, sum(_seg_len(i) for i in done_set if 0 <= i < total_segs))
 
             if dl_id in _OFFLINE_DELETED_IDS:
@@ -29656,7 +29711,7 @@ def start_offline_download(body):
                 return {"success": True, "resumed": True, "item": dict(it), "message": "Download resumed"}
 
     cfg = get_user_settings()
-    limit_bytes = int(cfg["download_prefs"].get("storage_limit_gb", 4) or 0) * (1024 ** 3)
+    limit_bytes = int(cfg["download_prefs"].get("storage_limit_gb", _DEFAULT_DOWNLOAD_PREFS["storage_limit_gb"]) or 0) * (1024 ** 3)
     est_bytes = int(body.get("sub_size") or 0) or _parse_size_to_bytes(size_label)
     ok_cap, _, cap_err = _evict_for_storage(est_bytes, limit_bytes)
     if not ok_cap:

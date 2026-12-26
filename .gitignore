@@ -28,5 +28,6 @@ vip_email_templates.html
 *firebase-adminsdk*.json
 *service-account*.json
 google-services.json
+firebase.json
 .firebase/
 *.tmp
