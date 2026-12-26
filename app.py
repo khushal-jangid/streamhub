@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "32"
+APP_VERSION = "33"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13709,30 +13709,47 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 .doc-tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 17px; background: rgba(13,16,23,0.96); border: 1px solid rgba(255,255,255,0.09); }
 .doc-mask-box { padding: 11px 13px; border-radius: 15px; background: #090b10; border: 1px solid rgba(255,255,255,0.1); font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: #94a3b8; line-height: 1.6; }
 .doc-eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; color: #94a3b8; text-transform: uppercase; padding: 2px 2px 0; }
-/* Dismissible In-App Buy Me a Coffee Ad Card */
-.sh-bmc-ad {
-    position: fixed; left: 12px; right: 12px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 96;
-    display: none; align-items: center; gap: 11px;
-    max-width: 420px; margin: 0 auto;
-    padding: 10px 36px 10px 10px; border-radius: 16px;
-    background: linear-gradient(135deg, #1b1708, #0f1118);
-    border: 1px solid rgba(255,221,0,0.58);
-    box-shadow: 0 20px 46px rgba(0,0,0,0.86);
-    color: #fff; cursor: pointer;
-    animation: shBmcIn 0.32s cubic-bezier(0.22,1,0.36,1) both;
+/* Centered Dismissible In-App Buy Me a Coffee Ad Modal */
+.sh-bmc-overlay {
+    position: fixed; inset: 0; z-index: 260;
+    display: none; align-items: center; justify-content: center;
+    padding: 20px; background: rgba(0,0,0,0.78); backdrop-filter: blur(8px);
 }
-.sh-bmc-ad.show { display: flex; }
-@keyframes shBmcIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
-.sh-bmc-qr { width: 54px; height: 54px; border-radius: 10px; background: #fff; padding: 3px; flex-shrink: 0; object-fit: contain; }
+.sh-bmc-overlay.show { display: flex; }
+.sh-bmc-ad {
+    position: relative; width: 100%; max-width: 320px;
+    padding: 24px 20px 18px; border-radius: 26px; text-align: center;
+    background: radial-gradient(circle at top, rgba(255,221,0,0.18), #11131a 62%);
+    border: 1.5px solid rgba(255,221,0,0.58);
+    box-shadow: 0 28px 70px rgba(0,0,0,0.92), 0 0 42px rgba(255,221,0,0.16);
+    color: #fff;
+    animation: shBmcIn 0.28s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes shBmcIn { from { opacity: 0; transform: scale(0.90); } to { opacity: 1; transform: scale(1); } }
+.sh-bmc-qr {
+    width: 164px; height: 164px; margin: 12px auto 14px; border-radius: 18px;
+    background: #fff; padding: 7px; border: 2px solid #ffdd00;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.55); object-fit: contain; display: block; cursor: pointer;
+}
 .sh-bmc-close {
-    position: absolute; top: 6px; right: 6px; z-index: 2;
-    width: 24px; height: 24px; border-radius: 99px;
+    position: absolute; top: 12px; right: 12px; z-index: 2;
+    width: 32px; height: 32px; border-radius: 99px;
     border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.72);
-    color: #fff; font-size: 14px; line-height: 1; display: grid; place-items: center; cursor: pointer;
+    color: #fff; font-size: 18px; line-height: 1; display: grid; place-items: center; cursor: pointer;
 }
 .sh-bmc-tag {
-    display: inline-block; font-size: 0.58rem; font-weight: 900; letter-spacing: 0.08em;
-    padding: 2px 6px; border-radius: 4px; background: rgba(255,221,0,0.2); color: #ffdd00; margin-bottom: 2px;
+    display: inline-block; font-size: 0.62rem; font-weight: 900; letter-spacing: 0.1em;
+    padding: 3px 9px; border-radius: 99px; background: rgba(255,221,0,0.2); color: #ffdd00;
+}
+.sh-bmc-cta {
+    width: 100%; height: 46px; border: none; border-radius: 999px;
+    background: #ffdd00; color: #09090d; font-size: 0.92rem; font-weight: 900;
+    cursor: pointer; margin-top: 14px; box-shadow: 0 10px 24px rgba(255,221,0,0.25);
+}
+.sh-bmc-skip {
+    width: 100%; height: 36px; border: none; border-radius: 999px;
+    background: transparent; color: #94a3b8; font-size: 0.8rem; font-weight: 700;
+    cursor: pointer; margin-top: 6px;
 }
 
 /* Respect accessibility reduced-motion preference */
@@ -16296,16 +16313,18 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     </div>
 </div>
 
-<!-- Dismissible Buy Me a Coffee Ad Card (In-App) -->
-<div class="sh-bmc-ad" id="shBmcAdCard" onclick="openBmcSupportSite()" role="complementary" aria-label="Support StreamHub on Buy Me a Coffee">
-    <button type="button" class="sh-bmc-close" onclick="dismissInAppBmcAd(event)" aria-label="Dismiss support ad">&times;</button>
-    <div id="shBmcQrWrap" style="flex-shrink:0;">
-        <img class="sh-bmc-qr" src="https://khushal-jangid.github.io/streamhub/screenshots/bmc-qr.png" alt="Buy Me a Coffee QR" onerror="fallbackBmcQrSvg(this)">
-    </div>
-    <div style="min-width:0;flex:1;">
+<!-- Centered Dismissible Buy Me a Coffee Ad Modal (In-App) -->
+<div class="sh-bmc-overlay" id="shBmcAdOverlay" onclick="if(event.target===this) dismissInAppBmcAd(event)" role="dialog" aria-modal="true" aria-label="Support StreamHub on Buy Me a Coffee">
+    <div class="sh-bmc-ad" id="shBmcAdCard">
+        <button type="button" class="sh-bmc-close" onclick="dismissInAppBmcAd(event)" aria-label="Close support popup">&times;</button>
         <span class="sh-bmc-tag">SPONSORED &bull; SUPPORT</span>
-        <div style="font-size:0.86rem;font-weight:900;color:#fff;line-height:1.2;">Buy Me a Coffee</div>
-        <div style="font-size:0.69rem;color:#d4d4d8;margin-top:2px;line-height:1.3;">Tap to open official site &amp; support StreamHub</div>
+        <h3 style="font-size:1.25rem;font-weight:900;color:#fff;margin-top:8px;">Buy Me a Coffee</h3>
+        <div style="font-size:0.78rem;color:#cbd5e1;margin-top:4px;line-height:1.4;">Scan QR or tap below to support StreamHub directly on Buy Me a Coffee</div>
+        <div id="shBmcQrWrap" onclick="openBmcSupportSite()">
+            <img class="sh-bmc-qr" src="https://khushal-jangid.github.io/streamhub/screenshots/bmc-qr.png" alt="Buy Me a Coffee QR" onerror="fallbackBmcQrSvg(this)">
+        </div>
+        <button type="button" class="sh-bmc-cta" onclick="openBmcSupportSite()">Open Buy Me a Coffee &rsaquo;</button>
+        <button type="button" class="sh-bmc-skip" onclick="dismissInAppBmcAd(event)">Skip / Close</button>
     </div>
 </div>
 
@@ -16574,6 +16593,11 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     }
 
     window.__shAndroidHandleBack = function() {
+        const bmcOv = document.getElementById('shBmcAdOverlay');
+        if (bmcOv && bmcOv.classList.contains('show')) {
+            dismissInAppBmcAd();
+            return true;
+        }
         const mobBar = document.getElementById('mobileSearchBar');
         if (mobBar && mobBar.classList.contains('open')) {
             mobBar.classList.remove('open');
@@ -25512,35 +25536,27 @@ function fallbackBmcQrSvg(imgEl) {
 
 function dismissInAppBmcAd(e) {
     if (e) { e.preventDefault(); e.stopPropagation(); }
-    const card = document.getElementById('shBmcAdCard');
-    if (card) card.classList.remove('show');
-    try { sessionStorage.setItem('sh_bmc_ad_closed', '1'); } catch (err) {}
+    const ov = document.getElementById('shBmcAdOverlay');
+    if (ov) ov.classList.remove('show');
 }
 
+// Show centered once on EVERY fresh app open / relaunch (no sessionStorage block)
 let _bmcAdShownOnce = false;
 function _maybeShowInAppBmcAd() {
     if (_bmcAdShownOnce) return;
-    try { if (sessionStorage.getItem('sh_bmc_ad_closed') === '1') { _bmcAdShownOnce = true; return; } } catch (e) {}
     if (document.body.getAttribute('data-sh-subview') === '1') return;
     const intro = document.getElementById('introSplash');
     if (intro && !intro.classList.contains('hide') && getComputedStyle(intro).display !== 'none' && getComputedStyle(intro).opacity !== '0') return;
-    const card = document.getElementById('shBmcAdCard');
-    if (card) {
+    const ov = document.getElementById('shBmcAdOverlay');
+    if (ov) {
         _bmcAdShownOnce = true;
-        card.classList.add('show');
+        ov.classList.add('show');
     }
 }
 
 setInterval(() => {
-    const card = document.getElementById('shBmcAdCard');
-    if (!card) return;
-    if (card.classList.contains('show') && document.body.getAttribute('data-sh-subview') === '1') {
-        card.classList.remove('show');
-    }
-}, 1200);
-setInterval(() => {
     if (!_bmcAdShownOnce) _maybeShowInAppBmcAd();
-}, 4000);
+}, 2200);
 
 function openStreamHubFaq() {
     try {

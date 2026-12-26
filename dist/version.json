@@ -1,15 +1,15 @@
 {
-    "version":  "32",
-    "apk_version":  "32",
+    "version":  "33",
+    "apk_version":  "33",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v32/StreamHub.apk",
-    "apk_sha256":  "f5fa12b5d30131dc36469b116651b009ce78d94215fb05392186d5115e901ffa",
-    "apk_size_bytes":  83282549,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v32/streamhub_app.py",
-    "py_sha256":  "8b05b46331a03c7d177b0c93c6f2ad591cd646232b8475f656c057c97e65d57a",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v33/StreamHub.apk",
+    "apk_sha256":  "5519ec0b17865b5d01001f14972dc14e532c5c9ed91cb6bbd8be2f9492d32837",
+    "apk_size_bytes":  83282657,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v33/streamhub_app.py",
+    "py_sha256":  "7512a8311b16ae390553317308fca5f90878af01393a59d5e8e9f5b3cc425149",
     "min_apk_version_code":  81,
-    "notes":  "In-App Buy Me a Coffee Support Ad Card (Dismissible floating card with QR thumbnail, tap opens official Buy Me a Coffee page directly, plus Settings shortcut)"
+    "notes":  "Centered Buy Me a Coffee Support Popup (Shows in center on every fresh app launch with big QR, direct official link \u0026 Skip/Back dismiss)"
 }
