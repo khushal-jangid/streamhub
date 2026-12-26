@@ -1,15 +1,15 @@
 {
-    "version":  "33",
-    "apk_version":  "33",
+    "version":  "34",
+    "apk_version":  "34",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v33/StreamHub.apk",
-    "apk_sha256":  "5519ec0b17865b5d01001f14972dc14e532c5c9ed91cb6bbd8be2f9492d32837",
-    "apk_size_bytes":  83282657,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v33/streamhub_app.py",
-    "py_sha256":  "7512a8311b16ae390553317308fca5f90878af01393a59d5e8e9f5b3cc425149",
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v34/StreamHub.apk",
+    "apk_sha256":  "11e627f8637a6c5694344cdf7c27c43a6b45062cfaa995864f1e9c7ee3cdeb08",
+    "apk_size_bytes":  83282893,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v34/streamhub_app.py",
+    "py_sha256":  "e8fd70e08355e766f39cd83c3baa946828be0bd1611e608621959535bd05f9ae",
     "min_apk_version_code":  81,
-    "notes":  "Centered Buy Me a Coffee Support Popup (Shows in center on every fresh app launch with big QR, direct official link \u0026 Skip/Back dismiss)"
+    "notes":  "Added KatMovies Backup Tab (Opens https://new3.katmoviehd.top/ in external browser directly from Home quick tabs bar)"
 }

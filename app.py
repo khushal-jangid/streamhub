@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "33"
+APP_VERSION = "34"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13906,6 +13906,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     <button type="button" class="sh-h05-tab" data-hq="4k" onclick="pickHomeQuickTab(this, '4k')">4K HDR</button>
     <button type="button" class="sh-h05-tab" data-hq="south" onclick="pickHomeQuickTab(this, 'south')">South</button>
     <button type="button" class="sh-h05-tab" data-hq="series" onclick="pickHomeQuickTab(this, 'series')">Series</button>
+    <button type="button" class="sh-h05-tab" data-hq="katmovies" onclick="pickHomeQuickTab(this, 'katmovies')" aria-label="Open KatMovies external backup site">KatMovies &#8599;</button>
 </div>
 
 <!-- Full-Bleed Cinema Hero Spotlight (3-Poster Peek on Mobile home-05) -->
@@ -16530,7 +16531,26 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         setTimeout(() => { if (typeof openVipUnlockModal === 'function') openVipUnlockModal(); }, 180);
     }
 
+    const STREAMHUB_KATMOVIES_URL = 'https://new3.katmoviehd.top/';
+
+    function openKatMoviesSite() {
+        try {
+            showToast('Opening KatMovies (backup site)...', 'ok');
+            if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openExternalUrl === 'function') {
+                window.StreamHubAndroid.openExternalUrl(STREAMHUB_KATMOVIES_URL);
+            } else {
+                window.open(STREAMHUB_KATMOVIES_URL, '_blank', 'noopener');
+            }
+        } catch (e) {
+            copyTextFallback(STREAMHUB_KATMOVIES_URL, 'KatMovies link copied');
+        }
+    }
+
     function pickHomeQuickTab(btn, kind) {
+        if (kind === 'katmovies') {
+            openKatMoviesSite();
+            return;
+        }
         document.querySelectorAll('#homeQuickTabs .sh-h05-tab').forEach(b => b.classList.remove('active'));
         if (btn) btn.classList.add('active');
         if (kind === '4k') {
