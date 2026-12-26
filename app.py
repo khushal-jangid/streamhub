@@ -407,7 +407,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "17"
+APP_VERSION = "18"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -4366,7 +4366,7 @@ def _parse_4khdhub_cards(html):
     )
     seen = set()
     for link, inner in cards:
-        full_link = link if link.startswith('http') else f"{FOURK_BASE_URL}{link}"
+        full_link = link if link.startswith('http') else f"{FOURK_BASE_URL.rstrip('/')}/{link.lstrip('/')}"
         if full_link in seen:
             continue
         seen.add(full_link)
@@ -4419,10 +4419,11 @@ def get_latest_4k_movies(page=1, category=''):
         if cached and (now - cached[0]) < 180:
             return cached[1]
     try:
+        base_4k = FOURK_BASE_URL.rstrip('/')
         if cat:
-            url = f"{FOURK_BASE_URL}/category/{cat}/" if p == 1 else f"{FOURK_BASE_URL}/category/{cat}/page/{p}/"
+            url = f"{base_4k}/category/{cat}/" if p == 1 else f"{base_4k}/category/{cat}/page/{p}/"
         else:
-            url = FOURK_BASE_URL if p == 1 else f"{FOURK_BASE_URL}/page/{p}/"
+            url = f"{base_4k}/" if p == 1 else f"{base_4k}/page/{p}/"
         html, _ = fetch_html(url, timeout=10)
         items = _parse_4khdhub_cards(html)
         if items:
@@ -4478,7 +4479,8 @@ def search_4khdhub(query, page=1, limit=24):
         return get_latest_4k_movies(page=page)[:max(1, int(limit or 24))]
     try:
         p = max(1, int(page or 1))
-        url = f"{FOURK_BASE_URL}/?s={urllib.parse.quote(q)}" if p == 1 else f"{FOURK_BASE_URL}/page/{p}/?s={urllib.parse.quote(q)}"
+        base_4k = FOURK_BASE_URL.rstrip('/')
+        url = f"{base_4k}/?s={urllib.parse.quote(q)}" if p == 1 else f"{base_4k}/page/{p}/?s={urllib.parse.quote(q)}"
         html, _ = fetch_html(url, timeout=9)
         cards = _parse_4khdhub_cards(html)
         cards = _filter_4khdhub_relevance(q, cards)
@@ -7924,12 +7926,33 @@ def resolve_hubcloud(input_url):
             if rec:
                 return rec
 
-        # Step 0b: HBLInks multi-quality hub -> follow best quality (4K > 1080p > 720p > 480p)
+        # Step 0b: HBLInks multi-quality hub -> try best ranked mirror first, fall back to sibling mirrors (HubDrive/HubCDN/GDFlix)
         if 'hblinks.' in current_url.lower():
-            best_target = _pick_best_hblinks_url(html)
-            if best_target:
-                print(f"[Resolver] Picked best HBLInks quality: {best_target}")
-                return resolve_hubcloud(best_target)
+            hb_opts = _extract_hblinks_options(html)
+            if hb_opts:
+                try:
+                    uc = get_user_settings()
+                    pref_q = (uc.get('download_prefs') or {}).get('stream_quality') or 'auto'
+                    pref_l = (uc.get('profile') or {}).get('preferred_language') or 'Auto'
+                except Exception:
+                    pref_q, pref_l = 'auto', 'Auto'
+                hb_opts.sort(
+                    key=lambda o: _score_quality_candidate(o['title'], pref_q, pref_l, link=o['link']) + o['host_bonus'],
+                    reverse=True
+                )
+                hb_last_err = ''
+                cur_hb_norm = normalize_url(current_url)
+                for hb_opt in hb_opts:
+                    tgt_hb = normalize_url(hb_opt.get('link', ''))
+                    if not tgt_hb or tgt_hb == cur_hb_norm or 'hblinks.' in tgt_hb.lower():
+                        continue
+                    print(f"[Resolver] Trying HBLInks mirror: {tgt_hb}")
+                    res_hb = resolve_hubcloud(tgt_hb)
+                    if res_hb and res_hb.get('success') and (res_hb.get('stream_url') or res_hb.get('is_series')):
+                        return res_hb
+                    if res_hb and res_hb.get('error'):
+                        hb_last_err = str(res_hb.get('error'))
+                return {"success": False, "error": hb_last_err or "No working stream link found across HBLInks mirrors."}
 
         # Step 0c: LinksHub wrapper -> follow GDFlix / HubCloud / HubDrive target
         if 'linkshub.' in current_url.lower():
@@ -8336,9 +8359,17 @@ def resolve_hubcloud(input_url):
             seek_stream_url = seek_cand['url'] if seek_cand else (best_stream_url if (best_stream_url and is_range_capable(best_stream_url)) else None)
 
         if not best_stream_url:
+            has_tbox_pending = any(spec[4] == 'tbox' for spec in raw_specs)
+            has_ff_only = ('fuckingfast.net' in (html or '').lower())
+            if has_tbox_pending and not mirrors:
+                err_msg = "Mirror server (TBOX) is still preparing this file — please try another quality."
+            elif has_ff_only and not mirrors:
+                err_msg = "Only blocked external mirror (Buzz/403) is available for this quality — please try another quality."
+            else:
+                err_msg = "No working stream link found. The server may be offline."
             return {
                 "success": False,
-                "error": "No working stream link found. The server may be offline."
+                "error": err_msg
             }
 
         # Pre-warm MKV Header & MKV Cues Tail in background and seed measured mirror speeds!
@@ -13267,9 +13298,9 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
         </div>
         <div class="settings-body sh-v14-body">
             <button type="button" class="sh-v15-prof-row-card" onclick="openSettingsSubPage('profilePageModal')">
-                <span class="sh-v15-av-sm" id="settingsHeadAvatar">K</span>
+                <span class="sh-v15-av-sm" id="settingsHeadAvatar">U</span>
                 <div style="flex:1;min-width:0;text-align:left;">
-                    <div id="settingsProfileName" style="font-size:0.96rem;font-weight:600;color:#f4f4f5;">Khushal</div>
+                    <div id="settingsProfileName" style="font-size:0.96rem;font-weight:600;color:#f4f4f5;">User</div>
                     <div id="settingsHeadSub" style="font-size:0.78rem;color:#9a9aa2;margin-top:3px;">Active profile &bull; StreamHub v15</div>
                 </div>
                 <span class="sh-v14-chev">&#8250;</span>
@@ -14838,6 +14869,9 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     function dismissIntro() {
         const el = document.getElementById('introSplash');
         if (el) el.classList.add('hide');
+        if (typeof _maybeShowWelcomeProfile === 'function') {
+            setTimeout(() => _maybeShowWelcomeProfile(), 180);
+        }
     }
 
     function isAndroidApp() {
@@ -17350,7 +17384,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 movie_permalink: currentMovieMeta.permalink || '',
                 hdhub_link: chosenQ ? chosenQ.link : '',
                 selected_quality_id: selIdx,
-                quality_options: qList.map(q => ({ title: q.title, link: q.link })),
+                quality_options: qList.map(q => ({ title: q.title, link: q.link, fallback_links: Array.isArray(q.fallback_links) ? q.fallback_links : [] })),
                 title: cleanHeroTitle((currentMovieMeta.title) || 'StreamHub Cinema'),
                 imdb_id: activeImdbId || (currentMovieMeta && currentMovieMeta.imdb_id) || '',
                 year: (currentMovieMeta && currentMovieMeta.year) || '',
@@ -20988,6 +21022,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
             ? currentDetailsQualities.map(q => ({
                 label: q.title,
                 hdhub_link: q.link,
+                fallback_links: Array.isArray(q.fallback_links) ? q.fallback_links : [],
                 size_label: _inferQualityTag(q.title).size,
                 quality_label: _inferQualityTag(q.title).res
             }))
@@ -21183,6 +21218,15 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
                 size_label: opt.size_label || '',
                 language: dlPickerState.selectedLang || 'Auto',
                 hdhub_link: opt.hdhub_link || '',
+                fallback_links: Array.isArray(opt.fallback_links) ? opt.fallback_links : [],
+                fallback_qualities: (dlPickerState.options || [])
+                    .filter((o, idx) => idx !== dlPickerState.selectedIdx && o && o.hdhub_link && !/hdstream4u\.com/i.test(String(o.hdhub_link)))
+                    .map(o => ({
+                        hdhub_link: o.hdhub_link,
+                        fallback_links: Array.isArray(o.fallback_links) ? o.fallback_links : [],
+                        quality_label: o.quality_label || _inferQualityTag(o.label).res,
+                        size_label: o.size_label || ''
+                    })),
                 stream_url: opt.stream_url || '',
                 seek_url: opt.seek_url || '',
                 base_offset: opt.base_offset || 0,
@@ -22470,7 +22514,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 
 <script>
 /* StreamHub v13: Stitch Features Controller (Playback, Audio/Subs, Alerts/Kids PIN, Diagnostics, Orders) */
-let _v13Playback = { player_engine: 'exo', buffer_mode: 'balanced', wifi_only_4k: true, auto_switch_mirror: true, auto_play_next: true, auto_skip_intro: false };
+let _v13Playback = { player_engine: 'auto', buffer_mode: 'balanced', wifi_only_4k: true, auto_switch_mirror: true, auto_play_next: true, auto_skip_intro: false };
 let _v13AudioSubs = { audio_language: 'Hindi', dialogue_boost: 'med', night_norm: true, sub_size: 'm', sub_color: 'white', auto_load_subs: true };
 let _v13Alerts = { notif_releases: true, notif_expiry: true, notif_downloads: true, notif_maintenance: true, kids_pin_enabled: false, has_kids_pin: false, max_rating: 'UA16', save_vip_google: true };
 let _lastDiagSpeedMbps = 0;
@@ -22750,7 +22794,7 @@ setTimeout(() => { fetch('/api/settings').then(r => r.json()).then(d => { if (d 
 <script>
 /* StreamHub v14: Profile Multi-Account, VIP Access & Orders Page, Alerts Extensions */
 let _v14Profiles = [
-    { id: 'main', name: 'Khushal', is_kids: false, color: '#e50914' },
+    { id: 'main', name: 'User', is_kids: false, color: '#e50914' },
     { id: 'family', name: 'Family', is_kids: false, color: '#3f3f46' },
     { id: 'kids', name: 'Kids', is_kids: true, color: '#27272a' }
 ];
@@ -23031,10 +23075,97 @@ if (typeof saveAlertSafetyPrefs === 'function') {
     </div>
 </div>
 
+<div class="sh-v15-modal-bg" id="welcomeProfileSheet" style="z-index:2600;">
+    <div class="sh-v15-sheet">
+        <div class="sh-v15-sheet-title">Welcome to StreamHub</div>
+        <div class="sh-v15-sheet-sub">Apna naam enter karein — aapke naam se profile create ho jayega.</div>
+        <input type="text" maxlength="16" id="welcomeProfNameInput" class="sh-v15-input" placeholder="Enter your name" autocomplete="given-name" onkeydown="if(event.key==='Enter') confirmWelcomeProfile();">
+        <div id="welcomeProfErr" style="color:#ff5a64;font-size:0.78rem;margin-top:8px;display:none;">Please enter your name</div>
+        <div class="sh-v15-colors" id="welcomeProfColors">
+            <button type="button" class="sh-v15-cdot active" data-c="#e50914" style="background:#e50914;" onclick="pickWelcomeProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#2563eb" style="background:#2563eb;" onclick="pickWelcomeProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#16a34a" style="background:#16a34a;" onclick="pickWelcomeProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#d97706" style="background:#d97706;" onclick="pickWelcomeProfColor(this)"></button>
+            <button type="button" class="sh-v15-cdot" data-c="#52525b" style="background:#52525b;" onclick="pickWelcomeProfColor(this)"></button>
+        </div>
+        <div style="margin-top:20px;">
+            <button type="button" id="btnWelcomeProfSubmit" class="sh-v15-btn-red" style="width:100%;" onclick="confirmWelcomeProfile()">Create Profile &amp; Continue</button>
+        </div>
+    </div>
+</div>
+
 <script>
 /* StreamHub v15: True Per-Profile Isolation & Native In-App Sheets */
 let _newProfColor = '#e50914';
+let _welcomeProfColor = '#e50914';
+let _welcomeNeedsOnboard = false;
+let _welcomeSheetShown = false;
 let _pendingSwitchPid = '';
+
+function pickWelcomeProfColor(btn) {
+    _welcomeProfColor = btn.dataset.c || '#e50914';
+    document.querySelectorAll('#welcomeProfColors .sh-v15-cdot').forEach(b => b.classList.toggle('active', b === btn));
+}
+
+function _maybeShowWelcomeProfile() {
+    if (!_welcomeNeedsOnboard || _welcomeSheetShown) return;
+    try {
+        if (localStorage.getItem('sh_profile_onboarded') === '1') {
+            _welcomeNeedsOnboard = false;
+            return;
+        }
+    } catch (e) {}
+    const splash = document.getElementById('introSplash');
+    if (splash && !splash.classList.contains('hide')) {
+        setTimeout(_maybeShowWelcomeProfile, 350);
+        return;
+    }
+    _welcomeSheetShown = true;
+    const inp = document.getElementById('welcomeProfNameInput');
+    const err = document.getElementById('welcomeProfErr');
+    if (err) err.style.display = 'none';
+    openV15Sheet('welcomeProfileSheet');
+    setTimeout(() => { if (inp) inp.focus(); }, 180);
+}
+
+async function confirmWelcomeProfile() {
+    const inp = document.getElementById('welcomeProfNameInput');
+    const err = document.getElementById('welcomeProfErr');
+    const btn = document.getElementById('btnWelcomeProfSubmit');
+    const nm = (inp ? inp.value : '').trim().slice(0, 16);
+    if (!nm) {
+        if (err) { err.textContent = 'Please enter your name'; err.style.display = 'block'; }
+        if (inp) inp.focus();
+        return;
+    }
+    if (err) err.style.display = 'none';
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    try {
+        const idxMain = _v14Profiles.findIndex(x => x && x.id === 'main');
+        const mainObj = { id: 'main', name: nm, is_kids: false, color: _welcomeProfColor };
+        if (idxMain >= 0) {
+            _v14Profiles[idxMain] = mainObj;
+        } else {
+            _v14Profiles.unshift(mainObj);
+        }
+        _v14ActiveProfileId = 'main';
+        _welcomeNeedsOnboard = false;
+        try {
+            localStorage.setItem('sh_profile_onboarded', '1');
+            localStorage.setItem('sh_active_profile', 'main');
+        } catch (e) {}
+        await _postV13Settings({
+            active_profile_id: 'main',
+            profile: { name: nm },
+            profiles: _v14Profiles,
+            profile_onboarded: true
+        }, `Welcome, ${nm}!`);
+        closeV15Sheet('welcomeProfileSheet');
+        _syncV15ProfileBadges();
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Create Profile & Continue'; }
+    }
+}
 
 function openV15Sheet(id) {
     const el = document.getElementById(id);
@@ -23134,7 +23265,7 @@ async function _applyActiveProfileSwitch(pid, saveList, toastMsg) {
 
 function _syncV15ProfileBadges() {
     const active = _v14Profiles.find(x => x.id === _v14ActiveProfileId) || _v14Profiles[0];
-    const nm = (active && active.name) || 'Khushal';
+    const nm = (active && active.name) || 'User';
     const ini = nm.slice(0, 1).toUpperCase();
     const av = document.getElementById('settingsHeadAvatar');
     if (av) { av.textContent = ini; av.style.background = (active && active.color) || '#e50914'; }
@@ -23202,6 +23333,13 @@ if (_v14RenderWrap) {
     renderV13SettingsUi = function(d) {
         _v14RenderWrap(d);
         _syncV15ProfileBadges();
+        if (d && d.profile_onboarded) {
+            _welcomeNeedsOnboard = false;
+            try { localStorage.setItem('sh_profile_onboarded', '1'); } catch (e) {}
+        } else if (d && d.profile_onboarded === false) {
+            _welcomeNeedsOnboard = true;
+            _maybeShowWelcomeProfile();
+        }
     };
 }
 </script>
@@ -26218,7 +26356,7 @@ def _prepare_play_target(body, srv_port=None):
                 for idx_q, q_opt in enumerate(quality_options):
                     if q_opt.get('hdhub_link') == hdhub_link and idx_q not in cand_indices:
                         cand_indices.insert(0, idx_q)
-            if cand_indices:
+            if (cand_indices):
                 cand_indices = [i for i in cand_indices if not quality_options[i].get('locked_4k')]
                 if not cand_indices and any(q.get('locked_4k') for q in quality_options):
                     playable_non4k = [q['id'] for q in quality_options if not q.get('locked_4k')]
@@ -26226,11 +26364,23 @@ def _prepare_play_target(body, srv_port=None):
                         msg4k = "4K Ultra playback requires a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
                         return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
                     cand_indices = playable_non4k[:4]
-                elif exclude_urls:
-                    for q_alt in quality_options:
-                        q_idx_alt = q_alt.get('id')
-                        if q_idx_alt not in cand_indices and not q_alt.get('locked_4k') and q_alt.get('hdhub_link') not in exclude_urls:
-                            cand_indices.append(q_idx_alt)
+                else:
+                    # Append non-locked sibling qualities so dead mirrors (e.g. 4K/720p/480p on DC 2026) fail over cleanly
+                    direct_alts = [
+                        q_alt.get('id') for q_alt in quality_options
+                        if q_alt.get('id') not in cand_indices
+                        and not q_alt.get('locked_4k')
+                        and q_alt.get('hdhub_link') not in exclude_urls
+                        and 'hdstream4u' not in str(q_alt.get('hdhub_link') or '').lower()
+                    ]
+                    hls_alts = [
+                        q_alt.get('id') for q_alt in quality_options
+                        if q_alt.get('id') not in cand_indices
+                        and not q_alt.get('locked_4k')
+                        and q_alt.get('hdhub_link') not in exclude_urls
+                        and 'hdstream4u' in str(q_alt.get('hdhub_link') or '').lower()
+                    ]
+                    cand_indices.extend((direct_alts + hls_alts)[:6])
             if not cand_indices:
                 cand_links = [(-1 if quality_options else 0, hdhub_link, '')]
             else:
@@ -26695,12 +26845,12 @@ def _prepare_play_target(body, srv_port=None):
 # ── User Settings (Profile, Theme, Download Prefs) & Private Offline Downloads ──
 
 _DEFAULT_PROFILE = {
-    "name": "Khushal",
+    "name": "User",
     "avatar": "film",
     "preferred_language": "Auto",
 }
 _DEFAULT_PROFILES_LIST = [
-    {"id": "main", "name": "Khushal", "is_kids": False, "color": "#e50914"},
+    {"id": "main", "name": "User", "is_kids": False, "color": "#e50914"},
     {"id": "family", "name": "Family", "is_kids": False, "color": "#3f3f46"},
     {"id": "kids", "name": "Kids", "is_kids": True, "color": "#27272a"},
 ]
@@ -26712,7 +26862,7 @@ _DEFAULT_DOWNLOAD_PREFS = {
     "stream_quality": "auto",    # auto (480p start -> ABR), 480p, 720p, 1080p, 4k
 }
 _DEFAULT_PLAYBACK_PREFS = {
-    "player_engine": "exo",       # exo | vlc | auto
+    "player_engine": "auto",      # auto | exo | vlc
     "buffer_mode": "balanced",    # fast | balanced | smooth_4k
     "wifi_only_4k": True,
     "auto_switch_mirror": True,
@@ -28587,11 +28737,15 @@ def get_user_settings():
             if isinstance(item, dict):
                 orders_hist.append(item)
 
+    prof_name_clean = str(prof.get("name") or "").strip().lower()
+    prof_onboarded = bool(cfg.get("profile_onboarded", False)) or (prof_name_clean not in ("", "user", "streamhub user"))
+
     return {
         "success": True,
         "version": APP_VERSION,
         "update_url": _get_effective_update_url()[1],
         "profile": prof,
+        "profile_onboarded": prof_onboarded,
         "profiles": list(cfg.get("profiles") or _DEFAULT_PROFILES_LIST),
         "active_profile_id": str(cfg.get("active_profile_id") or "main"),
         "theme": theme,
@@ -28720,6 +28874,8 @@ def save_user_settings(body):
         if "name" in p_in:
             nm = str(p_in["name"] or "").strip()[:32]
             prof["name"] = nm or _DEFAULT_PROFILE["name"]
+            if nm and nm.lower() not in ("user", "streamhub user"):
+                updates["profile_onboarded"] = True
         if "avatar" in p_in:
             av = str(p_in["avatar"] or "").strip()[:8]
             if av:
@@ -28727,6 +28883,8 @@ def save_user_settings(body):
         if "preferred_language" in p_in:
             prof["preferred_language"] = str(p_in["preferred_language"] or "Auto").strip()[:24] or "Auto"
         updates["profile"] = prof
+    if "profile_onboarded" in body:
+        updates["profile_onboarded"] = bool(body["profile_onboarded"])
     if isinstance(body.get("profiles"), list):
         clean_profs = []
         for p in body["profiles"][:6]:
@@ -29158,11 +29316,56 @@ def _run_offline_download_worker(dl_id):
         hdhub_link = str(entry.get("hdhub_link") or "")
 
         if not stream_url and hdhub_link:
-            res = _resolve_episode_cached(hdhub_link) or resolve_hubcloud(hdhub_link)
+            allow_4k_dl = is_4k_unlocked()
+            dl_cands = []
+            seen_dl_cands = set()
+
+            def _push_dl_cand(lnk, q_lbl='', sz_lbl=''):
+                lu = str(lnk or '').strip()
+                if not lu or lu in seen_dl_cands:
+                    return
+                if 'hdstream4u' in lu.lower() or '.m3u8' in lu.lower():
+                    return
+                if not allow_4k_dl and _is_4k_marker(f"{q_lbl} {sz_lbl}"):
+                    return
+                seen_dl_cands.add(lu)
+                dl_cands.append((lu, str(q_lbl or ''), str(sz_lbl or '')))
+
+            _push_dl_cand(hdhub_link, entry.get("quality_label", ""), entry.get("size_label", ""))
+            for fb_u in (entry.get("fallback_links") or []):
+                _push_dl_cand(fb_u, entry.get("quality_label", ""), entry.get("size_label", ""))
+            fb_quals = [fq for fq in (entry.get("fallback_qualities") or []) if isinstance(fq, dict)]
+            # Prefer non-4K direct HD qualities before 4K fallbacks to avoid huge surprise downloads
+            fb_quals.sort(key=lambda fq: (
+                1 if _is_4k_marker(f"{fq.get('quality_label', '')} {fq.get('size_label', '')}") else 0,
+                0 if '1080' in str(fq.get('quality_label', '')) else (1 if '720' in str(fq.get('quality_label', '')) else 2)
+            ))
+            for fq in fb_quals:
+                _push_dl_cand(fq.get("hdhub_link"), fq.get("quality_label", ""), fq.get("size_label", ""))
+                for fbu in (fq.get("fallback_links") or []):
+                    _push_dl_cand(fbu, fq.get("quality_label", ""), fq.get("size_label", ""))
+
+            res = None
+            win_cand = None
+            last_dl_err = ""
+            for c_lnk, c_qlbl, c_szlbl in (dl_cands or [(hdhub_link, entry.get("quality_label", ""), entry.get("size_label", ""))]):
+                r_try = _resolve_episode_cached(c_lnk) or resolve_hubcloud(c_lnk)
+                if not r_try or not r_try.get("success"):
+                    last_dl_err = (r_try or {}).get("error") or last_dl_err
+                    continue
+                t_cm = int(r_try.get("compress_method", 0) or 0)
+                t_su = str(r_try.get("stream_url") or "")
+                is_bad_dl = (not t_su or '.m3u8' in t_su or 'hdstream4u' in t_su or t_cm == 8)
+                if is_bad_dl and not (r_try.get("is_zip") and r_try.get("zip_entries") and not entry.get("sub_size")):
+                    last_dl_err = "Selected mirror is HLS or compressed ZIP; trying another quality"
+                    continue
+                res = r_try
+                win_cand = (c_lnk, c_qlbl, c_szlbl)
+                break
             if not res or not res.get("success"):
                 _update_offline_entry(dl_id, {
                     "status": "error",
-                    "error": (res or {}).get("error") or "Download link could not be resolved"
+                    "error": last_dl_err or "Download link could not be resolved"
                 })
                 return
             cm = int(res.get("compress_method", 0) or 0)
@@ -29180,14 +29383,21 @@ def _run_offline_download_worker(dl_id):
                 stream_url, seek_url, backups = _pick_downloadable_url(res)
                 base_off = int(res.get("base_offset", 0) or 0)
                 sub_sz = res.get("sub_size", None)
-            _update_offline_entry(dl_id, {
+            upd_fields = {
                 "stream_url": stream_url,
                 "seek_url": seek_url,
                 "base_off": base_off,
                 "sub_size": sub_sz,
                 "compress_method": cm,
                 "backup_urls": backups,
-            })
+            }
+            if win_cand and win_cand[0] != hdhub_link:
+                upd_fields["hdhub_link"] = win_cand[0]
+                if win_cand[1]:
+                    upd_fields["quality_label"] = win_cand[1]
+                if win_cand[2]:
+                    upd_fields["size_label"] = win_cand[2]
+            _update_offline_entry(dl_id, upd_fields)
 
         if not stream_url or '.m3u8' in stream_url or 'hdstream4u' in stream_url:
             _update_offline_entry(dl_id, {
@@ -29730,6 +29940,8 @@ def start_offline_download(body):
         "size_label": size_label,
         "language": language,
         "hdhub_link": hdhub_link,
+        "fallback_links": list(body.get("fallback_links") or []),
+        "fallback_qualities": list(body.get("fallback_qualities") or []),
         "stream_url": stream_url,
         "seek_url": str(body.get("seek_url") or "").strip(),
         "base_off": int(body.get("base_offset", 0) or 0),

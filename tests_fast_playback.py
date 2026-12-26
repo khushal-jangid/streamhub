@@ -5870,6 +5870,151 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
         s_remux = app._score_quality_candidate("Movie 2026 1080p Remux [28GB]", pref_quality="1080p")
         self.assertGreater(s_hevc, s_remux)
 
+    def test_v18_fixes_default_profile_hblinks_4kurl_and_fallbacks(self):
+        # 1. No hardcoded personal name "Khushal" for new users; default engine is "auto"
+        self.assertNotEqual(app._DEFAULT_PROFILE["name"].lower(), "khushal")
+        self.assertFalse(any("khushal" in str(p.get("name", "")).lower() for p in app._DEFAULT_PROFILES_LIST))
+        self.assertEqual(app._DEFAULT_PLAYBACK_PREFS["player_engine"], "auto")
+        self.assertNotIn("name: 'Khushal'", app.HTML_PAGE)
+        self.assertNotIn("|| 'Khushal'", app.HTML_PAGE)
+        self.assertNotIn(">Khushal<", app.HTML_PAGE)
+        self.assertIn("player_engine: 'auto'", app.HTML_PAGE)
+
+        # 2. _parse_4khdhub_cards produces no double slash after domain
+        sample_4k_html = (
+            '<a href="/dc-league-movie-4403/" class="movie-card">'
+            '<img src="https://img/p.jpg" alt="DC League">'
+            '<span class="quality-badge">4K</span></a>'
+        )
+        cards = app._parse_4khdhub_cards(sample_4k_html)
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0]["permalink"], f"{app.FOURK_BASE_URL.rstrip('/')}/dc-league-movie-4403/")
+
+        # 3. HBLInks tries sibling mirror (hubdrive) when primary (hubcloud) fails
+        hb_html = (
+            '<div class="entry-content">'
+            '<a href="https://hubcloud.mov/drive/bad1">HubCloud</a>'
+            '<a href="https://hubdrive.blog/file/good2">HubDrive</a>'
+            '</div>'
+        )
+        tried = []
+        orig_resolve = app.resolve_hubcloud
+        def fake_hop(u, referer=None, timeout=8):
+            if "hblinks.lol" in u:
+                return hb_html, u
+            return "", u
+        def fake_resolve(u):
+            tried.append(u)
+            if "hblinks.lol" in u:
+                return orig_resolve(u)
+            if "hubdrive.blog/file/good2" in u:
+                return {"success": True, "stream_url": "https://cdn.example/movie.mkv", "mirrors": [{"url": "https://cdn.example/movie.mkv", "alive": True, "type": "r2"}]}
+            return {"success": False, "error": "No working stream link found. The server may be offline."}
+        with mock.patch.object(app, "_fetch_hop_html_cached", side_effect=fake_hop), \
+             mock.patch.object(app, "resolve_hubcloud", side_effect=fake_resolve):
+            res_hb = orig_resolve("https://hblinks.lol/archives/99999")
+        self.assertTrue(res_hb.get("success"))
+        self.assertEqual(res_hb.get("stream_url"), "https://cdn.example/movie.mkv")
+        self.assertIn("https://hubcloud.mov/drive/bad1", tried)
+        self.assertIn("https://hubdrive.blog/file/good2", tried)
+
+        # 4. _prepare_play_target falls back from explicit dead quality to sibling working HD quality (never locked 4K)
+        q_opts = [
+            {"title": "4K 2160p [16GB]", "link": "https://hubdrive.blog/file/dead4k"},
+            {"title": "720p HEVC [900MB]", "link": "https://hubdrive.blog/file/dead720"},
+            {"title": "1080p HEVC [2GB]", "link": "https://hubdrive.blog/file/ok1080"},
+        ]
+        def fake_ep_res(lnk):
+            if lnk == "https://hubdrive.blog/file/ok1080":
+                return {
+                    "success": True,
+                    "title": "DC 2026 1080p",
+                    "size": "2GB",
+                    "sid": "s1080",
+                    "stream_url": "https://r2.example/dc1080.mkv",
+                    "seek_url": "https://r2.example/dc1080.mkv",
+                    "mirrors": [{"url": "https://r2.example/dc1080.mkv", "alive": True, "type": "r2"}],
+                }
+            return {"success": False, "error": "No working stream link found."}
+        with mock.patch.object(app, "_require_vip_or_error", return_value=(True, None)), \
+             mock.patch.object(app, "is_4k_unlocked", return_value=False), \
+             mock.patch.object(app, "_resolve_episode_cached", side_effect=fake_ep_res), \
+             mock.patch.object(app, "get_stream_session", return_value=mock.MagicMock()):
+            cfg, err = app._prepare_play_target({
+                "title": "DC 2026",
+                "hdhub_link": "https://hubdrive.blog/file/dead720",
+                "selected_quality_id": 1,
+                "quality_options": q_opts,
+            }, srv_port=5050)
+        self.assertIsNone(err)
+        self.assertIsNotNone(cfg)
+        self.assertEqual(cfg.get("hdhub_link"), "https://hubdrive.blog/file/ok1080")
+        self.assertEqual(cfg.get("selected_quality_id"), 2)
+        self.assertIn("dc1080.mkv", str(cfg.get("target") or ""))
+
+        # 5. Offline download worker falls back from dead 720p to working 1080p fallback_qualities (skipping HLS)
+        dl_entry = {
+            "id": "dl_fb_test",
+            "title": "DC 2026",
+            "quality_label": "720p",
+            "size_label": "900MB",
+            "hdhub_link": "https://hubdrive.blog/file/dead720",
+            "fallback_links": [],
+            "fallback_qualities": [
+                {"hdhub_link": "https://hdstream4u.com/file/hls1", "quality_label": "HLS", "size_label": ""},
+                {"hdhub_link": "https://hubdrive.blog/file/ok1080", "quality_label": "1080p", "size_label": "2GB"},
+            ],
+            "stream_url": "",
+            "seek_url": "",
+            "base_off": 0,
+            "sub_size": None,
+            "compress_method": 0,
+            "backup_urls": [],
+            "file_name": "dl_fb_test.mkv",
+            "downloaded_bytes": 0,
+            "total_bytes": 0,
+            "status": "queued",
+        }
+        updates = []
+        def fake_upd(did, fields):
+            dl_entry.update(fields)
+            updates.append(dict(fields))
+            return dict(dl_entry)
+        with mock.patch.object(app, "_get_offline_entry", side_effect=lambda _: dict(dl_entry)), \
+             mock.patch.object(app, "_update_offline_entry", side_effect=fake_upd), \
+             mock.patch.object(app, "is_4k_unlocked", return_value=False), \
+             mock.patch.object(app, "_resolve_episode_cached", side_effect=fake_ep_res), \
+             mock.patch.object(app, "open_upstream_range", side_effect=RuntimeError("stop-after-resolve")):
+            app._run_offline_download_worker("dl_fb_test")
+        self.assertEqual(dl_entry["hdhub_link"], "https://hubdrive.blog/file/ok1080")
+        self.assertEqual(dl_entry["quality_label"], "1080p")
+        self.assertEqual(dl_entry["stream_url"], "https://r2.example/dc1080.mkv")
+
+        # 6. First-run welcome profile onboarding asks user name and persists profile_onboarded=True
+        self.assertIn('id="welcomeProfileSheet"', app.HTML_PAGE)
+        self.assertIn("function confirmWelcomeProfile()", app.HTML_PAGE)
+        fake_cfg = {}
+        def fake_save(upd):
+            fake_cfg.update(upd)
+        with mock.patch.object(app, "_load_app_config", side_effect=lambda: dict(fake_cfg)), \
+             mock.patch.object(app, "_save_app_config", side_effect=fake_save):
+            s_fresh = app.get_user_settings()
+            self.assertFalse(s_fresh["profile_onboarded"])
+            self.assertEqual(s_fresh["profile"]["name"], "User")
+            s_after = app.save_user_settings({
+                "profile": {"name": "Rahul"},
+                "profiles": [{"id": "main", "name": "Rahul", "is_kids": False, "color": "#2563eb"}],
+                "active_profile_id": "main",
+                "profile_onboarded": True,
+            })
+            self.assertTrue(s_after["profile_onboarded"])
+            self.assertEqual(s_after["profile"]["name"], "Rahul")
+            self.assertEqual(s_after["profiles"][0]["name"], "Rahul")
+            # Existing custom profile name before migration is treated as already onboarded
+            fake_cfg.clear()
+            fake_cfg["profile"] = {"name": "Priya"}
+            self.assertTrue(app.get_user_settings()["profile_onboarded"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,15 +1,15 @@
 {
-    "version":  "17",
-    "apk_version":  "17",
+    "version":  "18",
+    "apk_version":  "18",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.apk",
-    "apk_sha256":  "93ff0a66e30e4c182c6419b7339ddc65838a6c687276291411a99db7df33d4f2",
-    "apk_size_bytes":  82399623,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/streamhub_app.py",
-    "py_sha256":  "cc2b618975df0ffcdbec5da6197d10b1f98242f23534e15eec4a74096188f16d",
-    "min_apk_version_code":  67,
-    "notes":  "fsfs"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v18/StreamHub.apk",
+    "apk_sha256":  "98749afb3239859805e3c2b0f4fe4c6cec0aee83a93e1efaf76491fbbfc0683b",
+    "apk_size_bytes":  82405127,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v18/streamhub_app.py",
+    "py_sha256":  "570d2f72dea08170e205584f0a78257b0b8b4e8b7df01ef2608c98b464c653c2",
+    "min_apk_version_code":  68,
+    "notes":  "Fixed HBLInks multi-mirror fallback and play/download failover for dead qualities (including DC 2026), reduced 4K jitter (Auto engine handoff, seamless frame-rate matching, LibVLC HW/buffer tuning), fixed 4KHDHub double-slash URLs, removed default Khushal profile name, and added first-run name onboarding."
 }
