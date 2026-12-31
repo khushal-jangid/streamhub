@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "50"
+APP_VERSION = "51"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8011,10 +8011,24 @@ def resolve_hubcloud(input_url):
             if details.get('is_series'):
                 return details
             if details.get('qualities'):
-                dl_links = [q for q in details['qualities'] if 'hdstream4u.com' not in q['link']]
-                chosen = (dl_links[0] if dl_links else details['qualities'][0])['link']
-                print(f"[Resolver] Followed post to: {chosen}")
-                return resolve_hubcloud(chosen)
+                dl_links = [q for q in details['qualities'] if 'hdstream4u.com' not in str(q.get('link', '')).lower()]
+                hls_links = [q for q in details['qualities'] if 'hdstream4u.com' in str(q.get('link', '')).lower()]
+                candidates = dl_links[:4] + hls_links[:1]
+                last_res = None
+                for ci, cand_q in enumerate(candidates):
+                    chosen = cand_q['link']
+                    if ci == 0:
+                        print(f"[Resolver] Followed post to: {chosen}")
+                    else:
+                        print(f"[Resolver] Auto-fallback ({ci+1}/{len(candidates)}) after Buzz/dead mirror: {cand_q.get('title','')} -> {chosen}")
+                    r_cand = resolve_hubcloud(chosen)
+                    if r_cand and r_cand.get('success'):
+                        if ci > 0:
+                            r_cand['fallback_note'] = f"Switched to {cand_q.get('title') or 'next working mirror'} (top mirror blocked/offline)"
+                        return r_cand
+                    last_res = r_cand
+                if last_res:
+                    return last_res
 
         # Direct HDStream4u HLS (.m3u8) fast stream support
         if 'hdstream4u.com' in input_url:

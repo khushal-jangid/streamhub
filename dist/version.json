@@ -1,6 +1,6 @@
 {
-    "version":  "50",
-    "apk_version":  "50",
+    "version":  "51",
+    "apk_version":  "51",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256":  "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes":  41541695,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v50/streamhub_app.py",
-    "py_sha256":  "119d69e07730c02cfb7b647bbf2d679aa79ed9df2284e0b7118ed20698d43c13",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v51/streamhub_app.py",
+    "py_sha256":  "4eead0a78659667e31272fd49095684742bdf7210f75370bd5e1c5d713533913",
     "min_apk_version_code":  90,
-    "notes":  "Web Series Quality & 1-Tap Download All Episodes! Fixed Download Picker discarding episode qualities (now shows ALL available qualities 480p/720p/1080p/4K + 2Q/3Q badges on episode cards). Added Batch 'Download All' bar with quality selector (Best HD / 1080p / 720p / 480p / 4K UHD) supporting both seasons and unpacked packs. (Fast ~1.9 MB OTA on top of v44 APK.)"
+    "notes":  "Smart Auto-Fallback on Buzz/403 or dead top mirror! Automatically switches from blocked 4K/dead mirror to the next working HD mirror (Alias Rukmini & Mayan verified live). Plus automated 6-hour link-health monitoring! (Fast ~1.9 MB OTA on top of v44 APK.)"
 }
