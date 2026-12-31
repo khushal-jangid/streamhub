@@ -1,6 +1,6 @@
 {
-    "version":  "46",
-    "apk_version":  "46",
+    "version":  "47",
+    "apk_version":  "47",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256":  "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes":  41541695,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v46/streamhub_app.py",
-    "py_sha256":  "0b2d2e3e1451d82515da13aaf545baf8c97cc21367c8956fef4e1c6f88b2c50e",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v47/streamhub_app.py",
+    "py_sha256":  "ba0b5740487bece471b54f757c356037e2879f09bd3489094dc2fdd5d3c74f8e",
     "min_apk_version_code":  90,
-    "notes":  "New Dynamic Island / Frosted Glass Toast System! Fixes duplicate toast stacking (collapses repeats with x2/x3 badge), adds crisp glowing status icons, inset 2px timer bar, and 1-tap Report button on error toasts. (Fast ~1.9 MB OTA on top of v44 APK.)"
+    "notes":  "Fixed Report an Issue UI (crisp un-squashed inputs/textarea + SVG icons on all 6 chips) & fixed Telegram Support opening Email! Added dedicated Help & Support page inside Settings with Telegram (@stramhub + QR), Email (streamhub842@gmail.com + Copy), and Report an Issue button. (Fast ~1.9 MB OTA on top of v44 APK.)"
 }

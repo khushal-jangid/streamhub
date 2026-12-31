@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "46"
+APP_VERSION = "47"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -11610,7 +11610,7 @@ body[data-sh-subview="1"]::before {
     padding: 0 0 32px !important;
 }
 #movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal, #vipOrdersPageModal, #playbackPageModal, #audioSubsPageModal, #alertsPageModal,
-#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal, #katMoviesHubModal, #tvCastModal, #issueReportModal {
+#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal, #katMoviesHubModal, #tvCastModal, #issueReportModal, #supportPageModal {
     z-index: 140 !important;
 }
 #downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
@@ -13698,30 +13698,66 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     font-size: 0.86rem; font-weight: 900; color: #ff6b72; white-space: nowrap;
 }
 
-/* Report an Issue Full-Page Modal */
-#issueReportModal .settings-dialog { background: #000; max-width: 520px !important; }
-#issueReportModal .settings-body { padding: 12px 18px calc(30px + env(safe-area-inset-bottom)) !important; gap: 14px !important; }
+/* Report an Issue & Help Support Full-Page Modals */
+#issueReportModal .settings-dialog,
+#supportPageModal .settings-dialog { background: #050608 !important; max-width: 520px !important; }
+#issueReportModal .settings-body,
+#supportPageModal .settings-body { padding: 14px 16px calc(36px + env(safe-area-inset-bottom)) !important; gap: 14px !important; }
+.rep-card {
+    background: #0d1017; border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.rep-lbl {
+    font-size: 0.68rem; font-weight: 800; color: #94a3b8;
+    letter-spacing: 0.08em; text-transform: uppercase;
+}
+.rep-input, .rep-textarea {
+    width: 100% !important; box-sizing: border-box !important;
+    background: #141824 !important; border: 1px solid rgba(255,255,255,0.16) !important;
+    border-radius: 13px !important; padding: 12px 14px !important;
+    color: #ffffff !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: 0.88rem !important; font-weight: 500 !important; line-height: 1.4 !important;
+    outline: none !important; box-shadow: none !important; -webkit-appearance: none !important;
+    min-height: 46px !important; height: auto !important; margin: 0 !important;
+    text-indent: 0 !important;
+}
+.rep-textarea {
+    min-height: 92px !important; resize: none !important; padding: 12px 14px !important;
+}
+.rep-input::placeholder, .rep-textarea::placeholder {
+    color: #64748b !important; opacity: 1 !important;
+}
+.rep-input:focus, .rep-textarea:focus {
+    border-color: rgba(229,9,20,0.7) !important;
+    box-shadow: 0 0 0 3px rgba(229,9,20,0.16) !important;
+}
 .rep-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .rep-chip {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-    padding: 14px 10px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.12);
-    background: #0b0e15; color: #e2e8f0; font-size: 0.78rem; font-weight: 700; cursor: pointer;
-    text-align: center; transition: border-color .15s, background .15s;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    padding: 14px 10px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.11);
+    background: #0d1017; color: #e2e8f0; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    text-align: center; transition: border-color .15s, background .15s; min-height: 76px;
 }
+.rep-chip svg { color: #94a3b8; transition: color .15s; }
 .rep-chip.active {
     border-color: #e50914; background: rgba(229,9,20,0.16); color: #fff;
     box-shadow: 0 0 18px rgba(229,9,20,0.22);
 }
-.rep-badge { font-size: 0.65rem; font-weight: 800; padding: 3px 9px; border-radius: 99px; letter-spacing: 0.04em; text-transform: uppercase; }
+.rep-chip.active svg { color: #ff5b63; }
+.rep-badge { font-size: 0.65rem; font-weight: 800; padding: 3px 9px; border-radius: 99px; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 .rep-badge.fixed { background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid rgba(34,197,94,0.38); }
 .rep-badge.in_progress { background: rgba(250,204,21,0.18); color: #facc15; border: 1px solid rgba(250,204,21,0.38); }
 .rep-badge.open { background: rgba(229,9,20,0.18); color: #ff8a90; border: 1px solid rgba(229,9,20,0.38); }
 .rep-tg-card {
-    display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px;
+    display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 18px;
     background: linear-gradient(135deg, rgba(14,165,233,0.14), rgba(11,14,21,0.96));
-    border: 1px solid rgba(56,189,248,0.35);
+    border: 1px solid rgba(56,189,248,0.38);
 }
-.rep-tg-card img { width: 76px; height: 76px; border-radius: 14px; flex-shrink: 0; background: #0b0e15; }
+.rep-tg-card img { width: 88px; height: 88px; border-radius: 14px; flex-shrink: 0; background: #0b0e15; }
+.sup-email-card {
+    display: flex; flex-direction: column; gap: 10px; padding: 15px; border-radius: 18px;
+    background: #0d1017; border: 1px solid rgba(255,255,255,0.12);
+}
 
 /* LAN Share Full-Page Modal (share-02..06) */
 #lanShareModal .settings-dialog { background: #000; max-width: 520px !important; }
@@ -14998,6 +15034,12 @@ html.sh-depth-active main.app-shell {
                     <span class="sh-v14-row-val"></span>
                     <span class="sh-v14-chev">&#8250;</span>
                 </button>
+                <button type="button" class="sh-v14-row" onclick="openIssueReportModal()">
+                    <span class="sh-v14-ico" style="color:#ff6b72;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></span>
+                    <span class="sh-v14-row-title">Report an Issue</span>
+                    <span class="sh-v14-row-val" style="color:#ff8a90;font-size:0.72rem;font-weight:700;">Movie / Link</span>
+                    <span class="sh-v14-chev">&#8250;</span>
+                </button>
             </div>
 
             <div class="sh-v14-sec-lbl">MORE</div>
@@ -16199,36 +16241,54 @@ html.sh-depth-active main.app-shell {
                     <div style="font-size:0.7rem;color:#94a3b8;font-weight:600;">Help us fix broken links fast</div>
                 </div>
             </div>
-            <span class="rep-badge open">24h Fix</span>
+            <span class="rep-badge open">24H FIX</span>
         </div>
         <div class="settings-body">
-            <div class="settings-card" style="padding:12px;display:flex;flex-direction:column;gap:8px;">
-                <div style="font-size:0.7rem;font-weight:800;color:#94a3b8;letter-spacing:0.06em;">MOVIE / WEB SERIES</div>
-                <input type="text" id="repMovieTitle" class="input-control" placeholder="e.g. Panchayat Season 4 / Alias Rukmini">
-                <div style="display:flex;gap:8px;">
-                    <input type="text" id="repSeasonEp" class="input-control" style="flex:1;" placeholder="Season / Ep (optional)">
-                    <input type="text" id="repContact" class="input-control" style="flex:1;" placeholder="+91 / @telegram (optional)">
-                </div>
+            <div class="rep-card">
+                <div class="rep-lbl">Movie / Web Series</div>
+                <input type="text" id="repMovieTitle" class="rep-input" placeholder="e.g. Panchayat Season 4 / Alias Rukmini">
+                <div class="rep-lbl" style="margin-top:2px;">Season / Episode (Optional)</div>
+                <input type="text" id="repSeasonEp" class="rep-input" placeholder="e.g. Season 4, Episode 2 or All">
+                <div class="rep-lbl" style="margin-top:2px;">Phone / Telegram (Optional)</div>
+                <input type="text" id="repContact" class="rep-input" placeholder="+91 98XXXXXXXX or @username">
                 <input type="hidden" id="repMovieUrl" value="">
                 <input type="hidden" id="repErrorCode" value="">
-                <div id="repErrPreview" style="display:none;font-size:0.7rem;color:#fca5a5;background:rgba(229,9,20,0.12);padding:7px 10px;border-radius:10px;"></div>
+                <div id="repErrPreview" style="display:none;font-size:0.74rem;color:#fca5a5;background:rgba(229,9,20,0.14);border:1px solid rgba(229,9,20,0.3);padding:9px 12px;border-radius:11px;line-height:1.35;"></div>
             </div>
 
             <div>
-                <div style="font-size:0.84rem;font-weight:800;color:#fff;margin-bottom:8px;">What&apos;s the problem?</div>
+                <div style="font-size:0.86rem;font-weight:800;color:#fff;margin-bottom:9px;">What&apos;s the problem?</div>
                 <div class="rep-grid" id="repTypeGrid">
-                    <button type="button" class="rep-chip active" data-rep-type="not_playing" onclick="selectReportType('not_playing')"><span>Movie Not Playing</span></button>
-                    <button type="button" class="rep-chip" data-rep-type="no_link" onclick="selectReportType('no_link')"><span>No Download Link</span></button>
-                    <button type="button" class="rep-chip" data-rep-type="download_error" onclick="selectReportType('download_error')"><span>Download Error</span></button>
-                    <button type="button" class="rep-chip" data-rep-type="quality_missing" onclick="selectReportType('quality_missing')"><span>Quality Missing</span></button>
-                    <button type="button" class="rep-chip" data-rep-type="audio_sub" onclick="selectReportType('audio_sub')"><span>Audio / Subtitle Issue</span></button>
-                    <button type="button" class="rep-chip" data-rep-type="wrong_content" onclick="selectReportType('wrong_content')"><span>Wrong Movie / Ep</span></button>
+                    <button type="button" class="rep-chip active" data-rep-type="not_playing" onclick="selectReportType('not_playing')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+                        <span>Movie Not Playing</span>
+                    </button>
+                    <button type="button" class="rep-chip" data-rep-type="no_link" onclick="selectReportType('no_link')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+                        <span>No Download Link</span>
+                    </button>
+                    <button type="button" class="rep-chip" data-rep-type="download_error" onclick="selectReportType('download_error')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <span>Download Error</span>
+                    </button>
+                    <button type="button" class="rep-chip" data-rep-type="quality_missing" onclick="selectReportType('quality_missing')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 15V9M11 15V9M7 12h4M15 9h2a2 2 0 0 1 0 6h-2z"/></svg>
+                        <span>Quality Missing</span>
+                    </button>
+                    <button type="button" class="rep-chip" data-rep-type="audio_sub" onclick="selectReportType('audio_sub')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                        <span>Audio / Subtitle Issue</span>
+                    </button>
+                    <button type="button" class="rep-chip" data-rep-type="wrong_content" onclick="selectReportType('wrong_content')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.2"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+                        <span>Wrong Movie / Ep</span>
+                    </button>
                 </div>
             </div>
 
-            <div>
-                <div style="font-size:0.8rem;font-weight:700;color:#e2e8f0;margin-bottom:6px;">Extra Details (Optional)</div>
-                <textarea id="repDetails" class="input-control" rows="3" maxlength="500" style="width:100%;resize:none;" placeholder="Tell us what happened (e.g. 1080p link missing, stuck loading)..."></textarea>
+            <div class="rep-card">
+                <div class="rep-lbl">Extra Details (Optional)</div>
+                <textarea id="repDetails" class="rep-textarea" rows="3" maxlength="500" placeholder="Tell us what happened (e.g. 1080p link missing, stuck loading)..."></textarea>
             </div>
 
             <button type="button" id="btnSubmitReport" class="lan-pill red lg" style="width:100%;" onclick="submitIssueReportUi()">Submit Complaint</button>
@@ -16237,15 +16297,63 @@ html.sh-depth-active main.app-shell {
                 <img src="data:image/webp;base64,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" alt="Telegram @stramhub QR">
                 <div style="min-width:0;flex:1;">
                     <div style="font-size:0.68rem;font-weight:800;color:#38bdf8;letter-spacing:0.06em;">DIRECT TELEGRAM SUPPORT</div>
-                    <div style="font-size:0.9rem;font-weight:900;color:#fff;margin-top:2px;">@stramhub</div>
-                    <div style="font-size:0.7rem;color:#cbd5e1;margin-top:2px;">Scan QR or tap below to chat directly for fast link fix.</div>
-                    <button type="button" class="lan-pill dark" style="height:30px;margin-top:7px;font-size:11px;border-color:rgba(56,189,248,0.45);color:#7dd3fc;" onclick="openExternalRemoteLink('https://t.me/stramhub')">Open Telegram &rsaquo;</button>
+                    <div style="font-size:0.95rem;font-weight:900;color:#fff;margin-top:2px;">@stramhub</div>
+                    <div style="font-size:0.72rem;color:#cbd5e1;margin-top:2px;line-height:1.35;">Scan QR or tap below to chat directly for fast fix.</div>
+                    <button type="button" class="lan-pill dark" style="height:32px;margin-top:8px;font-size:11.5px;border-color:rgba(56,189,248,0.5);color:#7dd3fc;" onclick="openTelegramSupportDirect()">Open Telegram &rsaquo;</button>
                 </div>
             </div>
 
             <div>
-                <div style="font-size:0.72rem;font-weight:800;color:#94a3b8;letter-spacing:0.08em;margin-bottom:8px;">YOUR RECENT REPORTS</div>
+                <div class="rep-lbl" style="margin-bottom:8px;">Your Recent Reports</div>
                 <div id="repHistoryList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Dedicated Help & Support Page (Telegram + Email + Report Issue) -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="supportPageModal" onclick="if(event.target===this) closeSupportPageModal()" role="dialog" aria-modal="true" aria-labelledby="supportPageTitle">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                <button type="button" class="sh-glass-circle" style="width:36px;height:36px;min-width:36px;" onclick="closeSupportPageModal()" aria-label="Back">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                </button>
+                <div style="min-width:0;">
+                    <h2 id="supportPageTitle" style="font-size:1.08rem;font-weight:900;color:#fff;">Help &amp; Support</h2>
+                    <div style="font-size:0.7rem;color:#38bdf8;font-weight:700;">Telegram &bull; Email &bull; Issue Reports</div>
+                </div>
+            </div>
+        </div>
+        <div class="settings-body">
+            <div class="rep-tg-card" style="flex-direction:column;align-items:center;text-align:center;padding:20px 16px;">
+                <img src="data:image/webp;base64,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" alt="Telegram @stramhub QR" style="width:168px;height:168px;border-radius:20px;">
+                <div>
+                    <div style="font-size:0.7rem;font-weight:800;color:#38bdf8;letter-spacing:0.08em;">FASTEST REPLY &bull; TELEGRAM</div>
+                    <div style="font-size:1.15rem;font-weight:900;color:#fff;margin-top:3px;">@stramhub</div>
+                    <div style="font-size:0.78rem;color:#cbd5e1;margin-top:4px;line-height:1.4;">Scan this QR or tap below to open our official Telegram support directly.</div>
+                </div>
+                <div style="display:flex;gap:10px;width:100%;margin-top:4px;">
+                    <button type="button" class="lan-pill lg" style="flex:1;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#fff;" onclick="openTelegramSupportDirect()">Open Telegram</button>
+                    <button type="button" class="lan-pill dark lg" onclick="copyTextFallback('https://t.me/stramhub','Telegram link copied')">Copy Link</button>
+                </div>
+            </div>
+
+            <div class="sup-email-card">
+                <div class="rep-lbl">Email Support</div>
+                <div style="font-size:0.95rem;font-weight:800;color:#fff;">streamhub842@gmail.com</div>
+                <div style="font-size:0.76rem;color:#94a3b8;line-height:1.4;">Send diagnostics, payment help, or general queries via email.</div>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" class="lan-pill dark lg" style="flex:1;" onclick="reportPlaybackIssueEmail()">Send Email</button>
+                    <button type="button" class="lan-pill dark lg" onclick="copyTextFallback('streamhub842@gmail.com','Email copied')">Copy</button>
+                </div>
+            </div>
+
+            <div class="sup-email-card" style="border-color:rgba(229,9,20,0.38);background:linear-gradient(135deg,rgba(229,9,20,0.12),rgba(13,16,23,0.98));">
+                <div class="rep-lbl" style="color:#ff8a90;">Movie / Link Broken?</div>
+                <div style="font-size:0.92rem;font-weight:800;color:#fff;">Report an Issue In-App</div>
+                <div style="font-size:0.76rem;color:#cbd5e1;line-height:1.4;">Tell us which movie, season, quality or download failed &amp; track its fix status.</div>
+                <button type="button" class="lan-pill red lg" style="width:100%;" onclick="closeSupportPageModal(); openIssueReportModal();">Report an Issue &rsaquo;</button>
             </div>
         </div>
     </div>
@@ -17391,6 +17499,7 @@ html.sh-depth-active main.app-shell {
             else if (topPageId === 'katMoviesHubModal') closeKatMoviesHub();
             else if (topPageId === 'tvCastModal') closeTvCastModal();
             else if (topPageId === 'issueReportModal') closeIssueReportModal();
+            else if (topPageId === 'supportPageModal') closeSupportPageModal();
             else if (topPageId === 'lanShareModal') closeLanShareModal();
             else if (topPageId === 'downloadsModalOverlay') closeDownloadsModal();
             else if (topPageId === 'settingsModalOverlay') closeSettingsModal();
@@ -21539,7 +21648,7 @@ html.sh-depth-active main.app-shell {
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
         'vipOrdersPageModal', 'playbackPageModal', 'audioSubsPageModal', 'alertsPageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
-        'lanShareModal', 'appDoctorModal', 'katMoviesHubModal', 'tvCastModal', 'issueReportModal', 'vipUnlockModal', 'startupUpdateModal'
+        'lanShareModal', 'appDoctorModal', 'katMoviesHubModal', 'tvCastModal', 'issueReportModal', 'supportPageModal', 'vipUnlockModal', 'startupUpdateModal'
     ];
 
     let vipState = {
@@ -26723,15 +26832,36 @@ async function runDiagSpeedTest() {
     finally { if (btn) { btn.disabled = false; btn.textContent = 'Run Speed Test'; } }
 }
 
-function openHelpSupport() {
-    if (typeof openRemoteSupportUrl === 'function' && window._remoteAppConfig && window._remoteAppConfig.support_url) {
-        openRemoteSupportUrl();
+function openTelegramSupportDirect() {
+    const tg = (typeof remoteAppConfigState !== 'undefined' && remoteAppConfigState && remoteAppConfigState.telegram_url)
+        ? String(remoteAppConfigState.telegram_url).trim()
+        : 'https://t.me/stramhub';
+    const url = /^https?:\/\//i.test(tg) ? tg : 'https://t.me/stramhub';
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openExternalUrl === 'function') {
+        window.StreamHubAndroid.openExternalUrl(url);
+    } else {
+        window.open(url, '_blank', 'noopener');
+    }
+}
+
+function openSupportPageModal() {
+    const ov = document.getElementById('supportPageModal');
+    if (ov) {
+        if (!ov.classList.contains('open')) {
+            _markModalOpened(ov, true);
+            _syncFullPageView();
+        }
         return;
     }
-    const _verLbl = `v${(userSettingsState && userSettingsState.version) || '18'}`;
-    const mail = 'mailto:streamhub842@gmail.com?subject=' + encodeURIComponent(`StreamHub Support (${_verLbl})`);
-    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.openEmailComposer === 'function') window.StreamHubAndroid.openEmailComposer(mail);
-    else window.location.href = mail;
+    openTelegramSupportDirect();
+}
+
+function closeSupportPageModal() {
+    _closeFullPageAnimated('supportPageModal');
+}
+
+function openHelpSupport() {
+    openSupportPageModal();
 }
 
 function reportPlaybackIssueEmail() {
