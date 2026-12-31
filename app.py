@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "49"
+APP_VERSION = "50"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -16545,6 +16545,16 @@ html.sh-depth-active main.app-shell {
                         </div>
                         <select id="detailSeasonSelect" class="select-control sh-detail-season-select" onchange="onDetailSeasonChange()"></select>
                     </div>
+                    <div id="detailBatchDlBar" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:9px 11px;border-radius:14px;background:rgba(15,18,26,0.92);border:1px solid rgba(255,255,255,0.10);">
+                        <select id="detailBatchQualitySel" class="select-control" style="flex:0 0 auto;min-width:96px;min-height:36px;padding:6px 10px;font-size:0.76rem;border-radius:10px;background:#141824;color:#fff;border:1px solid rgba(255,255,255,0.16);" aria-label="Batch download quality">
+                            <option value="best">Best HD</option>
+                            <option value="1080p" selected>1080p</option>
+                            <option value="720p">720p</option>
+                            <option value="480p">480p</option>
+                            <option value="4k">4K UHD</option>
+                        </select>
+                        <button type="button" id="btnDownloadAllEps" class="lan-pill red" style="flex:1 1 150px;height:36px;font-size:0.78rem;padding:0 14px;" onclick="downloadAllSeasonEpisodes()">Download All Episodes</button>
+                    </div>
                     <div id="detailEpisodesList" class="sh-ep-carousel"></div>
                 </div>
 
@@ -19199,8 +19209,17 @@ html.sh-depth-active main.app-shell {
             return `<div class="sh-ep-thumb-wrap">${imgHtml}<div class="sh-ep-thumb-grad"></div>${dlBtn}<div class="sh-ep-prog-track"><div class="sh-ep-prog-fill" style="width:${safePct}%"></div></div></div>`;
         };
 
+        const batchBar = document.getElementById('detailBatchDlBar');
+        const batchBtn = document.getElementById('btnDownloadAllEps');
+        if (batchBar) {
+            const showBatch = (val === 'zip_unpacked' && activeZipEntries.length > 0) || (val !== 'packs' && activeSeriesData && (activeSeriesData.seasons || []).length > 0);
+            batchBar.style.display = showBatch ? 'flex' : 'none';
+        }
         if (val === 'zip_unpacked' && activeZipEntries.length) {
             if (cntEl) cntEl.textContent = `${activeZipEntries.length} Episodes`;
+            if (batchBtn) batchBtn.textContent = `Download All (${activeZipEntries.length})`;
+            const qSel = document.getElementById('detailBatchQualitySel');
+            if (qSel) qSel.style.display = 'none';
             const pKeyZip = (currentMovieMeta && currentMovieMeta.permalink) || '';
             activeZipEntries.forEach((ep, zIdx) => {
                 const seekTag = ep.seekable ? 'Seekable' : 'Sequential';
@@ -19289,6 +19308,9 @@ html.sh-depth-active main.app-shell {
         const season = (activeSeriesData.seasons || [])[idx];
         if (!season) return;
         if (cntEl) cntEl.textContent = `${season.episodes.length} Episodes`;
+        if (batchBtn) batchBtn.textContent = `Download All (${season.episodes.length})`;
+        const qSelEl = document.getElementById('detailBatchQualitySel');
+        if (qSelEl) qSelEl.style.display = '';
         const pKey = (currentMovieMeta && currentMovieMeta.permalink) || '';
         const seaCount = (activeSeriesData.seasons || []).length;
         season.episodes.forEach((ep, epIdx) => {
@@ -19327,10 +19349,13 @@ html.sh-depth-active main.app-shell {
                 card.tabIndex = 0;
                 card.onclick = () => pickSeriesLink(encodeURIComponent(ep.link), idx, epIdx);
                 card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickSeriesLink(encodeURIComponent(ep.link), idx, epIdx); } };
+                const epQChip = (ep.qualities && ep.qualities.length > 1)
+                    ? `<span class="watched-chip" style="background:rgba(56,189,248,0.16);color:#7dd3fc;border-color:rgba(56,189,248,0.35);">${ep.qualities.length}Q</span>`
+                    : '';
                 card.innerHTML = `
                     ${buildCardThumb(fallbackShot(epIdx), `openDownloadPickerForEpisode(${idx}, ${epIdx})`, progPct, ep.title)}
                     <div class="sh-ep-title">${esc(ep.title)}</div>
-                    <div class="sh-ep-meta"><span>${esc(ep.ep_label)}${ep.size ? ' &bull; ' + esc(ep.size) : ''}</span>${wTag}${offTag}${k4Tag}</div>
+                    <div class="sh-ep-meta"><span>${esc(ep.ep_label)}${ep.size ? ' &bull; ' + esc(ep.size) : ''}</span>${epQChip}${wTag}${offTag}${k4Tag}</div>
                 `;
                 detEl.appendChild(card);
             }
@@ -23851,23 +23876,160 @@ html.sh-depth-active main.app-shell {
         }
     }
 
+    function _pickEpisodeQualityLink(ep, prefQ) {
+        const quals = Array.isArray(ep && ep.qualities) ? ep.qualities.filter(q => q && q.link) : [];
+        if (!quals.length) {
+            return { link: (ep && ep.link) || '', label: (ep && ep.title) || 'HD', quality_label: _inferQualityTag((ep && ep.title) || '').res };
+        }
+        const want = String(prefQ || '1080p').toLowerCase();
+        const match = want === 'best'
+            ? quals.find(q => /4k|2160/i.test(q.title || '') && vipState.allow_4k) || quals.find(q => /1080/i.test(q.title || '')) || quals[0]
+            : quals.find(q => String(q.title || '').toLowerCase().includes(want)) || quals.find(q => /1080/i.test(q.title || '')) || quals[0];
+        return {
+            link: match.link,
+            label: match.title || ep.title,
+            quality_label: _inferQualityTag(match.title || ep.title).res
+        };
+    }
+
     function openDownloadPickerForEpisode(sIdx, epIdx) {
         const season = (activeSeriesData && activeSeriesData.seasons || [])[sIdx];
         const ep = season && (season.episodes || [])[epIdx];
         if (!ep) return;
+        const rawQuals = Array.isArray(ep.qualities) ? ep.qualities.filter(q => q && q.link) : [];
+        const opts = rawQuals.length
+            ? rawQuals.map(q => ({
+                label: `${ep.ep_label} • ${q.title || ep.title}`,
+                hdhub_link: q.link,
+                size_label: q.size || ep.size || '',
+                quality_label: _inferQualityTag(q.title || ep.title).res
+            }))
+            : [{
+                label: `${ep.ep_label} • ${ep.title}`,
+                hdhub_link: ep.link,
+                size_label: ep.size || '',
+                quality_label: _inferQualityTag(ep.title).res
+            }];
         openDownloadPicker({
             title: (currentMovieMeta ? currentMovieMeta.title : activeTitle) || 'Web Series',
             ep_label: ep.ep_label,
             poster: currentMovieMeta ? currentMovieMeta.thumbnail : '',
             media_key: ep.link,
             parent_key: currentMovieMeta ? (currentMovieMeta.permalink || '') : '',
-            options: [{
-                label: `${ep.ep_label} • ${ep.title}`,
-                hdhub_link: ep.link,
-                size_label: ep.size || '',
-                quality_label: _inferQualityTag(ep.title).res
-            }]
+            options: opts
         });
+    }
+
+    let _batchDlInFlight = false;
+    async function downloadAllSeasonEpisodes() {
+        if (_batchDlInFlight) return;
+        if (!vipState || !vipState.active) {
+            if (typeof openVipUnlockModal === 'function') openVipUnlockModal(false, 'download');
+            else showToast('VIP required for Offline Downloads', 'warn');
+            return;
+        }
+        if (!vipState.allow_download) {
+            showToast('Batch Downloads require 3 Months (₹119)+ VIP Plan', 'warn');
+            if (typeof openVipUnlockModal === 'function') openVipUnlockModal(false, 'download');
+            return;
+        }
+        const qSel = document.getElementById('detailBatchQualitySel');
+        const prefQ = (qSel && qSel.value) ? qSel.value : '1080p';
+        if (prefQ === '4k' && !vipState.allow_4k) {
+            showToast('4K Downloads require 6 Months (₹199)+ VIP Plan', 'warn');
+            if (typeof openVipUnlockModal === 'function') openVipUnlockModal(false, true);
+            return;
+        }
+
+        const dSel = document.getElementById('detailSeasonSelect');
+        const mSel = document.getElementById('seasonSelect');
+        const val = (_isDetailPageOpen() && dSel && dSel.value) ? dSel.value : (mSel ? mSel.value : 'season:0');
+        const baseTitle = (currentMovieMeta ? currentMovieMeta.title : activeTitle) || 'Web Series';
+        const poster = currentMovieMeta ? (currentMovieMeta.thumbnail || '') : '';
+        const parentKey = currentMovieMeta ? (currentMovieMeta.permalink || '') : '';
+        const jobs = [];
+
+        if (val === 'zip_unpacked' && activeZipEntries.length) {
+            activeZipEntries.forEach((ep, idx) => {
+                if (!ep || !ep.stream_url) return;
+                jobs.push({
+                    title: cleanDisplayTitle(activeZipTitle || baseTitle),
+                    ep_label: ep.name || `EP-${idx + 1}`,
+                    poster: poster,
+                    media_key: ep.sid || ep.name,
+                    parent_key: parentKey,
+                    stream_url: ep.stream_url,
+                    seek_url: ep.seek_url || '',
+                    base_offset: ep.base_offset || 0,
+                    sub_size: ep.sub_size !== undefined ? ep.sub_size : null,
+                    compress_method: ep.compress_method || 0,
+                    zip_index: idx,
+                    size_label: ep.size || '',
+                    quality_label: _inferQualityTag(ep.name || activeZipTitle || '').res
+                });
+            });
+        } else {
+            const sIdx = parseInt((val || 'season:0').split(':')[1] || '0', 10);
+            const season = (activeSeriesData && activeSeriesData.seasons || [])[sIdx];
+            const eps = (season && season.episodes) || [];
+            eps.forEach(ep => {
+                if (!ep) return;
+                const picked = _pickEpisodeQualityLink(ep, prefQ);
+                if (!picked.link) return;
+                if (offlineDownloadsList.some(d => d.status === 'completed' && d.hdhub_link === picked.link)) return;
+                jobs.push({
+                    title: baseTitle,
+                    ep_label: ep.ep_label || '',
+                    poster: poster,
+                    media_key: picked.link,
+                    parent_key: parentKey,
+                    hdhub_link: picked.link,
+                    size_label: ep.size || '',
+                    quality_label: picked.quality_label || prefQ.toUpperCase()
+                });
+            });
+        }
+
+        if (!jobs.length) {
+            showToast('All episodes already downloaded or no links available!', 'ok');
+            return;
+        }
+
+        _batchDlInFlight = true;
+        const btn = document.getElementById('btnDownloadAllEps');
+        let queued = 0;
+        let failed = 0;
+        try {
+            for (let i = 0; i < jobs.length; i++) {
+                if (btn) { btn.disabled = true; btn.textContent = `Queuing ${i + 1}/${jobs.length}...`; }
+                try {
+                    const resp = await fetch('/api/downloads/start', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(jobs[i])
+                    });
+                    const res = await resp.json();
+                    if (resp.ok && res && res.success) queued++;
+                    else failed++;
+                } catch (e) {
+                    failed++;
+                }
+            }
+            if (typeof refreshDownloadsState === 'function') await refreshDownloadsState(false);
+            if (queued > 0) {
+                showToast(`Queued ${queued} episode${queued > 1 ? 's' : ''} (${prefQ.toUpperCase()})${failed ? ` • ${failed} failed` : ''}`, 'ok', () => {
+                    if (typeof openDownloadsModal === 'function') openDownloadsModal();
+                }, 'Downloads');
+            } else {
+                showToast('Could not queue episodes — check VIP or try another quality', 'err');
+            }
+        } finally {
+            _batchDlInFlight = false;
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = `Download All (${jobs.length})`;
+            }
+        }
     }
 
     function openDownloadPickerForZipEp(zipIdx) {
