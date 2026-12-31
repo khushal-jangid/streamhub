@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "43"
+APP_VERSION = "44"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13656,6 +13656,24 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 .lan-pill.red { background: #e50914; color: #fff; box-shadow: 0 6px 18px rgba(229,9,20,0.35); }
 .lan-pill.dark { background: rgba(255,255,255,0.08); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.14); }
 .lan-pill.lg { height: 46px; font-size: 13.5px; padding: 0 18px; }
+/* Floating Live Transfer Bar (visible while minimized during active transfer) */
+#lanFloatBar {
+    position: fixed; left: 12px; right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    z-index: 12500; display: none; align-items: center; gap: 11px;
+    padding: 10px 13px; border-radius: 18px; cursor: pointer;
+    background: rgba(12,15,22,0.96); backdrop-filter: blur(18px);
+    border: 1px solid rgba(229,9,20,0.48);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.65), 0 0 22px rgba(229,9,20,0.18);
+}
+#lanFloatBar.show { display: flex; }
+#lanFloatBar .lfb-dot {
+    width: 10px; height: 10px; border-radius: 99px; flex-shrink: 0;
+    background: #22c55e; box-shadow: 0 0 10px rgba(34,197,94,0.85);
+}
+#lanFloatBar .lfb-spd {
+    font-size: 0.86rem; font-weight: 900; color: #ff6b72; white-space: nowrap;
+}
 /* LAN Share Full-Page Modal (share-02..06) */
 #lanShareModal .settings-dialog { background: #000; max-width: 520px !important; }
 #lanShareModal .settings-body { padding: 12px 18px calc(28px + env(safe-area-inset-bottom)) !important; gap: 14px !important; }
@@ -15950,12 +15968,13 @@ html.sh-depth-active main.app-shell {
                 </div>
                 <div class="lan-stats3">
                     <div class="lan-stat"><b id="lanStatElapsed">0s</b><span>Elapsed</span></div>
-                    <div class="lan-stat"><b>SHA &#10003;</b><span>Auto-Verify</span></div>
-                    <div class="lan-stat"><b>Resume</b><span>Safe Mode</span></div>
+                    <div class="lan-stat"><b id="lanStatPeak">0.0 MB/s</b><span>Peak Speed</span></div>
+                    <div class="lan-stat"><b id="lanStatStreams">1x</b><span>Turbo Streams</span></div>
                 </div>
                 <div style="display:flex;gap:10px;">
                     <button type="button" class="lan-pill dark lg" id="lanPauseResumeBtn" style="flex:1;" onclick="lanTogglePause()">Pause</button>
-                    <button type="button" class="lan-pill red lg" style="flex:1;" onclick="lanCancelActive()">Stop / Cancel</button>
+                    <button type="button" class="lan-pill dark lg" style="flex:1;color:#7dd3fc;border-color:rgba(56,189,248,0.38);" onclick="minimizeLanShareToBg()">Background</button>
+                    <button type="button" class="lan-pill red lg" style="flex:1;" onclick="lanCancelActive()">Stop</button>
                 </div>
             </div>
 
@@ -16008,6 +16027,22 @@ html.sh-depth-active main.app-shell {
                     <button type="button" class="lan-pill red lg" style="flex:1;" onclick="lanCancelActive()">Stop / Done</button>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Persistent Floating Live Transfer Bar -->
+<div id="lanFloatBar" onclick="window.__shOpenLanTransfer()" role="button" aria-label="Open live transfer screen">
+    <span class="lfb-dot" id="lanFloatDot"></span>
+    <div style="min-width:0;flex:1;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span id="lanFloatTitle" style="font-size:0.78rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Transferring...</span>
+            <span class="lfb-spd" id="lanFloatSpeed">0.0 MB/s</span>
+        </div>
+        <div class="dl07-bar" style="margin-top:5px;height:4px;"><i id="lanFloatBarFill" style="width:0%;"></i></div>
+        <div style="display:flex;justify-content:space-between;font-size:0.65rem;color:#94a3b8;margin-top:3px;">
+            <span id="lanFloatSub">0 MB / 0 MB</span>
+            <span id="lanFloatEta" style="color:#4ade80;font-weight:700;">Tap to open</span>
         </div>
     </div>
 </div>
@@ -23828,6 +23863,9 @@ html.sh-depth-active main.app-shell {
     let lanSelectMode = false;
     const lanSelectedIds = new Set();
     let lanPollTimer = null;
+    let lanBgWatchTimer = null;
+    let lanUserMinimized = false;
+    let lanLastMode = 'idle';
     let lanCurrentView = 'qr';
     let lanCurrentShareUrl = '';
     let lanCurrentBeamQr = '';
@@ -23976,31 +24014,173 @@ html.sh-depth-active main.app-shell {
             showToast('Offline LAN Share is available in StreamHub Android APK', 'warn');
             return;
         }
+        try {
+            const st = JSON.parse(br.lanGetStatus());
+            const m = String(st.mode || 'idle');
+            if (m === 'sending' || m === 'receiving' || m === 'paused') {
+                _openLanShareModal('transfer');
+                return;
+            }
+        } catch (e) {}
         try { br.lanStartDiscovery(_lanMyName()); } catch (e) {}
         _openLanShareModal('radar');
         _pollLanStatus();
     }
 
+    function _lanFmtEta(sec) {
+        sec = Number(sec);
+        if (!Number.isFinite(sec) || sec < 0) return '';
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = Math.floor(sec % 60);
+        if (h > 0) return `${h}h ${m}m`;
+        if (m > 0) return `${m}m ${s}s`;
+        return `${s}s`;
+    }
+
+    function _ensureLanPoller(fast) {
+        const ms = fast ? 450 : 750;
+        if (lanPollTimer) {
+            clearInterval(lanPollTimer);
+            lanPollTimer = null;
+        }
+        lanPollTimer = setInterval(_pollLanStatus, ms);
+    }
+
+    function _ensureLanBgWatch() {
+        if (lanBgWatchTimer) return;
+        lanBgWatchTimer = setInterval(() => {
+            const ov = document.getElementById('lanShareModal');
+            if (ov && ov.classList.contains('open')) return;
+            const br = _lanBridge();
+            if (!br) return;
+            try {
+                const st = JSON.parse(br.lanGetStatus());
+                const m = String(st.mode || 'idle');
+                lanLastMode = m;
+                const active = (m === 'sending' || m === 'receiving' || m === 'paused');
+                _updateLanFloatBar(st, active);
+                if (Number(st.pending_saved_count || 0) > 0) _flushPendingLanSavedItems();
+                if (!active) {
+                    clearInterval(lanBgWatchTimer);
+                    lanBgWatchTimer = null;
+                    lanUserMinimized = false;
+                }
+            } catch (e) {}
+        }, 700);
+    }
+
+    function _updateLanFloatBar(st, show) {
+        const bar = document.getElementById('lanFloatBar');
+        if (!bar) return;
+        const ov = document.getElementById('lanShareModal');
+        const modalOpen = Boolean(ov && ov.classList.contains('open'));
+        if (!show || modalOpen) {
+            bar.classList.remove('show');
+            return;
+        }
+        bar.classList.add('show');
+        const m = String(st.mode || 'idle');
+        const spdMb = (Number(st.speed_bps || 0) / (1024 * 1024)).toFixed(1);
+        const totB = Number(st.total_bytes || 0);
+        const doneB = Number(st.bytes_transferred || 0);
+        const pct = totB > 0 ? Math.min(100, Math.round((doneB * 100) / totB)) : 0;
+        const streams = Number(st.active_streams || 0);
+        const etaStr = _lanFmtEta(st.eta_sec);
+        const dot = document.getElementById('lanFloatDot');
+        if (dot) dot.style.background = m === 'paused' ? '#facc15' : '#22c55e';
+        const tEl = document.getElementById('lanFloatTitle');
+        if (tEl) tEl.textContent = `${m === 'receiving' ? 'Receiving' : (m === 'paused' ? 'Paused' : 'Sending')}: ${cleanHeroTitle(st.active_title || 'Movie')}`;
+        const sEl = document.getElementById('lanFloatSpeed');
+        if (sEl) sEl.textContent = m === 'paused' ? `${pct}%` : `${spdMb} MB/s${streams > 1 ? ` · ${streams}x` : ''}`;
+        const fEl = document.getElementById('lanFloatBarFill');
+        if (fEl) fEl.style.width = `${pct}%`;
+        const subEl = document.getElementById('lanFloatSub');
+        if (subEl) subEl.textContent = `${pct}% • ${fmtBytes(doneB)} / ${fmtBytes(totB)}`;
+        const eEl = document.getElementById('lanFloatEta');
+        if (eEl) eEl.textContent = m === 'paused' ? 'Paused • Tap' : (etaStr ? `${etaStr} left • Tap` : 'Running • Tap');
+    }
+
+    function minimizeLanShareToBg() {
+        lanUserMinimized = true;
+        const br = _lanBridge();
+        let active = false;
+        let st = null;
+        if (br) {
+            try {
+                st = JSON.parse(br.lanGetStatus());
+                const m = String(st.mode || 'idle');
+                active = (m === 'sending' || m === 'receiving' || m === 'paused');
+            } catch (e) {}
+        }
+        if (lanPollTimer) {
+            clearInterval(lanPollTimer);
+            lanPollTimer = null;
+        }
+        _closeFullPageAnimated('lanShareModal');
+        if (active && st) {
+            _updateLanFloatBar(st, true);
+            _ensureLanBgWatch();
+            showToast('Transfer running in background • Tap bar to open', 'ok');
+        }
+    }
+
+    window.__shOpenLanTransfer = function() {
+        const br = _lanBridge();
+        if (!br) return;
+        lanUserMinimized = false;
+        try {
+            const st = JSON.parse(br.lanGetStatus());
+            const m = String(st.mode || 'idle');
+            const view = (m === 'sending' || m === 'receiving' || m === 'paused' || m === 'done')
+                ? 'transfer'
+                : (m === 'hosting' ? 'qr' : 'radar');
+            if (!_isLanShareUnlocked()) {
+                _requireLanShareVip();
+                return;
+            }
+            _openLanShareModal(view);
+            _pollLanStatus();
+        } catch (e) {}
+    };
+
     function _openLanShareModal(view) {
         if (!_requireLanShareVip()) return;
+        lanUserMinimized = false;
         const ov = document.getElementById('lanShareModal');
         if (ov && !ov.classList.contains('open')) {
             _markModalOpened(ov, true);
             _syncFullPageView();
         }
+        const bar = document.getElementById('lanFloatBar');
+        if (bar) bar.classList.remove('show');
         switchLanView(view || 'qr');
         _flushPendingLanSavedItems();
-        if (!lanPollTimer) {
-            lanPollTimer = setInterval(_pollLanStatus, 650);
-        }
+        _ensureLanPoller(true);
+        _pollLanStatus();
     }
 
     function closeLanShareModal() {
+        const br = _lanBridge();
+        let active = false;
+        let st = null;
+        if (br) {
+            try {
+                st = JSON.parse(br.lanGetStatus());
+                const m = String(st.mode || 'idle');
+                active = (m === 'sending' || m === 'receiving' || m === 'paused');
+            } catch (e) {}
+        }
+        if (active && st) {
+            minimizeLanShareToBg();
+            return;
+        }
         if (lanPollTimer) {
             clearInterval(lanPollTimer);
             lanPollTimer = null;
         }
-        const br = _lanBridge();
+        lanUserMinimized = false;
+        _updateLanFloatBar(null, false);
         if (br) {
             try { br.lanStopDiscovery(); } catch (e) {}
         }
@@ -24175,6 +24355,9 @@ html.sh-depth-active main.app-shell {
         lanHotspotActive = false;
         lanLastHotspotError = '';
         lanIncomingObj = null;
+        lanUserMinimized = false;
+        if (lanBgWatchTimer) { clearInterval(lanBgWatchTimer); lanBgWatchTimer = null; }
+        _updateLanFloatBar(null, false);
         _renderHotspotUi({ active: false, url: '', beam_qr: '', error: '' });
         showToast('LAN sharing stopped', 'ok');
         closeLanShareModal();
@@ -24328,8 +24511,9 @@ html.sh-depth-active main.app-shell {
         if (!br) return;
         try {
             const st = JSON.parse(br.lanGetStatus());
-            if (st.is_receiver) br.lanPauseOrCancelReceive('cancel');
-            else {
+            if (st.is_receiver) {
+                br.lanPauseOrCancelReceive('cancel');
+            } else {
                 br.lanStopShare();
                 lanCurrentShareUrl = '';
                 lanCurrentBeamQr = '';
@@ -24337,9 +24521,17 @@ html.sh-depth-active main.app-shell {
                 lanLastHotspotError = '';
                 _renderHotspotUi({ active: false, url: '', beam_qr: '', error: '' });
             }
+            // Also guarantee both stop hooks run if a hybrid/stale state occurred
+            if (st.pin && st.is_receiver) { try { br.lanStopShare(); } catch (e) {} }
         } catch (e) {}
+        lanUserMinimized = false;
+        lanLastMode = 'idle';
+        if (lanPollTimer) { clearInterval(lanPollTimer); lanPollTimer = null; }
+        if (lanBgWatchTimer) { clearInterval(lanBgWatchTimer); lanBgWatchTimer = null; }
+        _updateLanFloatBar(null, false);
+        try { br.lanStopDiscovery(); } catch (e) {}
+        _closeFullPageAnimated('lanShareModal');
         showToast('Transfer stopped', 'ok');
-        closeLanShareModal();
     }
 
     function _pollLanStatus() {
@@ -24355,20 +24547,32 @@ html.sh-depth-active main.app-shell {
         if (!br) return;
         try {
             const st = JSON.parse(br.lanGetStatus());
+            const prevMode = lanLastMode;
+            const m = String(st.mode || 'idle');
+            lanLastMode = m;
             const spdMb = (Number(st.speed_bps || 0) / (1024 * 1024)).toFixed(1);
+            const peakMb = (Number(st.peak_speed_bps || 0) / (1024 * 1024)).toFixed(1);
+            const streams = Number(st.active_streams || 0);
             const totB = Number(st.total_bytes || 0);
             const doneB = Number(st.bytes_transferred || 0);
             const pct = totB > 0 ? Math.min(100, Math.round((doneB * 100) / totB)) : 0;
+            const etaStr = _lanFmtEta(st.eta_sec);
+            const isTransferActive = (m === 'sending' || m === 'receiving' || m === 'paused');
 
             const topPill = document.getElementById('lanTopSpeedPill');
             if (topPill) {
-                if (st.mode === 'sending' || st.mode === 'receiving') topPill.textContent = `${spdMb} MB/s`;
-                else if (st.mode === 'done') topPill.textContent = 'Done';
-                else if (st.mode === 'hosting') topPill.textContent = 'Hosting';
+                if (m === 'sending' || m === 'receiving') topPill.textContent = `${spdMb} MB/s${streams > 1 ? ` · ${streams}x` : ''}`;
+                else if (m === 'paused') topPill.textContent = `Paused`;
+                else if (m === 'done') topPill.textContent = 'Done';
+                else if (m === 'hosting') topPill.textContent = 'Hosting';
                 else topPill.textContent = 'Ready';
             }
             const sub = document.getElementById('lanShareSubtitle');
-            if (sub && st.ip) sub.textContent = `Wi-Fi IP: ${st.ip} • Zero Mobile Data`;
+            if (sub && st.ip) {
+                sub.textContent = (m === 'sending' || m === 'receiving')
+                    ? `Turbo LAN • ${streams > 1 ? streams + 'x Parallel' : 'Zero-Copy'} • Zero Data`
+                    : `Wi-Fi IP: ${st.ip} • Zero Mobile Data`;
+            }
 
             const expEl = document.getElementById('lanExpiryText');
             const nextHsActive = Boolean(st.hotspot_active);
@@ -24404,11 +24608,11 @@ html.sh-depth-active main.app-shell {
             if (gEl) gEl.style.background = `conic-gradient(#e50914 0deg ${Math.round((pct / 100) * 360)}deg, rgba(255,255,255,0.10) ${Math.round((pct / 100) * 360)}deg 360deg)`;
             const etaEl = document.getElementById('lanGaugeEta');
             if (etaEl) {
-                if (st.mode === 'done') etaEl.textContent = '100% • Complete!';
-                else if (st.mode === 'error') etaEl.textContent = st.error || 'Error';
-                else if (st.mode === 'paused') etaEl.textContent = `Paused • ${pct}%`;
-                else if (st.eta_sec >= 0) etaEl.textContent = `${pct}% • ${st.eta_sec}s left`;
-                else etaEl.textContent = st.mode === 'hosting' ? 'Waiting for receiver' : `${pct}%`;
+                if (m === 'done') etaEl.textContent = '100% • Complete!';
+                else if (m === 'error') etaEl.textContent = st.error || 'Error';
+                else if (m === 'paused') etaEl.textContent = `Paused • ${pct}%`;
+                else if (etaStr) etaEl.textContent = `${pct}% • ${etaStr} left`;
+                else etaEl.textContent = m === 'hosting' ? 'Waiting for receiver' : `${pct}%`;
             }
             const aTitle = document.getElementById('lanActiveTitle');
             if (aTitle) aTitle.textContent = cleanHeroTitle(st.active_title || 'Ready to beam');
@@ -24417,13 +24621,26 @@ html.sh-depth-active main.app-shell {
             const aBar = document.getElementById('lanActiveBar');
             if (aBar) aBar.style.width = `${pct}%`;
             const elp = document.getElementById('lanStatElapsed');
-            if (elp) elp.textContent = `${Number(st.elapsed_sec || 0)}s`;
+            if (elp) elp.textContent = _lanFmtEta(Number(st.elapsed_sec || 0)) || '0s';
+            const pk = document.getElementById('lanStatPeak');
+            if (pk) pk.textContent = `${peakMb} MB/s`;
+            const strEl = document.getElementById('lanStatStreams');
+            if (strEl) strEl.textContent = streams > 1 ? `${streams}x` : (m === 'sending' || m === 'receiving' ? '1x ZC' : 'Ready');
             const pBtn = document.getElementById('lanPauseResumeBtn');
-            if (pBtn) pBtn.textContent = st.mode === 'paused' ? 'Resume' : 'Pause';
+            if (pBtn) {
+                pBtn.style.display = st.is_receiver ? '' : 'none';
+                pBtn.textContent = m === 'paused' ? 'Resume' : 'Pause';
+            }
 
-            // Auto-switch into live speed gauge when transfer begins
-            if ((st.mode === 'sending' || st.mode === 'receiving') && lanCurrentView === 'qr') {
+            _updateLanFloatBar(st, isTransferActive);
+
+            // Auto-switch into dedicated live transfer screen whenever transfer is active
+            if ((m === 'sending' || m === 'receiving') && (lanCurrentView === 'qr' || lanCurrentView === 'radar')) {
                 switchLanView('transfer');
+            }
+            // If transfer was stopped externally (e.g. notification Stop action), leave stale transfer screen
+            if (m === 'idle' && (prevMode === 'sending' || prevMode === 'receiving' || prevMode === 'paused') && lanCurrentView === 'transfer') {
+                showToast('Transfer stopped', 'ok');
             }
 
             // Peers list (share-03)
@@ -25347,11 +25564,39 @@ html.sh-depth-active main.app-shell {
         }, 90000);
     }
     _startBgUpdatePoller();
+    setTimeout(() => { if (typeof _syncLanActiveOnResume === 'function') _syncLanActiveOnResume(); }, 900);
+
+    function _syncLanActiveOnResume() {
+        const br = _lanBridge();
+        if (!br) return;
+        try {
+            const st = JSON.parse(br.lanGetStatus());
+            const prevMode = lanLastMode;
+            const m = String(st.mode || 'idle');
+            lanLastMode = m;
+            const active = (m === 'sending' || m === 'receiving' || m === 'paused');
+            if (!active) {
+                _updateLanFloatBar(null, false);
+                return;
+            }
+            const ov = document.getElementById('lanShareModal');
+            if (ov && ov.classList.contains('open')) {
+                _ensureLanPoller(true);
+                _pollLanStatus();
+            } else if (!lanUserMinimized && _isLanShareUnlocked()) {
+                _openLanShareModal('transfer');
+            } else {
+                _updateLanFloatBar(st, true);
+                _ensureLanBgWatch();
+            }
+        } catch (e) {}
+    }
 
     window.__shOnAppResume = function() {
         if (_isDetailPageOpen() && activeTrailerUrl) _syncDetailMediaLayers();
         refreshVipStatus(true);
         _flushPendingLanSavedItems();
+        _syncLanActiveOnResume();
         if (Date.now() - lastRemoteConfigFetchMs >= 60000) loadRemoteAppConfig(true);
         if (vipState.pending_order && vipState.pending_order.order_id && !vipState.active) pollPendingOrderOnce(false);
         if (deferredUpdatePopupData) _flushDeferredUpdatePopup();

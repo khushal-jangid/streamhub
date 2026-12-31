@@ -1,15 +1,15 @@
 {
-    "version":  "43",
-    "apk_version":  "43",
+    "version":  "44",
+    "apk_version":  "44",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v43/StreamHub.apk",
-    "apk_sha256":  "b331fe93f1cdafa19748794b76537aa02c338ff6e147e14efba491cd74240004",
-    "apk_size_bytes":  41531147,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v43/streamhub_app.py",
-    "py_sha256":  "4199e28235bd181d2709b4fbdd429e8417a8b053b172eb442edacefa15a61c90",
-    "min_apk_version_code":  89,
-    "notes":  "Fixed Offline AirBeam LAN Share movie transfers! Auto Hotspot IP detection \u0026 random subnet support, stale network disconnect fix, Nearby Radar MulticastLock + serialized discovery, background ForegroundService protection (transfers keep running safely), Stream Only offline binding, Range resume \u0026 progress accuracy, fresh QR/PIN on every share, and visible save error alerts. (Full APK update required for native transfer engine fixes.)"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
+    "apk_sha256":  "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
+    "apk_size_bytes":  41541695,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/streamhub_app.py",
+    "py_sha256":  "e43e022943632734dd56c1d44f70134b6004b2c6b093cb7af32358fd6b48a852",
+    "min_apk_version_code":  90,
+    "notes":  "Turbo Offline AirBeam LAN Share Upgrade! Parallel 4x/6x/8x SocketChannel transfers + zero-copy sendfile() + 4 MB TCP buffers + pre-allocated crash-safe .lan.meta chunk resume. Fixed instant Stop/Cancel (aborts live sockets immediately, cleans partial files on cancel, hides dead Pause button on sender, fixes activeStreams counter race). Added persistent floating live-speed bar when minimized to background, auto-resume into Live Transfer screen with Peak Speed/Streams/ETA, and direct notification tap deep-link. (Full APK update required.)"
 }
