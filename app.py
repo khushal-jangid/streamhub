@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "47"
+APP_VERSION = "48"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -14087,26 +14087,30 @@ html.sh-depth-active main.app-shell {
 
 /* #14 Dynamic Island / Frosted Glass / Cinema Glow Toasts (Sheet 01-05, Zero Stacking) */
 .toast-wrap {
+    width: calc(100vw - 24px) !important;
+    max-width: 440px !important;
     align-items: center !important;
     pointer-events: none !important;
 }
 .toast {
     position: relative !important;
     overflow: hidden !important;
-    display: inline-flex !important;
+    display: flex !important;
     align-items: center !important;
     gap: 10px !important;
-    max-width: min(92vw, 400px) !important;
-    padding: 10px 14px 10px 11px !important;
-    border-radius: 999px !important;
-    background: rgba(12, 14, 20, 0.92) !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 11px 16px 11px 12px !important;
+    border-radius: 18px !important;
+    background: rgba(12, 14, 20, 0.94) !important;
     -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
     backdrop-filter: blur(20px) saturate(150%) !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     color: #f8fafc !important;
-    font-size: 0.82rem !important;
+    font-size: 0.84rem !important;
     font-weight: 600 !important;
-    line-height: 1.25 !important;
+    line-height: 1.35 !important;
     letter-spacing: -0.01em !important;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
     animation: shToastIn 0.28s cubic-bezier(0.22, 1.25, 0.36, 1) !important;
@@ -14145,9 +14149,11 @@ html.sh-depth-active main.app-shell {
     border: 1.5px solid rgba(229, 9, 20, 0.75);
 }
 .toast-msg {
-    min-width: 0; flex: 1;
-    overflow: hidden; text-overflow: ellipsis;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    min-width: 0; flex: 1 1 auto;
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    line-height: 1.35 !important;
 }
 .toast-dot {
     width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0;
@@ -33284,7 +33290,7 @@ def submit_issue_report(body):
     contact = str(body.get("contact") or "").strip()[:120]
     error_code = str(body.get("error_code") or "").strip()[:300]
     app_ver = str(APP_VERSION)[:32]
-    dev_id = str(_get_or_create_device_id() or "unknown")[:128]
+    dev_id = str(_get_vip_device_id() or "unknown")[:128]
     report_id = f"rep_{int(time.time())}_{uuid.uuid4().hex[:10]}"
 
     id_tok, uid, auth_err = _firebase_ensure_token()
