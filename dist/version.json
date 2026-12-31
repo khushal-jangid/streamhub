@@ -1,15 +1,15 @@
 {
-    "version":  "42",
-    "apk_version":  "42",
+    "version":  "43",
+    "apk_version":  "43",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
     "size_bytes":  88252666,
-    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v40/StreamHub.apk",
-    "apk_sha256":  "ad73378b086bd697d18099cf4076c5794d1539d9980862c0d9453c52e85c10c6",
-    "apk_size_bytes":  41507667,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v42/streamhub_app.py",
-    "py_sha256":  "2b10dc52def11783ecf0177035ac3a378c73f729dbe37c25e4750fb735b1db15",
-    "min_apk_version_code":  88,
-    "notes":  "Cast Full App to TV in Settings! Mirror the ENTIRE StreamHub app (Home, Search, 4K, My List \u0026 Offline Movies) to any Smart TV browser via a private Wi-Fi QR/link with HttpOnly cookie auth, admin endpoint blocklist \u0026 1-tap Stop. Instant 1.8 MB OTA!"
+    "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v43/StreamHub.apk",
+    "apk_sha256":  "b331fe93f1cdafa19748794b76537aa02c338ff6e147e14efba491cd74240004",
+    "apk_size_bytes":  41531147,
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v43/streamhub_app.py",
+    "py_sha256":  "4199e28235bd181d2709b4fbdd429e8417a8b053b172eb442edacefa15a61c90",
+    "min_apk_version_code":  89,
+    "notes":  "Fixed Offline AirBeam LAN Share movie transfers! Auto Hotspot IP detection \u0026 random subnet support, stale network disconnect fix, Nearby Radar MulticastLock + serialized discovery, background ForegroundService protection (transfers keep running safely), Stream Only offline binding, Range resume \u0026 progress accuracy, fresh QR/PIN on every share, and visible save error alerts. (Full APK update required for native transfer engine fixes.)"
 }

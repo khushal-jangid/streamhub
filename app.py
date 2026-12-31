@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "42"
+APP_VERSION = "43"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -23833,7 +23833,9 @@ html.sh-depth-active main.app-shell {
     let lanCurrentBeamQr = '';
     let lanQrMode = 'app';
     let lanHotspotActive = false;
+    let lanLastHotspotError = '';
     let lanIncomingObj = null;
+    const _lanRegisterInFlight = new Set();
 
     function _lanBridge() {
         const b = window.StreamHubAndroid;
@@ -23948,8 +23950,19 @@ html.sh-depth-active main.app-shell {
                 return;
             }
             lanCurrentShareUrl = res.url || '';
+            lanCurrentBeamQr = res.beam_qr || res.url || '';
+            lanHotspotActive = Boolean(res.hotspot_active);
+            lanLastHotspotError = '';
             _openLanShareModal('qr');
             _renderLanQrMeta(items, res);
+            _renderHotspotUi({
+                active: Boolean(res.hotspot_active),
+                ssid: res.hotspot_ssid || '',
+                pwd: res.hotspot_pwd || '',
+                error: '',
+                url: lanCurrentShareUrl,
+                beam_qr: lanCurrentBeamQr
+            });
             br.lanStartDiscovery(_lanMyName());
         } catch (e) {
             showToast('LAN Share error: ' + e.message, 'err');
@@ -23976,6 +23989,7 @@ html.sh-depth-active main.app-shell {
             _syncFullPageView();
         }
         switchLanView(view || 'qr');
+        _flushPendingLanSavedItems();
         if (!lanPollTimer) {
             lanPollTimer = setInterval(_pollLanStatus, 650);
         }
@@ -24027,12 +24041,15 @@ html.sh-depth-active main.app-shell {
         }
         const qrWrap = document.getElementById('lanQrSvgWrap');
         const br = _lanBridge();
-        if (res.url) lanCurrentShareUrl = res.url;
-        if (res.beam_qr) lanCurrentBeamQr = res.beam_qr;
-        else if (!lanCurrentBeamQr && res.url) lanCurrentBeamQr = res.url;
-        const activeQrText = (lanQrMode === 'app' && lanCurrentBeamQr) ? lanCurrentBeamQr : (lanCurrentShareUrl || res.url || '');
+        lanCurrentShareUrl = res.url || '';
+        lanCurrentBeamQr = res.beam_qr || res.url || '';
+        lanHotspotActive = Boolean(res.hotspot_active);
+        const activeQrText = (lanQrMode === 'app' && lanCurrentBeamQr) ? lanCurrentBeamQr : lanCurrentShareUrl;
         if (qrWrap && br && activeQrText && typeof br.makeQrSvg === 'function') {
-            qrWrap.innerHTML = br.makeQrSvg(activeQrText);
+            const svg = br.makeQrSvg(activeQrText);
+            qrWrap.innerHTML = svg || `<div style="padding:18px 8px;color:#334155;font-size:0.75rem;font-weight:700;">QR unavailable &mdash; use IP + PIN below</div>`;
+        } else if (qrWrap && !activeQrText) {
+            qrWrap.innerHTML = `<div style="padding:18px 8px;color:#334155;font-size:0.75rem;font-weight:700;">Waiting for Wi-Fi / Hotspot IP&hellip;</div>`;
         }
         const pinEl = document.getElementById('lanPinBoxes');
         if (pinEl) {
@@ -24059,7 +24076,10 @@ html.sh-depth-active main.app-shell {
         const br = _lanBridge();
         const txt = (lanQrMode === 'app' && lanCurrentBeamQr) ? lanCurrentBeamQr : lanCurrentShareUrl;
         if (qrWrap && br && txt && typeof br.makeQrSvg === 'function') {
-            qrWrap.innerHTML = br.makeQrSvg(txt);
+            const svg = br.makeQrSvg(txt);
+            qrWrap.innerHTML = svg || `<div style="padding:18px 8px;color:#334155;font-size:0.75rem;font-weight:700;">QR unavailable &mdash; use IP + PIN below</div>`;
+        } else if (qrWrap && !txt) {
+            qrWrap.innerHTML = `<div style="padding:18px 8px;color:#334155;font-size:0.75rem;font-weight:700;">Waiting for Wi-Fi / Hotspot IP&hellip;</div>`;
         }
     }
 
@@ -24090,7 +24110,8 @@ html.sh-depth-active main.app-shell {
         showToast('Starting offline private Hotspot...', 'ok');
         try {
             const r = JSON.parse(br.lanStartAutoHotspot());
-            if (r && !r.success) showToast(r.error || 'Could not start Hotspot', 'err');
+            if (r && r.requesting_permission) showToast('Allow Nearby / Location permission to start Auto Hotspot', 'ok');
+            else if (r && !r.success) showToast(r.error || 'Could not start Hotspot', 'err');
         } catch (e) {
             showToast('Hotspot error: ' + e.message, 'err');
         }
@@ -24109,6 +24130,7 @@ html.sh-depth-active main.app-shell {
         if (box) {
             if (lanHotspotActive && hs.ssid) {
                 box.style.display = 'block';
+                box.style.color = '#bbf7d0';
                 box.innerHTML = `Offline Wi-Fi ON &bull; Name: <b>${esc(hs.ssid)}</b> &bull; Pass: <b>${esc(hs.pwd)}</b>`;
             } else if (hs.error) {
                 box.style.display = 'block';
@@ -24116,12 +24138,14 @@ html.sh-depth-active main.app-shell {
                 box.textContent = hs.error;
             } else {
                 box.style.display = 'none';
+                box.style.color = '#bbf7d0';
             }
         }
-        if (hs.url) lanCurrentShareUrl = hs.url;
-        if (hs.beam_qr) lanCurrentBeamQr = hs.beam_qr;
+        lanLastHotspotError = String(hs.error || '');
+        if (typeof hs.url === 'string') lanCurrentShareUrl = hs.url;
+        if (typeof hs.beam_qr === 'string') lanCurrentBeamQr = hs.beam_qr;
         const urlEl = document.getElementById('lanShareUrlText');
-        if (urlEl && lanCurrentShareUrl) urlEl.textContent = lanCurrentShareUrl;
+        if (urlEl) urlEl.textContent = lanCurrentShareUrl || 'http://--:8787/s/----';
         setLanQrMode(lanQrMode);
     }
 
@@ -24147,6 +24171,11 @@ html.sh-depth-active main.app-shell {
             try { br.lanStopShare(); } catch (e) {}
         }
         lanCurrentShareUrl = '';
+        lanCurrentBeamQr = '';
+        lanHotspotActive = false;
+        lanLastHotspotError = '';
+        lanIncomingObj = null;
+        _renderHotspotUi({ active: false, url: '', beam_qr: '', error: '' });
         showToast('LAN sharing stopped', 'ok');
         closeLanShareModal();
     }
@@ -24300,7 +24329,14 @@ html.sh-depth-active main.app-shell {
         try {
             const st = JSON.parse(br.lanGetStatus());
             if (st.is_receiver) br.lanPauseOrCancelReceive('cancel');
-            else br.lanStopShare();
+            else {
+                br.lanStopShare();
+                lanCurrentShareUrl = '';
+                lanCurrentBeamQr = '';
+                lanHotspotActive = false;
+                lanLastHotspotError = '';
+                _renderHotspotUi({ active: false, url: '', beam_qr: '', error: '' });
+            }
         } catch (e) {}
         showToast('Transfer stopped', 'ok');
         closeLanShareModal();
@@ -24335,17 +24371,23 @@ html.sh-depth-active main.app-shell {
             if (sub && st.ip) sub.textContent = `Wi-Fi IP: ${st.ip} • Zero Mobile Data`;
 
             const expEl = document.getElementById('lanExpiryText');
-            if (st.beam_qr && st.beam_qr !== lanCurrentBeamQr) {
-                lanCurrentBeamQr = st.beam_qr;
-                if (st.url) lanCurrentShareUrl = st.url;
+            const nextHsActive = Boolean(st.hotspot_active);
+            const nextHsErr = String(st.hotspot_error || '');
+            const nextBeam = String(st.beam_qr || st.url || '');
+            if ((nextBeam && nextBeam !== lanCurrentBeamQr) || nextHsActive !== lanHotspotActive || nextHsErr !== lanLastHotspotError) {
+                lanCurrentBeamQr = nextBeam;
+                if (typeof st.url === 'string') lanCurrentShareUrl = st.url;
                 _renderHotspotUi({
-                    active: st.hotspot_active,
+                    active: nextHsActive,
                     ssid: st.hotspot_ssid,
                     pwd: st.hotspot_pwd,
-                    error: st.hotspot_error,
-                    url: st.url,
-                    beam_qr: st.beam_qr
+                    error: nextHsErr,
+                    url: st.url || '',
+                    beam_qr: nextBeam
                 });
+            }
+            if (Number(st.pending_saved_count || 0) > 0) {
+                _flushPendingLanSavedItems();
             }
             if (expEl && st.expires_in_sec > 0) {
                 const m = Math.floor(st.expires_in_sec / 60);
@@ -24454,20 +24496,56 @@ html.sh-depth-active main.app-shell {
         } catch (e) {}
     };
 
-    window.__shOnLanItemSaved = async function(rawJson) {
+    async function _registerOneLanItem(rec) {
+        if (!rec || !rec.id || _lanRegisterInFlight.has(rec.id)) return;
+        _lanRegisterInFlight.add(rec.id);
+        const br = _lanBridge();
         try {
-            const rec = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
             const resp = await fetch('/api/downloads/register_lan_item', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(rec)
             });
-            const data = await resp.json();
-            if (data && data.success) {
+            let data = null;
+            try { data = await resp.json(); } catch (e) {}
+            if (resp.ok && data && data.success) {
+                if (br && typeof br.lanAckSavedItem === 'function') {
+                    try { br.lanAckSavedItem(String(rec.id)); } catch (e) {}
+                }
                 await refreshDownloadsState(false);
                 showToast(`Saved "${cleanHeroTitle(rec.title || 'Movie')}" to Offline Cinema!`, 'ok');
+            } else {
+                const errMsg = (data && (data.error || data.message)) || `Failed to save movie (HTTP ${resp.status})`;
+                showToast(errMsg, 'err');
+                if (resp.status === 403 && br && typeof br.lanAckSavedItem === 'function') {
+                    try { br.lanAckSavedItem(String(rec.id)); } catch (e) {}
+                }
+            }
+        } catch (e) {
+            showToast('Save error: ' + e.message, 'err');
+        } finally {
+            _lanRegisterInFlight.delete(rec.id);
+        }
+    }
+
+    function _flushPendingLanSavedItems() {
+        const br = _lanBridge();
+        if (!br || typeof br.lanGetPendingSavedItems !== 'function') return;
+        try {
+            const arr = JSON.parse(br.lanGetPendingSavedItems() || '[]');
+            if (Array.isArray(arr)) {
+                arr.forEach(rec => _registerOneLanItem(rec));
             }
         } catch (e) {}
+    }
+
+    window.__shOnLanItemSaved = async function(rawJson) {
+        try {
+            const rec = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+            await _registerOneLanItem(rec);
+        } catch (e) {
+            showToast('Receive save error: ' + e.message, 'err');
+        }
     };
 
     async function playOfflineDownload(dlId) {
@@ -25273,6 +25351,7 @@ html.sh-depth-active main.app-shell {
     window.__shOnAppResume = function() {
         if (_isDetailPageOpen() && activeTrailerUrl) _syncDetailMediaLayers();
         refreshVipStatus(true);
+        _flushPendingLanSavedItems();
         if (Date.now() - lastRemoteConfigFetchMs >= 60000) loadRemoteAppConfig(true);
         if (vipState.pending_order && vipState.pending_order.order_id && !vipState.active) pollPendingOrderOnce(false);
         if (deferredUpdatePopupData) _flushDeferredUpdatePopup();
