@@ -4,7 +4,6 @@ import json
 import os
 import sys
 import urllib.parse
-import urllib.request
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -50,26 +49,6 @@ def _audit_category(label, items, limit, stats, hosts, broken):
             broken.append((label, title, err))
 
 
-def _send_telegram(text):
-    tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-    if not tok or not chat:
-        print("[Telegram] Secrets not configured — skipping Telegram alert.")
-        return
-    api = f"https://api.telegram.org/bot{tok}/sendMessage"
-    payload = json.dumps({
-        "chat_id": chat,
-        "text": text[:3900],
-        "disable_web_page_preview": True,
-    }).encode("utf-8")
-    req = urllib.request.Request(api, data=payload, headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            print(f"[Telegram] Sent alert (HTTP {resp.status})")
-    except Exception as ex:
-        print(f"[Telegram] Send warning: {ex}")
-
-
 def main():
     stats = Counter()
     hosts = Counter()
@@ -106,17 +85,6 @@ def main():
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as sf:
             sf.write(report_md + "\n")
-
-    # Alert Telegram if broken ratio >= 20% or 3+ broken items
-    if stats["broken"] >= 3 or (stats["total"] > 0 and pct < 80):
-        tg_lines = [
-            f"⚠️ StreamHub Link-Health Alert ({ts})",
-            f"✅ Working: {stats['ok']}/{stats['total']} ({pct}%)",
-            f"❌ Broken: {stats['broken']}",
-        ]
-        for cat, title, err in broken[:6]:
-            tg_lines.append(f"• [{cat}] {title}\n  ↳ {err[:80]}")
-        _send_telegram("\n".join(tg_lines))
 
 
 if __name__ == "__main__":

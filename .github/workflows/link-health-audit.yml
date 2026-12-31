@@ -19,7 +19,4 @@ jobs:
           python-version: '3.12'
 
       - name: Run live link-health audit
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/link_health_audit.py
