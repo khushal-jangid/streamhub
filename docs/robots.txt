@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://khushal-jangid.github.io/streamhub/sitemap.xml
+Sitemap: https://streamhub-vip.web.app/sitemap.xml

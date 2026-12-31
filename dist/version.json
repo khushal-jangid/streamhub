@@ -1,6 +1,6 @@
 {
-    "version":  "48",
-    "apk_version":  "48",
+    "version":  "49",
+    "apk_version":  "49",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256":  "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes":  41541695,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v48/streamhub_app.py",
-    "py_sha256":  "bab340c3d8ee25d7720f535c4cc3e9bb0464d8d50289a434539369fc6beedbac",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v49/streamhub_app.py",
+    "py_sha256":  "b066c95c4cd1a32c63e0505cfa1734c78c968888675e72000298138e07419d6e",
     "min_apk_version_code":  90,
-    "notes":  "Fixed Report an Issue submit crash (_get_vip_device_id) — live Firestore sync verified! Also widened toast messages so full text displays clearly without '...' truncation. (Fast ~1.9 MB OTA on top of v44 APK.)"
+    "notes":  "Migrated official StreamHub website & QR/FAQ links everywhere to https://streamhub-vip.web.app! (Fast ~1.9 MB OTA on top of v44 APK.)"
 }

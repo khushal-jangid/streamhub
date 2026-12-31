@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "48"
+APP_VERSION = "49"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -15952,7 +15952,7 @@ html.sh-depth-active main.app-shell {
                 </button>
                 <button type="button" class="doc-nav" onclick="openStreamHubFaq()">
                     <span class="doc-ico" style="color:#fcd34d;background:rgba(245,158,11,0.14);"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
-                    <div style="flex:1;"><div style="font-size:0.86rem;font-weight:800;color:#fff;">Official FAQ &amp; Troubleshooting</div><div style="font-size:0.68rem;color:#94a3b8;">khushal-jangid.github.io/streamhub/#faq</div></div>
+                    <div style="flex:1;"><div style="font-size:0.86rem;font-weight:800;color:#fff;">Official FAQ &amp; Troubleshooting</div><div style="font-size:0.68rem;color:#94a3b8;">streamhub-vip.web.app/#faq</div></div>
                     <span style="color:#64748b;font-size:1.2rem;">&#8250;</span>
                 </button>
                 <div style="text-align:center;font-size:0.68rem;color:#64748b;margin-top:2px;">All diagnostics run 100% locally on your phone &bull; Zero tracking</div>
@@ -17075,7 +17075,7 @@ html.sh-depth-active main.app-shell {
         <h3 style="font-size:1.25rem;font-weight:900;color:#fff;margin-top:8px;">Buy Me a Coffee</h3>
         <div style="font-size:0.78rem;color:#cbd5e1;margin-top:4px;line-height:1.4;">Scan QR or tap below to support StreamHub directly on Buy Me a Coffee</div>
         <div id="shBmcQrWrap" onclick="openBmcSupportSite()">
-            <img class="sh-bmc-qr" src="https://khushal-jangid.github.io/streamhub/screenshots/bmc-qr.png" alt="Buy Me a Coffee QR" onerror="fallbackBmcQrSvg(this)">
+            <img class="sh-bmc-qr" src="https://streamhub-vip.web.app/screenshots/bmc-qr.png" alt="Buy Me a Coffee QR" onerror="fallbackBmcQrSvg(this)">
         </div>
         <button type="button" class="sh-bmc-cta" onclick="openBmcSupportSite()">Open Buy Me a Coffee &rsaquo;</button>
         <button type="button" class="sh-bmc-skip" onclick="dismissInAppBmcAd(event)">Skip / Close</button>
@@ -26936,7 +26936,7 @@ let _v14OrderTab = 'restore';
 
 // ---- App Doctor, Self-Heal Diagnostics, Privacy Shield & Website FAQ ----
 let _lastDoctorScan = null;
-const STREAMHUB_FAQ_URL = 'https://khushal-jangid.github.io/streamhub/#faq';
+const STREAMHUB_FAQ_URL = 'https://streamhub-vip.web.app/#faq';
 const STREAMHUB_BMC_URL = 'https://buymeacoffee.com/khushaljangid';
 
 function openBmcSupportSite() {
