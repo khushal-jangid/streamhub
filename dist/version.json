@@ -1,5 +1,5 @@
 {
-    "version":  "45",
+    "version":  "46",
     "apk_version":  "44",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256":  "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes":  41541695,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v45/streamhub_app.py",
-    "py_sha256":  "a25c726e8cdee001ff21c5067f0583916a8e9f62fc18e031cc9fa980f0be3f48",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v46/streamhub_app.py",
+    "py_sha256":  "0b2d2e3e1451d82515da13aaf545baf8c97cc21367c8956fef4e1c6f88b2c50e",
     "min_apk_version_code":  90,
-    "notes":  "Fixed Panchayat Season 4 (HTTP 403 &amp; URL bug) & multi-quality web-series episode parser! Fixed pixeldrain/gofile South movie download errors (rate-limit cap + .dev/.com auto-swap + Invalid UUID alive-check fix). Added in-app Report an Issue page (Movie / No Link / Download Error / Quality Missing / Audio-Sub) + Telegram Support (@stramhub) with branded QR."
+    "notes":  "New Dynamic Island / Frosted Glass Toast System! Fixes duplicate toast stacking (collapses repeats with x2/x3 badge), adds crisp glowing status icons, inset 2px timer bar, and 1-tap Report button on error toasts. (Fast ~1.9 MB OTA on top of v44 APK.)"
 }

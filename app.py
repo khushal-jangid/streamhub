@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "45"
+APP_VERSION = "46"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -14049,20 +14049,106 @@ html.sh-depth-active main.app-shell {
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* #14 Toast Slide-In + Shrinking Timer Bar */
+/* #14 Dynamic Island / Frosted Glass / Cinema Glow Toasts (Sheet 01-05, Zero Stacking) */
+.toast-wrap {
+    align-items: center !important;
+    pointer-events: none !important;
+}
 .toast {
-    position: relative !important; overflow: hidden !important;
-    animation: shToastIn 0.28s cubic-bezier(0.22, 1.25, 0.36, 1);
+    position: relative !important;
+    overflow: hidden !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    max-width: min(92vw, 400px) !important;
+    padding: 10px 14px 10px 11px !important;
+    border-radius: 999px !important;
+    background: rgba(12, 14, 20, 0.92) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+    backdrop-filter: blur(20px) saturate(150%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: #f8fafc !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    letter-spacing: -0.01em !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    animation: shToastIn 0.28s cubic-bezier(0.22, 1.25, 0.36, 1) !important;
+    pointer-events: auto !important;
+    transition: opacity 0.2s ease, transform 0.2s ease !important;
+}
+.toast-ico {
+    width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0;
+    display: grid; place-items: center;
+}
+.toast-ok {
+    border-color: rgba(74, 222, 128, 0.28) !important;
+}
+.toast-ok .toast-ico {
+    background: rgba(34, 197, 94, 0.14); color: #4ade80;
+    border: 1.5px solid rgba(74, 222, 128, 0.72);
+    box-shadow: 0 0 12px rgba(34, 197, 94, 0.28);
+}
+.toast-warn {
+    border-color: rgba(250, 204, 21, 0.35) !important;
+    border-radius: 16px !important;
+}
+.toast-warn .toast-ico {
+    background: rgba(250, 204, 21, 0.14); color: #facc15;
+    border: 1.5px solid rgba(250, 204, 21, 0.7);
+}
+.toast-err {
+    background: rgba(26, 10, 13, 0.95) !important;
+    border-color: rgba(229, 9, 20, 0.65) !important;
+    border-radius: 16px !important;
+    color: #fff !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 22px rgba(229, 9, 20, 0.22) !important;
+}
+.toast-err .toast-ico {
+    background: rgba(229, 9, 20, 0.18); color: #ff6b72;
+    border: 1.5px solid rgba(229, 9, 20, 0.75);
+}
+.toast-msg {
+    min-width: 0; flex: 1;
+    overflow: hidden; text-overflow: ellipsis;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.toast-dot {
+    width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0;
+    background: #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, 0.9);
+    margin-left: 2px;
+}
+.toast-act {
+    flex-shrink: 0; padding: 5px 11px; border-radius: 999px; border: none;
+    background: #fff; color: #0b0e15; font-size: 0.7rem; font-weight: 800;
+    letter-spacing: 0.02em; cursor: pointer;
+}
+.toast-err .toast-act {
+    background: rgba(255, 255, 255, 0.12); color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.toast-cnt {
+    font-size: 0.64rem; font-weight: 800; color: #94a3b8;
+    padding: 2px 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.09);
+    flex-shrink: 0;
 }
 .toast::after {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px;
-    background: #22c55e; transform-origin: left;
-    animation: shToastTimer var(--sh-toast-ms, 3200ms) linear forwards;
+    content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 2px;
+    border-radius: 99px; background: linear-gradient(90deg, #22c55e, #4ade80);
+    transform-origin: left; opacity: 0.8;
+    animation: shToastTimer var(--sh-toast-ms, 2800ms) linear forwards;
 }
-.toast.toast-err::after { background: #ef4444; }
+.toast.toast-warn::after { left: 12px; right: 12px; background: #facc15; }
+.toast.toast-err::after { left: 12px; right: 12px; background: #e50914; }
+.toast.sh-toast-bump { animation: shToastBump 0.22s ease !important; }
 @keyframes shToastIn {
-    from { opacity: 0; transform: translateY(16px) scale(0.94); }
+    from { opacity: 0; transform: translateY(14px) scale(0.92); }
     to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes shToastBump {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.04); }
+    100% { transform: scale(1); }
 }
 @keyframes shToastTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
@@ -17383,23 +17469,102 @@ html.sh-depth-active main.app-shell {
         } catch (e) {}
     };
 
-    function showToast(msg, kind, onClick) {
-        const wrap = document.getElementById('toastContainer');
-        const el = document.createElement('div');
-        const durMs = typeof onClick === 'function' ? 6000 : 3200;
-        el.className = 'toast ' + (kind === 'err' ? 'toast-err' : 'toast-ok');
-        el.style.setProperty('--sh-toast-ms', durMs + 'ms');
-        el.textContent = msg;
-        if (typeof onClick === 'function') {
-            el.style.cursor = 'pointer';
-            el.onclick = () => { try { onClick(); } catch (e) {} el.remove(); };
-        }
-        wrap.appendChild(el);
+    let _shActiveToastEl = null;
+    let _shActiveToastMsg = '';
+    let _shActiveToastCount = 1;
+    let _shActiveToastTimer = null;
+
+    function _shDismissToast(el) {
+        if (!el) return;
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(10px) scale(0.94)';
         setTimeout(() => {
-            el.style.opacity = '0';
-            el.style.transform = 'translateY(10px) scale(0.95)';
-            setTimeout(() => el.remove(), 220);
-        }, durMs);
+            if (el.parentNode) el.remove();
+            if (_shActiveToastEl === el) {
+                _shActiveToastEl = null;
+                _shActiveToastMsg = '';
+                _shActiveToastCount = 1;
+            }
+        }, 210);
+    }
+
+    function showToast(msg, kind, onClick, actionLabel) {
+        const wrap = document.getElementById('toastContainer');
+        if (!wrap) return;
+        const text = String(msg == null ? '' : msg).trim();
+        if (!text) return;
+        const effKind = (kind === 'err') ? 'err' : (kind === 'warn' ? 'warn' : 'ok');
+        const autoReport = (!onClick && effKind === 'err' && /403|404|429|fail|error|broken|no active|no working|timeout|offline|unable/i.test(text) && typeof openIssueReportModal === 'function');
+        const finalClick = typeof onClick === 'function' ? onClick : (autoReport ? () => openIssueReportModal({ issue_type: /download/i.test(text) ? 'download_error' : 'not_playing', error_code: text }) : null);
+        const durMs = finalClick ? 5200 : (effKind === 'err' ? 4200 : 2800);
+
+        // Collapse duplicates instead of stacking vertically
+        if (_shActiveToastEl && _shActiveToastEl.parentNode && _shActiveToastMsg === text && !finalClick) {
+            _shActiveToastCount++;
+            let cnt = _shActiveToastEl.querySelector('.toast-cnt');
+            if (!cnt) {
+                cnt = document.createElement('span');
+                cnt.className = 'toast-cnt';
+                const dot = _shActiveToastEl.querySelector('.toast-dot');
+                if (dot) _shActiveToastEl.insertBefore(cnt, dot);
+                else _shActiveToastEl.appendChild(cnt);
+            }
+            cnt.textContent = 'x' + _shActiveToastCount;
+            _shActiveToastEl.classList.remove('sh-toast-bump');
+            void _shActiveToastEl.offsetWidth;
+            _shActiveToastEl.classList.add('sh-toast-bump');
+            clearTimeout(_shActiveToastTimer);
+            const target = _shActiveToastEl;
+            _shActiveToastTimer = setTimeout(() => _shDismissToast(target), durMs);
+            return;
+        }
+
+        // Keep UI clean: replace previous toast instead of piling up
+        if (_shActiveToastTimer) { clearTimeout(_shActiveToastTimer); _shActiveToastTimer = null; }
+        wrap.innerHTML = '';
+
+        const el = document.createElement('div');
+        el.className = 'toast toast-' + effKind;
+        el.style.setProperty('--sh-toast-ms', durMs + 'ms');
+
+        const ico = document.createElement('span');
+        ico.className = 'toast-ico';
+        ico.innerHTML = effKind === 'err'
+            ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+            : (effKind === 'warn'
+                ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+                : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>');
+        el.appendChild(ico);
+
+        const msgEl = document.createElement('span');
+        msgEl.className = 'toast-msg';
+        msgEl.textContent = text;
+        el.appendChild(msgEl);
+
+        if (finalClick) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'toast-act';
+            btn.textContent = actionLabel || (autoReport ? 'Report' : 'Open');
+            btn.onclick = (ev) => {
+                ev.stopPropagation();
+                try { finalClick(); } catch (e) {}
+                _shDismissToast(el);
+            };
+            el.appendChild(btn);
+            el.style.cursor = 'pointer';
+            el.onclick = () => { try { finalClick(); } catch (e) {} _shDismissToast(el); };
+        } else if (effKind === 'ok') {
+            const dot = document.createElement('span');
+            dot.className = 'toast-dot';
+            el.appendChild(dot);
+        }
+
+        wrap.appendChild(el);
+        _shActiveToastEl = el;
+        _shActiveToastMsg = text;
+        _shActiveToastCount = 1;
+        _shActiveToastTimer = setTimeout(() => _shDismissToast(el), durMs);
     }
 
     const _SH_PROFILE_SCOPED_KEYS = {
