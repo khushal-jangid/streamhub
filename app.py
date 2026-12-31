@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "44"
+APP_VERSION = "45"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -865,7 +865,7 @@ def normalize_url(url):
     """Normalizes old/dead HubCloud and HubDrive domains to currently active working domains."""
     if not url or not isinstance(url, str):
         return url
-    url = url.strip()
+    url = _html.unescape(url.strip())
     # Normalize old/dead HubCloud domains (.ist, .lol, .cx, .lat, .ink, .buzz, .club, .me, etc.) to .mov
     url = re.sub(r'https?://(?:www\.)?hubcloud\.(?:ist|lol|cx|lat|ink|buzz|club|me|link|online)/', 'https://hubcloud.mov/', url, flags=re.I)
     # Normalize old/dead HubDrive domains (.lat, .club, .me) to .space
@@ -1338,7 +1338,12 @@ def check_link_alive(url, referer=None):
                 if (time.monotonic() - t0) > max_wait:
                     break
             data = b''.join(chunks)
-            if b'NotEntitled' in data or b'<Error>' in data or b'downloadQuotaExceeded' in data:
+            ct_chk = str(resp.headers.get('Content-Type') or '').lower()
+            if b'NotEntitled' in data or b'<Error>' in data or b'downloadQuotaExceeded' in data or b'Invalid UUID' in data:
+                return False
+            if 'text/plain' in ct_chk and len(data) < 256 and (b'error' in data.lower() or b'invalid' in data.lower() or b'not found' in data.lower()):
+                return False
+            if 'text/html' in ct_chk and (b'<html' in data.lower() or b'<!doctype' in data.lower()):
                 return False
             if data.startswith(b'PK\x03\x04'):
                 _mark_known_zip_url(safe_url)
@@ -7394,7 +7399,7 @@ def _parse_hdhub4u_series_post(post_url, html, decode_gm=True):
         plain = _clean_tag_text(block)
         anchors = []
         for am in re.finditer(r'<a[^>]+href=["\'](https?://[^\s"\'<>]+)["\'][^>]*>(.*?)</a>', block, re.S | re.I):
-            href = am.group(1).strip()
+            href = _html.unescape(am.group(1).strip())
             if any(k in href.lower() for k in _SKIP_LINK_WORDS):
                 continue
             anchors.append((_clean_tag_text(am.group(2)), href))
@@ -7408,21 +7413,38 @@ def _parse_hdhub4u_series_post(post_url, html, decode_gm=True):
                 continue
             pending_ep_num = None
             ep_lbl = f"EP-{ep_num:02d}"
-            dl_link = None
+            dl_qualities = []
+            seen_ep_u = set()
             hls_link = None
             for atxt, href in anchors:
                 lh = href.lower()
-                if 'hdstream4u.com' in lh and not hls_link:
-                    hls_link = href
-                elif (any(h in lh for h in ('greenmotors.', 'hblinks.', 'hubcloud.', 'hubdrive.', 'hubcdn.'))) and not dl_link:
-                    dl_link = href
-            if dl_link:
-                ep_dl_rows.append({
+                if 'hdstream4u.com' in lh:
+                    if not hls_link:
+                        hls_link = href
+                    continue
+                if any(h in lh for h in ('greenmotors.', 'hblinks.', 'hubcloud.', 'hubdrive.', 'hubcdn.')):
+                    if href in seen_ep_u:
+                        continue
+                    seen_ep_u.add(href)
+                    ql_src = f"{atxt} {plain}".lower()
+                    qt = '4K' if re.search(r'2160p|4k|uhd', ql_src) else (
+                        '1080p' if '1080p' in ql_src else (
+                            '720p' if '720p' in ql_src else ('480p' if '480p' in ql_src else (atxt.strip()[:16] or 'HD'))
+                        )
+                    )
+                    dl_qualities.append({"title": f"{ep_lbl} {qt}", "link": href})
+            if dl_qualities:
+                dl_qualities.sort(key=lambda q: _rank_quality_label(q["title"]), reverse=True)
+                lbl_summary = ' / '.join(dict.fromkeys(q['title'].split(' ', 1)[-1] for q in dl_qualities))
+                ep_row = {
                     "ep_label": ep_lbl,
-                    "title": f"Episode {ep_num} (4K / HD MKV)",
-                    "size": "Select Best Quality",
-                    "link": dl_link,
-                })
+                    "title": f"Episode {ep_num} ({lbl_summary})",
+                    "size": "Select Best Quality" if len(dl_qualities) > 1 else lbl_summary,
+                    "link": dl_qualities[0]["link"],
+                }
+                if len(dl_qualities) > 1:
+                    ep_row["qualities"] = dl_qualities
+                ep_dl_rows.append(ep_row)
             if hls_link:
                 ep_hls_rows.append({
                     "ep_label": ep_lbl,
@@ -7467,6 +7489,7 @@ def _parse_hdhub4u_series_post(post_url, html, decode_gm=True):
 
         # Season / Complete Pack rows above single episodes
         for atxt, href in anchors:
+            href = _html.unescape(href)
             pu = urllib.parse.urlparse(href)
             if not pu.path.strip('/') and 'greenmotors.' not in href:
                 continue
@@ -7709,7 +7732,7 @@ def parse_movie_details(post_url, decode_gm=True):
 
         gm_candidates = []
         for m in re.finditer(r'<a[^>]+href=["\'](https?://[^\s"\'<>]+)["\'][^>]*>(.*?)</a>', body, re.I | re.DOTALL):
-            href = m.group(1).strip()
+            href = _html.unescape(m.group(1).strip())
             text = _clean_tag_text(m.group(2))
             if href in seen:
                 continue
@@ -11587,7 +11610,7 @@ body[data-sh-subview="1"]::before {
     padding: 0 0 32px !important;
 }
 #movieDetailPageModal, #vipUnlockModal, #profilePageModal, #themePageModal, #vipOrdersPageModal, #playbackPageModal, #audioSubsPageModal, #alertsPageModal,
-#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal, #katMoviesHubModal, #tvCastModal {
+#dlSettingsPageModal, #toolsPageModal, #debridPageModal, #comingSoonPageModal, #updateModalOverlay, #startupUpdateModal, #lanShareModal, #appDoctorModal, #katMoviesHubModal, #tvCastModal, #issueReportModal {
     z-index: 140 !important;
 }
 #downloadPickerModal, #inlineWebPlayerModal, #trailerModalOverlay, #qrModalOverlay, #remoteModalOverlay {
@@ -13674,6 +13697,32 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 #lanFloatBar .lfb-spd {
     font-size: 0.86rem; font-weight: 900; color: #ff6b72; white-space: nowrap;
 }
+
+/* Report an Issue Full-Page Modal */
+#issueReportModal .settings-dialog { background: #000; max-width: 520px !important; }
+#issueReportModal .settings-body { padding: 12px 18px calc(30px + env(safe-area-inset-bottom)) !important; gap: 14px !important; }
+.rep-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rep-chip {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    padding: 14px 10px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.12);
+    background: #0b0e15; color: #e2e8f0; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    text-align: center; transition: border-color .15s, background .15s;
+}
+.rep-chip.active {
+    border-color: #e50914; background: rgba(229,9,20,0.16); color: #fff;
+    box-shadow: 0 0 18px rgba(229,9,20,0.22);
+}
+.rep-badge { font-size: 0.65rem; font-weight: 800; padding: 3px 9px; border-radius: 99px; letter-spacing: 0.04em; text-transform: uppercase; }
+.rep-badge.fixed { background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid rgba(34,197,94,0.38); }
+.rep-badge.in_progress { background: rgba(250,204,21,0.18); color: #facc15; border: 1px solid rgba(250,204,21,0.38); }
+.rep-badge.open { background: rgba(229,9,20,0.18); color: #ff8a90; border: 1px solid rgba(229,9,20,0.38); }
+.rep-tg-card {
+    display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px;
+    background: linear-gradient(135deg, rgba(14,165,233,0.14), rgba(11,14,21,0.96));
+    border: 1px solid rgba(56,189,248,0.35);
+}
+.rep-tg-card img { width: 76px; height: 76px; border-radius: 14px; flex-shrink: 0; background: #0b0e15; }
+
 /* LAN Share Full-Page Modal (share-02..06) */
 #lanShareModal .settings-dialog { background: #000; max-width: 520px !important; }
 #lanShareModal .settings-body { padding: 12px 18px calc(28px + env(safe-area-inset-bottom)) !important; gap: 14px !important; }
@@ -15615,12 +15664,16 @@ html.sh-depth-active main.app-shell {
             </section>
 
             <section class="sh-settings-group" style="margin-bottom:0;">
+                <button type="button" class="settings-menu-item" onclick="openIssueReportModal()">
+                    <div class="settings-menu-left"><span class="settings-menu-title" style="color:#ff8a90;">Report an Issue (Movie / Link / Download)</span></div>
+                    <span class="settings-menu-chev">&#8250;</span>
+                </button>
                 <button type="button" class="settings-menu-item" onclick="openHelpSupport()">
-                    <div class="settings-menu-left"><span class="settings-menu-title">Telegram Support</span></div>
+                    <div class="settings-menu-left"><span class="settings-menu-title">Telegram Support (@stramhub)</span></div>
                     <span class="settings-menu-chev">&#8250;</span>
                 </button>
                 <button type="button" class="settings-menu-item" onclick="reportPlaybackIssueEmail()">
-                    <div class="settings-menu-left"><span class="settings-menu-title">Report Playback Issue</span></div>
+                    <div class="settings-menu-left"><span class="settings-menu-title">Email Diagnostics</span></div>
                     <span class="settings-menu-chev">&#8250;</span>
                 </button>
                 <button type="button" class="settings-menu-item" onclick="shareDebugLogs()">
@@ -16047,6 +16100,71 @@ html.sh-depth-active main.app-shell {
     </div>
 </div>
 
+<!-- Report an Issue / Complaint Page Modal -->
+<div class="modal-overlay fullscreen-mobile sh-full-page" id="issueReportModal" onclick="if(event.target===this) closeIssueReportModal()" role="dialog" aria-modal="true" aria-labelledby="issueReportTitle">
+    <div class="settings-dialog">
+        <div class="settings-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                <button type="button" class="sh-glass-circle" style="width:36px;height:36px;min-width:36px;" onclick="closeIssueReportModal()" aria-label="Back">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                </button>
+                <div style="min-width:0;">
+                    <h2 id="issueReportTitle" style="font-size:1.08rem;font-weight:900;color:#fff;">Report an Issue</h2>
+                    <div style="font-size:0.7rem;color:#94a3b8;font-weight:600;">Help us fix broken links fast</div>
+                </div>
+            </div>
+            <span class="rep-badge open">24h Fix</span>
+        </div>
+        <div class="settings-body">
+            <div class="settings-card" style="padding:12px;display:flex;flex-direction:column;gap:8px;">
+                <div style="font-size:0.7rem;font-weight:800;color:#94a3b8;letter-spacing:0.06em;">MOVIE / WEB SERIES</div>
+                <input type="text" id="repMovieTitle" class="input-control" placeholder="e.g. Panchayat Season 4 / Alias Rukmini">
+                <div style="display:flex;gap:8px;">
+                    <input type="text" id="repSeasonEp" class="input-control" style="flex:1;" placeholder="Season / Ep (optional)">
+                    <input type="text" id="repContact" class="input-control" style="flex:1;" placeholder="+91 / @telegram (optional)">
+                </div>
+                <input type="hidden" id="repMovieUrl" value="">
+                <input type="hidden" id="repErrorCode" value="">
+                <div id="repErrPreview" style="display:none;font-size:0.7rem;color:#fca5a5;background:rgba(229,9,20,0.12);padding:7px 10px;border-radius:10px;"></div>
+            </div>
+
+            <div>
+                <div style="font-size:0.84rem;font-weight:800;color:#fff;margin-bottom:8px;">What&apos;s the problem?</div>
+                <div class="rep-grid" id="repTypeGrid">
+                    <button type="button" class="rep-chip active" data-rep-type="not_playing" onclick="selectReportType('not_playing')"><span>Movie Not Playing</span></button>
+                    <button type="button" class="rep-chip" data-rep-type="no_link" onclick="selectReportType('no_link')"><span>No Download Link</span></button>
+                    <button type="button" class="rep-chip" data-rep-type="download_error" onclick="selectReportType('download_error')"><span>Download Error</span></button>
+                    <button type="button" class="rep-chip" data-rep-type="quality_missing" onclick="selectReportType('quality_missing')"><span>Quality Missing</span></button>
+                    <button type="button" class="rep-chip" data-rep-type="audio_sub" onclick="selectReportType('audio_sub')"><span>Audio / Subtitle Issue</span></button>
+                    <button type="button" class="rep-chip" data-rep-type="wrong_content" onclick="selectReportType('wrong_content')"><span>Wrong Movie / Ep</span></button>
+                </div>
+            </div>
+
+            <div>
+                <div style="font-size:0.8rem;font-weight:700;color:#e2e8f0;margin-bottom:6px;">Extra Details (Optional)</div>
+                <textarea id="repDetails" class="input-control" rows="3" maxlength="500" style="width:100%;resize:none;" placeholder="Tell us what happened (e.g. 1080p link missing, stuck loading)..."></textarea>
+            </div>
+
+            <button type="button" id="btnSubmitReport" class="lan-pill red lg" style="width:100%;" onclick="submitIssueReportUi()">Submit Complaint</button>
+
+            <div class="rep-tg-card">
+                <img src="data:image/webp;base64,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" alt="Telegram @stramhub QR">
+                <div style="min-width:0;flex:1;">
+                    <div style="font-size:0.68rem;font-weight:800;color:#38bdf8;letter-spacing:0.06em;">DIRECT TELEGRAM SUPPORT</div>
+                    <div style="font-size:0.9rem;font-weight:900;color:#fff;margin-top:2px;">@stramhub</div>
+                    <div style="font-size:0.7rem;color:#cbd5e1;margin-top:2px;">Scan QR or tap below to chat directly for fast link fix.</div>
+                    <button type="button" class="lan-pill dark" style="height:30px;margin-top:7px;font-size:11px;border-color:rgba(56,189,248,0.45);color:#7dd3fc;" onclick="openExternalRemoteLink('https://t.me/stramhub')">Open Telegram &rsaquo;</button>
+                </div>
+            </div>
+
+            <div>
+                <div style="font-size:0.72rem;font-weight:800;color:#94a3b8;letter-spacing:0.08em;margin-bottom:8px;">YOUR RECENT REPORTS</div>
+                <div id="repHistoryList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Sub-Page 7: Dedicated 4K Cinema (4KHDHub) Vault Page -->
 <div class="modal-overlay fullscreen-mobile sh-full-page" id="hub4kPageModal" onclick="if(event.target===this) closeHub4kModal()" role="dialog" aria-modal="true" aria-labelledby="hub4kPageTitle">
     <div class="settings-dialog" style="max-width:1120px !important;">
@@ -16178,6 +16296,9 @@ html.sh-depth-active main.app-shell {
                     </button>
                     <button type="button" class="sh-circle-action" id="btnDetailTvCast" onclick="openTvCastFromDetail()" aria-label="Cast to Smart TV Browser" title="Cast to Smart TV (No TV App Needed)">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    </button>
+                    <button type="button" class="sh-circle-action" id="btnDetailReport" onclick="openIssueReportFromDetail()" aria-label="Report Issue" title="Report broken link / quality / download error">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
                     </button>
                 </div>
 
@@ -17183,6 +17304,7 @@ html.sh-depth-active main.app-shell {
             else if (topPageId === 'appDoctorModal') closeAppDoctorModal();
             else if (topPageId === 'katMoviesHubModal') closeKatMoviesHub();
             else if (topPageId === 'tvCastModal') closeTvCastModal();
+            else if (topPageId === 'issueReportModal') closeIssueReportModal();
             else if (topPageId === 'lanShareModal') closeLanShareModal();
             else if (topPageId === 'downloadsModalOverlay') closeDownloadsModal();
             else if (topPageId === 'settingsModalOverlay') closeSettingsModal();
@@ -21252,7 +21374,7 @@ html.sh-depth-active main.app-shell {
     const SH_FULL_PAGES = [
         'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
         'vipOrdersPageModal', 'playbackPageModal', 'audioSubsPageModal', 'alertsPageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
-        'lanShareModal', 'appDoctorModal', 'katMoviesHubModal', 'tvCastModal', 'vipUnlockModal', 'startupUpdateModal'
+        'lanShareModal', 'appDoctorModal', 'katMoviesHubModal', 'tvCastModal', 'issueReportModal', 'vipUnlockModal', 'startupUpdateModal'
     ];
 
     let vipState = {
@@ -24160,6 +24282,126 @@ html.sh-depth-active main.app-shell {
         _pollLanStatus();
     }
 
+    
+    let _repSelectedType = 'not_playing';
+    function selectReportType(t) {
+        _repSelectedType = t || 'not_playing';
+        document.querySelectorAll('#repTypeGrid .rep-chip').forEach(el => {
+            el.classList.toggle('active', el.getAttribute('data-rep-type') === _repSelectedType);
+        });
+    }
+    function openIssueReportModal(prefill) {
+        prefill = prefill || {};
+        const ov = document.getElementById('issueReportModal');
+        if (!ov) return;
+        const tEl = document.getElementById('repMovieTitle');
+        const seEl = document.getElementById('repSeasonEp');
+        const uEl = document.getElementById('repMovieUrl');
+        const eEl = document.getElementById('repErrorCode');
+        const ePv = document.getElementById('repErrPreview');
+        const dEl = document.getElementById('repDetails');
+        if (tEl && prefill.movie_title !== undefined) tEl.value = String(prefill.movie_title || '');
+        if (seEl && prefill.season_ep !== undefined) seEl.value = String(prefill.season_ep || '');
+        if (uEl) uEl.value = String(prefill.movie_url || '');
+        if (eEl) eEl.value = String(prefill.error_code || '');
+        if (ePv) {
+            if (prefill.error_code) {
+                ePv.style.display = 'block';
+                ePv.textContent = 'Captured error: ' + String(prefill.error_code).slice(0, 180);
+            } else {
+                ePv.style.display = 'none';
+                ePv.textContent = '';
+            }
+        }
+        if (dEl && prefill.details !== undefined) dEl.value = String(prefill.details || '');
+        selectReportType(prefill.issue_type || 'not_playing');
+        if (!ov.classList.contains('open')) {
+            _markModalOpened(ov, true);
+            _syncFullPageView();
+        }
+        refreshIssueReportsUi();
+    }
+    function openIssueReportFromDetail() {
+        const titleEl = document.getElementById('detailPageTitle') || document.querySelector('#movieDetailPageModal h1');
+        const title = (typeof activeMovieTitle !== 'undefined' && activeMovieTitle) ? activeMovieTitle : (titleEl ? titleEl.textContent.trim() : '');
+        const url = (typeof activeMovieUrl !== 'undefined' && activeMovieUrl) ? activeMovieUrl : '';
+        const qStat = document.getElementById('detailQualityStatus');
+        const qTxt = qStat ? qStat.textContent.trim() : '';
+        const noLink = /no active|error|fail|0 link/i.test(qTxt);
+        openIssueReportModal({
+            movie_title: title,
+            movie_url: url,
+            issue_type: noLink ? 'no_link' : 'not_playing',
+            error_code: noLink ? qTxt : '',
+            season_ep: ''
+        });
+    }
+    function closeIssueReportModal() {
+        _closeFullPageAnimated('issueReportModal');
+    }
+    async function submitIssueReportUi() {
+        const btn = document.getElementById('btnSubmitReport');
+        const payload = {
+            movie_title: (document.getElementById('repMovieTitle')?.value || '').trim(),
+            season_ep: (document.getElementById('repSeasonEp')?.value || '').trim(),
+            movie_url: (document.getElementById('repMovieUrl')?.value || '').trim(),
+            issue_type: _repSelectedType,
+            details: (document.getElementById('repDetails')?.value || '').trim(),
+            contact: (document.getElementById('repContact')?.value || '').trim(),
+            error_code: (document.getElementById('repErrorCode')?.value || '').trim()
+        };
+        if (!payload.movie_title) {
+            showToast('Please enter movie or web-series name', 'warn');
+            return;
+        }
+        if (btn) { btn.disabled = true; btn.textContent = 'Submitting...'; }
+        try {
+            const resp = await fetch('/api/reports/submit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await resp.json();
+            if (data && data.success) {
+                showToast('Complaint submitted! We will fix it soon.', 'ok');
+                const dEl = document.getElementById('repDetails');
+                if (dEl) dEl.value = '';
+                refreshIssueReportsUi();
+            } else {
+                showToast((data && data.error) || 'Could not submit report', 'warn');
+                refreshIssueReportsUi();
+            }
+        } catch (e) {
+            showToast('Report error: ' + e.message, 'err');
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Submit Complaint'; }
+        }
+    }
+    async function refreshIssueReportsUi() {
+        const box = document.getElementById('repHistoryList');
+        if (!box) return;
+        try {
+            const resp = await fetch('/api/reports/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            const data = await resp.json();
+            const list = (data && data.reports) || [];
+            if (!list.length) {
+                box.innerHTML = '<div class="settings-card" style="padding:10px;text-align:center;font-size:0.74rem;color:#94a3b8;">No complaints submitted yet.</div>';
+                return;
+            }
+            const lbl = { not_playing: 'Not Playing', no_link: 'No Link', download_error: 'Download Error', quality_missing: 'No Quality', audio_sub: 'Audio/Sub', wrong_content: 'Wrong Movie', other: 'Other' };
+            box.innerHTML = list.slice(0, 8).map(r => {
+                const st = String(r.status || 'open').toLowerCase();
+                const badgeCls = st === 'fixed' ? 'fixed' : (st === 'in_progress' ? 'in_progress' : 'open');
+                const badgeTxt = st === 'fixed' ? 'FIXED' : (st === 'in_progress' ? 'IN PROGRESS' : 'OPEN');
+                return '<div class="settings-card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">'
+                    + '<div style="min-width:0;flex:1;">'
+                    + '<div style="font-size:0.8rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(r.movie_title || 'Movie') + (r.season_ep ? ' &bull; ' + esc(r.season_ep) : '') + '</div>'
+                    + '<div style="font-size:0.68rem;color:#94a3b8;margin-top:2px;">' + esc(lbl[r.issue_type] || 'Issue') + (r.admin_note ? ' &bull; ' + esc(r.admin_note) : '') + '</div>'
+                    + '</div><span class="rep-badge ' + badgeCls + '">' + badgeTxt + '</span></div>';
+            }).join('');
+        } catch (e) {}
+    }
+
     function closeLanShareModal() {
         const br = _lanBridge();
         let active = false;
@@ -25353,7 +25595,8 @@ html.sh-depth-active main.app-shell {
     }
 
     function openRemoteSupportUrl() {
-        openExternalRemoteLink(remoteAppConfigState && remoteAppConfigState.telegram_url);
+        const u = (remoteAppConfigState && remoteAppConfigState.telegram_url) || 'https://t.me/stramhub';
+        openExternalRemoteLink(u);
     }
 
     function openRemoteBannerUrl() {
@@ -25453,7 +25696,7 @@ html.sh-depth-active main.app-shell {
 
         const email = String(cfg.support_email || '').trim() || DEFAULT_SUPPORT_EMAIL;
         VIP_PURCHASE_EMAIL = email;
-        const tgUrl = _safeRemoteHttpUrl(cfg.telegram_url);
+        const tgUrl = _safeRemoteHttpUrl(cfg.telegram_url) || 'https://t.me/stramhub';
         const supportLabel = String(cfg.support_label || '').trim();
         const btnLabel = supportLabel || 'Telegram / Support';
 
@@ -29786,6 +30029,22 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._json({"success": False, "error": str(e)}, status=500)
             return
 
+        if self.path == '/api/reports/submit':
+            try:
+                body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
+                res = submit_issue_report(body)
+                self._json(res, status=200 if res.get("success") else 400)
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        if self.path == '/api/reports/list':
+            try:
+                self._json(get_issue_reports())
+            except Exception as e:
+                self._json({"success": False, "error": str(e), "reports": []}, status=500)
+            return
+
         if self.path == '/api/tv_cast/start':
             try:
                 body = json.loads(raw_body.decode('utf-8')) if raw_body else {}
@@ -31864,8 +32123,8 @@ def _default_remote_app_config(source="fallback"):
         "banner_message": "",
         "banner_url": "",
         "support_email": DEFAULT_SUPPORT_EMAIL,
-        "telegram_url": "",
-        "support_label": "",
+        "telegram_url": "https://t.me/stramhub",
+        "support_label": "Telegram Support (@stramhub)",
         "upi_id": DEFAULT_UPI_ID,
         "upi_payee_name": DEFAULT_UPI_PAYEE_NAME,
         "offer_enabled": False,
@@ -32707,6 +32966,128 @@ def submit_vip_order(body):
         "order_id": order_id,
         "pending_order": pending_rec,
     }
+
+_ALLOWED_REPORT_TYPES = {
+    "not_playing", "no_link", "download_error", "quality_missing",
+    "audio_sub", "wrong_content", "other",
+}
+
+def submit_issue_report(body):
+    if not isinstance(body, dict):
+        return {"success": False, "error": "Invalid report payload"}
+    movie_title = str(body.get("movie_title") or "").strip()[:180]
+    if not movie_title:
+        return {"success": False, "error": "Please enter movie or series name"}
+    raw_url = str(body.get("movie_url") or "").strip()[:500]
+    if raw_url and not (raw_url.startswith("http://") or raw_url.startswith("https://")):
+        raw_url = ""
+    issue_type = str(body.get("issue_type") or "not_playing").strip().lower()
+    if issue_type not in _ALLOWED_REPORT_TYPES:
+        issue_type = "other"
+    season_ep = str(body.get("season_ep") or "").strip()[:60]
+    details = str(body.get("details") or "").strip()[:500]
+    contact = str(body.get("contact") or "").strip()[:120]
+    error_code = str(body.get("error_code") or "").strip()[:300]
+    app_ver = str(APP_VERSION)[:32]
+    dev_id = str(_get_or_create_device_id() or "unknown")[:128]
+    report_id = f"rep_{int(time.time())}_{uuid.uuid4().hex[:10]}"
+
+    id_tok, uid, auth_err = _firebase_ensure_token()
+    saved_remote = False
+    remote_err = ""
+    if id_tok and uid:
+        doc_name = f"projects/{FIREBASE_PROJECT_ID}/databases/(default)/documents/issue_reports/{report_id}"
+        commit_body = {
+            "writes": [{
+                "update": {
+                    "name": doc_name,
+                    "fields": {
+                        "report_id": {"stringValue": report_id},
+                        "uid": {"stringValue": uid},
+                        "device_id": {"stringValue": dev_id},
+                        "movie_title": {"stringValue": movie_title},
+                        "movie_url": {"stringValue": raw_url},
+                        "issue_type": {"stringValue": issue_type},
+                        "season_ep": {"stringValue": season_ep},
+                        "details": {"stringValue": details},
+                        "contact": {"stringValue": contact},
+                        "error_code": {"stringValue": error_code},
+                        "app_version": {"stringValue": app_ver},
+                        "status": {"stringValue": "open"},
+                        "admin_note": {"nullValue": None},
+                        "created_at": {"timestampValue": "1970-01-01T00:00:00Z"},
+                        "updated_at": {"timestampValue": "1970-01-01T00:00:00Z"},
+                    },
+                },
+                "currentDocument": {"exists": False},
+                "updateTransforms": [
+                    {"fieldPath": "created_at", "setToServerValue": "REQUEST_TIME"},
+                    {"fieldPath": "updated_at", "setToServerValue": "REQUEST_TIME"},
+                ],
+            }]
+        }
+        st, res, _ = _firestore_request("POST", f"{FIREBASE_FIRESTORE_BASE}:commit", payload=commit_body, id_token=id_tok)
+        if st == 401:
+            id_tok, uid, _ = _firebase_ensure_token(force_refresh=True)
+            if id_tok and uid:
+                commit_body["writes"][0]["update"]["fields"]["uid"]["stringValue"] = uid
+                st, res, _ = _firestore_request("POST", f"{FIREBASE_FIRESTORE_BASE}:commit", payload=commit_body, id_token=id_tok)
+        if st == 200:
+            saved_remote = True
+        else:
+            remote_err = str(((res or {}).get("error") or {}).get("message") or f"HTTP {st}")
+    else:
+        remote_err = auth_err or "Offline"
+
+    local_rec = {
+        "report_id": report_id,
+        "movie_title": movie_title,
+        "movie_url": raw_url,
+        "issue_type": issue_type,
+        "season_ep": season_ep,
+        "details": details,
+        "contact": contact,
+        "error_code": error_code,
+        "status": "open",
+        "admin_note": "",
+        "synced": saved_remote,
+        "created_at_epoch": time.time(),
+    }
+    cfg = _load_app_config()
+    hist = cfg.get("issue_reports_history")
+    hist = list(hist) if isinstance(hist, list) else []
+    hist.insert(0, local_rec)
+    _save_app_config({"issue_reports_history": hist[:25]})
+    if not saved_remote:
+        return {"success": False, "saved_local": True, "report": local_rec, "error": f"Saved locally (sync failed: {remote_err}). Message @stramhub on Telegram."}
+    return {"success": True, "report": local_rec, "message": "Report submitted! We will fix it soon."}
+
+def get_issue_reports():
+    cfg = _load_app_config()
+    hist = cfg.get("issue_reports_history")
+    hist = [dict(x) for x in hist if isinstance(x, dict)][:20] if isinstance(hist, list) else []
+    if not hist:
+        return {"success": True, "reports": []}
+    id_tok, _, _ = _firebase_ensure_token()
+    changed = False
+    if id_tok:
+        for rec in hist[:10]:
+            rid = str(rec.get("report_id") or "").strip()
+            if not rec.get("synced") or not re.match(r'^[A-Za-z0-9_-]{12,48}$', rid):
+                continue
+            url = f"{FIREBASE_FIRESTORE_BASE}/issue_reports/{urllib.parse.quote(rid, safe='')}"
+            st, data, _ = _firestore_request("GET", url, id_token=id_tok)
+            if st == 200 and isinstance(data, dict):
+                flds = data.get("fields") or {}
+                new_st = str((flds.get("status") or {}).get("stringValue") or rec.get("status") or "open")
+                new_note = str((flds.get("admin_note") or {}).get("stringValue") or "")
+                if new_st != rec.get("status") or new_note != str(rec.get("admin_note") or ""):
+                    rec["status"] = new_st
+                    rec["admin_note"] = new_note
+                    changed = True
+    if changed:
+        _save_app_config({"issue_reports_history": hist})
+    return {"success": True, "reports": hist}
 
 def get_vip_order_status(order_id=None):
     cfg = _load_app_config()
@@ -34290,15 +34671,29 @@ def _run_offline_download_worker(dl_id):
 
         # ── Fast Multi-Connection Segmented Parallel Range Mode (gentle cap + 429 sequential fallback) ──
         if range_supported and total_bytes >= 2 * 1024 * 1024 and verified_range_urls:
+            # Add pixeldrain.com <-> pixeldrain.dev mirror swap so ISP/rate-limit blocks self-heal
+            pd_swaps = []
+            for vu in list(verified_range_urls):
+                if 'pixeldrain.dev/api/file/' in vu:
+                    alt_pd = vu.replace('pixeldrain.dev/api/file/', 'pixeldrain.com/api/file/')
+                    if alt_pd not in verified_range_urls:
+                        pd_swaps.append(alt_pd)
+                elif 'pixeldrain.com/api/file/' in vu:
+                    alt_pd = vu.replace('pixeldrain.com/api/file/', 'pixeldrain.dev/api/file/')
+                    if alt_pd not in verified_range_urls:
+                        pd_swaps.append(alt_pd)
+            if pd_swaps:
+                verified_range_urls.extend(pd_swaps)
+            only_pixeldrain = all('pixeldrain.' in u.lower() for u in verified_range_urls)
             if total_bytes >= 256 * 1024 * 1024:
                 chunk_size = 4 * 1024 * 1024
-                max_conns = 6
+                max_conns = 2 if only_pixeldrain else 6
             elif total_bytes >= 16 * 1024 * 1024:
                 chunk_size = 2 * 1024 * 1024
-                max_conns = 4
+                max_conns = 2 if only_pixeldrain else 4
             else:
                 chunk_size = 512 * 1024
-                max_conns = 4
+                max_conns = 2 if only_pixeldrain else 4
             done_set = set()
             if os.path.isfile(seg_path):
                 try:

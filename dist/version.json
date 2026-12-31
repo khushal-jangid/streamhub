@@ -1,5 +1,5 @@
 {
-    "version":  "44",
+    "version":  "45",
     "apk_version":  "44",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256":  "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes":  41541695,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/streamhub_app.py",
-    "py_sha256":  "e43e022943632734dd56c1d44f70134b6004b2c6b093cb7af32358fd6b48a852",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v45/streamhub_app.py",
+    "py_sha256":  "a25c726e8cdee001ff21c5067f0583916a8e9f62fc18e031cc9fa980f0be3f48",
     "min_apk_version_code":  90,
-    "notes":  "Turbo Offline AirBeam LAN Share Upgrade! Parallel 4x/6x/8x SocketChannel transfers + zero-copy sendfile() + 4 MB TCP buffers + pre-allocated crash-safe .lan.meta chunk resume. Fixed instant Stop/Cancel (aborts live sockets immediately, cleans partial files on cancel, hides dead Pause button on sender, fixes activeStreams counter race). Added persistent floating live-speed bar when minimized to background, auto-resume into Live Transfer screen with Peak Speed/Streams/ETA, and direct notification tap deep-link. (Full APK update required.)"
+    "notes":  "Fixed Panchayat Season 4 (HTTP 403 &amp; URL bug) & multi-quality web-series episode parser! Fixed pixeldrain/gofile South movie download errors (rate-limit cap + .dev/.com auto-swap + Invalid UUID alive-check fix). Added in-app Report an Issue page (Movie / No Link / Download Error / Quality Missing / Audio-Sub) + Telegram Support (@stramhub) with branded QR."
 }

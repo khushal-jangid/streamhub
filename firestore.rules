@@ -133,6 +133,28 @@ service cloud.firestore {
     //       Admin SDK / Console may set true to revoke)
     //   - started_at: timestamp (required, immutable, must strictly equal request.time)
     //
+    // Collection: issue_reports
+    // Document ID: {reportId} (string matching ^[A-Za-z0-9_-]{12,48}$)
+    // Fields (all required on create, exact schema enforced):
+    //   - report_id: string (required, immutable, must equal reportId)
+    //   - uid: string (required, immutable, must equal request.auth.uid)
+    //   - device_id: string (required, 1..128 chars)
+    //   - movie_title: string (required, 1..180 chars, non-blank after trim)
+    //   - movie_url: string (required, 0..500 chars; empty or http:///https://)
+    //   - issue_type: string (required, one of ['not_playing', 'no_link',
+    //       'download_error', 'quality_missing', 'audio_sub', 'wrong_content',
+    //       'other'])
+    //   - season_ep: string (required, 0..60 chars)
+    //   - details: string (required, 0..500 chars)
+    //   - contact: string (required, 0..120 chars; optional phone or Telegram handle)
+    //   - error_code: string (required, 0..300 chars; optional auto-captured error)
+    //   - app_version: string (required, 0..32 chars)
+    //   - status: string (required, 'open' on create; Admin SDK transitions to
+    //       'in_progress' / 'fixed' / 'closed')
+    //   - admin_note: string | null (required, null on create; set by Admin SDK)
+    //   - created_at: timestamp (required, must equal request.time on create)
+    //   - updated_at: timestamp (required, must equal request.time on create)
+    //
     // Security & Access Model Notes:
     //   - Database: streamhub-vip / (default) Standard edition.
     //   - Auth: Firebase Anonymous Auth enabled (request.auth != null).
@@ -165,6 +187,13 @@ service cloud.firestore {
     //     uid only) and allows `get` by exact `deviceId` so reinstalls with
     //     a new Anonymous Auth UID can check remaining time or expiry. Admin
     //     SDK / Console handles revocation (`revoked = true`).
+    //   - Issue reports: `issue_reports/{reportId}` lets authenticated users
+    //     submit validated bug reports scoped to their auth UID and poll
+    //     (`get`) only their own report (`resource.data.uid ==
+    //     request.auth.uid`). Contains optional contact PII, so `list`,
+    //     `update`, and `delete` are denied to clients; only Admin SDK /
+    //     Service Account (local StreamHubVIPAdmin) lists, updates status,
+    //     and deletes reports.
     //
     // ===============================================================
 
@@ -242,6 +271,12 @@ service cloud.firestore {
     function isValidOrderId(orderId) {
       return orderId is string &&
              orderId.matches('^[A-Za-z0-9_-]{12,48}$');
+    }
+
+    // Validate an issue report ID path segment and field value
+    function isValidReportId(reportId) {
+      return reportId is string &&
+             reportId.matches('^[A-Za-z0-9_-]{12,48}$');
     }
 
     // Validate a 10-digit buyer mobile number
@@ -564,6 +599,71 @@ service cloud.firestore {
              data.started_at == request.time;
     }
 
+    // Validate full schema and initial open state for a new issue_reports doc
+    function isValidIssueReportCreate(data, reportId) {
+      let allowedFields = [
+        'report_id',
+        'uid',
+        'device_id',
+        'movie_title',
+        'movie_url',
+        'issue_type',
+        'season_ep',
+        'details',
+        'contact',
+        'error_code',
+        'app_version',
+        'status',
+        'admin_note',
+        'created_at',
+        'updated_at'
+      ];
+      return isValidReportId(reportId) &&
+             data.keys().hasAll(allowedFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.report_id is string &&
+             data.report_id == reportId &&
+             data.uid is string &&
+             data.uid == request.auth.uid &&
+             isValidDeviceId(data.device_id) &&
+             data.movie_title is string &&
+             data.movie_title.size() >= 1 &&
+             data.movie_title.size() <= 180 &&
+             data.movie_title.trim().size() >= 1 &&
+             data.movie_url is string &&
+             data.movie_url.size() <= 500 &&
+             (data.movie_url.size() == 0 ||
+              data.movie_url.matches('^https://.*') ||
+              data.movie_url.matches('^http://.*')) &&
+             data.issue_type is string &&
+             data.issue_type in [
+               'not_playing',
+               'no_link',
+               'download_error',
+               'quality_missing',
+               'audio_sub',
+               'wrong_content',
+               'other'
+             ] &&
+             data.season_ep is string &&
+             data.season_ep.size() <= 60 &&
+             data.details is string &&
+             data.details.size() <= 500 &&
+             data.contact is string &&
+             data.contact.size() <= 120 &&
+             data.error_code is string &&
+             data.error_code.size() <= 300 &&
+             data.app_version is string &&
+             data.app_version.size() <= 32 &&
+             data.status is string &&
+             data.status == 'open' &&
+             data.admin_note == null &&
+             data.created_at is timestamp &&
+             data.created_at == request.time &&
+             data.updated_at is timestamp &&
+             data.updated_at == request.time;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -642,6 +742,19 @@ service cloud.firestore {
 
       // Clients cannot enumerate, reset, extend, or delete trials;
       // Admin SDK / Console can revoke by setting revoked = true
+      allow list, update, delete: if false;
+    }
+
+    match /issue_reports/{reportId} {
+      // Users may only poll/read their own issue report status by exact reportId
+      allow get: if isValidReportId(reportId) && isDocOwner();
+
+      // Authenticated users may create a valid open report scoped strictly to their auth UID
+      allow create: if isAuthenticated() &&
+                       isValidIssueReportCreate(request.resource.data, reportId);
+
+      // Only Admin SDK / Service Account (local StreamHubVIPAdmin) lists,
+      // updates status, and deletes reports
       allow list, update, delete: if false;
     }
 
