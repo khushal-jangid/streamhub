@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "61"
+APP_VERSION = "62"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -30682,53 +30682,76 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 </script>
-<!-- ═══ StreamHub v61 Desktop PC UI (Bento + IMAX Split-Stage + 10-Tab Settings, NO Reels) + Cloud Watch Sync ═══ -->
+<!-- ═══ StreamHub v62 Desktop PC UI (Bento + IMAX Split-Stage + Full 10-Tab Settings & Native Downloads, NO Reels) + Cloud Watch Sync ═══ -->
 <style id="shDeskStyles">
+html.sh-desk-mode #introSplash,
+html.sh-desk-mode #topNavbar,
+html.sh-desk-mode header.topbar,
+html.sh-desk-mode #homeQuickTabs,
+html.sh-desk-mode #heroSpotlight,
+html.sh-desk-mode main.app-shell,
+html.sh-desk-mode nav.mobile-dock,
 html.sh-desk-mode #dockBtnReels,
 html.sh-desk-mode #reelsPageModal,
-html.sh-desk-mode nav.mobile-dock,
-html.sh-desk-mode header.topbar,
-html.sh-desk-mode main.app-shell { display: none !important; }
-html.sh-desk-mode body { background: #080a10 !important; overflow-x: hidden !important; }
+html.sh-desk-mode #settingsModalOverlay,
+html.sh-desk-mode #playbackPageModal,
+html.sh-desk-mode #audioSubsPageModal,
+html.sh-desk-mode #dlSettingsPageModal,
+html.sh-desk-mode #profilePageModal,
+html.sh-desk-mode #alertsPageModal,
+html.sh-desk-mode #themePageModal,
+html.sh-desk-mode #debridPageModal,
+html.sh-desk-mode #comingSoonPageModal,
+html.sh-desk-mode #appDoctorModal,
+html.sh-desk-mode #vipOrdersPageModal,
+html.sh-desk-mode #toolsPageModal,
+html.sh-desk-mode #lanFloatBar { display: none !important; }
+html.sh-desk-mode body { background: #080a10 !important; overflow-x: hidden !important; margin: 0 !important; padding: 0 !important; }
 html.sh-desk-mode.sh-desk-imax body {
-    background: radial-gradient(700px 480px at 78% 30%, rgba(245,183,66,0.13), transparent 70%), #07080c !important;
+    background: radial-gradient(760px 500px at 78% 28%, rgba(245,183,66,0.14), transparent 72%), #07080c !important;
 }
 #shDeskRoot { display: none; min-height: 100vh; color: #f8fafc; font-family: "Segoe UI", Inter, -apple-system, sans-serif; }
 html.sh-desk-mode #shDeskRoot { display: block; }
 #shDeskSettings { display: none; position: fixed; inset: 0; z-index: 108; background: #090b11; overflow: hidden; }
 #shDeskSettings.open { display: grid; grid-template-columns: 268px 1fr; }
-.shd-shell { max-width: 1520px; margin: 0 auto; padding: 18px 34px 48px; }
+.shd-shell { max-width: 1540px; margin: 0 auto; padding: 18px 34px 54px; }
 .shd-top {
-    display: flex; align-items: center; justify-content: space-between; gap: 20px;
-    padding-bottom: 16px; margin-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,0.06);
+    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    padding-bottom: 15px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.065);
 }
 .shd-brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 1.08rem; letter-spacing: 0.4px; cursor: pointer; flex-shrink: 0; }
 html.sh-desk-imax .shd-brand { color: #f5b742; letter-spacing: 2.2px; }
 .shd-search {
-    flex: 1; max-width: 470px; display: flex; align-items: center; gap: 9px;
-    background: #12151f; border: 1px solid rgba(255,255,255,0.11); border-radius: 999px;
+    flex: 1; max-width: 480px; display: flex; align-items: center; gap: 9px;
+    background: #111520; border: 1px solid rgba(255,255,255,0.11); border-radius: 999px;
     padding: 9px 16px; transition: border-color 0.16s ease;
 }
-.shd-search:focus-within { border-color: rgba(56,189,248,0.55); }
+.shd-search:focus-within { border-color: rgba(56,189,248,0.58); }
 .shd-search input { flex: 1; border: none; outline: none; background: transparent; color: #f8fafc; font-size: 0.88rem; }
 .shd-search input::placeholder { color: #64748b; }
 .shd-nav { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .shd-nav-btn {
     border: 1px solid transparent; background: transparent; color: #cbd5e1;
-    padding: 8px 15px; border-radius: 9px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    padding: 8px 14px; border-radius: 9px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease;
 }
 .shd-nav-btn:hover { color: #fff; background: rgba(255,255,255,0.06); }
-.shd-nav-btn.active { background: rgba(255,255,255,0.11); color: #fff; border-color: rgba(255,255,255,0.12); }
+.shd-nav-btn.active { background: rgba(59,130,246,0.18); color: #fff; border-color: rgba(59,130,246,0.34); }
 html.sh-desk-imax .shd-nav-btn.active { background: transparent; color: #f5b742; border-color: transparent; border-bottom: 2px solid #f5b742; border-radius: 0; }
 .shd-gear {
     width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.14);
-    background: #12151f; color: #e2e8f0; display: grid; place-items: center; cursor: pointer;
+    background: #12151f; color: #e2e8f0; display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
 }
 .shd-gear:hover { background: rgba(255,255,255,0.12); }
-.shd-bento { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; margin-bottom: 24px; }
+.shd-avatar-btn {
+    width: 38px; height: 38px; border-radius: 50%; border: none; cursor: pointer; flex-shrink: 0;
+    background: linear-gradient(135deg,#e50914,#991b1b); color: #fff; font-weight: 900; font-size: 0.92rem;
+    display: grid; place-items: center;
+}
+html.sh-desk-imax .shd-avatar-btn { background: linear-gradient(135deg,#f5b742,#d97706); color: #090a0d; }
+.shd-bento { display: grid; grid-template-columns: 1.58fr 1fr; gap: 18px; margin-bottom: 24px; }
 .shd-hero-bento {
-    position: relative; min-height: 410px; border-radius: 20px; overflow: hidden;
+    position: relative; min-height: 416px; border-radius: 20px; overflow: hidden;
     background: #12151f; border: 1px solid rgba(255,255,255,0.09);
     display: flex; align-items: flex-end;
 }
@@ -30736,23 +30759,25 @@ html.sh-desk-imax .shd-nav-btn.active { background: transparent; color: #f5b742;
 .shd-hero-shade {
     position: absolute; inset: 0;
     background: linear-gradient(90deg, rgba(8,10,16,0.92) 0%, rgba(8,10,16,0.58) 48%, rgba(8,10,16,0.08) 100%),
-                linear-gradient(180deg, rgba(8,10,16,0.08) 40%, rgba(8,10,16,0.92) 100%);
+                linear-gradient(180deg, rgba(8,10,16,0.08) 40%, rgba(8,10,16,0.94) 100%);
 }
-.shd-hero-body { position: relative; z-index: 2; padding: 34px 36px; max-width: 560px; display: flex; flex-direction: column; gap: 11px; }
+.shd-hero-body { position: relative; z-index: 2; padding: 34px 36px; max-width: 580px; display: flex; flex-direction: column; gap: 11px; }
 .shd-hero-title { font-size: clamp(2rem, 3.2vw, 2.9rem); font-weight: 900; line-height: 1.05; letter-spacing: -0.6px; margin: 0; text-transform: uppercase; }
 .shd-hero-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.78rem; color: #cbd5e1; font-weight: 600; }
 .shd-hero-acts { display: flex; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
 .shd-btn {
-    border: none; border-radius: 999px; padding: 10px 22px; font-size: 0.85rem; font-weight: 800;
-    cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+    border: none; border-radius: 999px; padding: 9px 20px; font-size: 0.84rem; font-weight: 800;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: filter 0.14s ease;
 }
+.shd-btn:hover { filter: brightness(1.08); }
 .shd-btn-white { background: #fff; color: #060911; }
 .shd-btn-gold { background: #f5b742; color: #090a0d; }
+.shd-btn-blue { background: #3b82f6; color: #fff; }
 .shd-btn-red { background: #e50914; color: #fff; }
-.shd-btn-ghost { background: rgba(255,255,255,0.09); color: #f8fafc; border: 1px solid rgba(255,255,255,0.16); }
+.shd-btn-ghost { background: rgba(255,255,255,0.085); color: #f8fafc; border: 1px solid rgba(255,255,255,0.16); }
 .shd-side-stack { display: flex; flex-direction: column; gap: 14px; }
 .shd-tile {
-    background: #12151f; border: 1px solid rgba(255,255,255,0.09); border-radius: 18px;
+    background: #111520; border: 1px solid rgba(255,255,255,0.09); border-radius: 18px;
     padding: 18px 20px; display: flex; flex-direction: column; gap: 11px;
 }
 .shd-tile-h { font-size: 0.9rem; font-weight: 800; color: #f1f5f9; display: flex; justify-content: space-between; align-items: center; }
@@ -30767,18 +30792,19 @@ html.sh-desk-imax .shd-nav-btn.active { background: transparent; color: #f5b742;
 .shd-genre-pill:hover { background: rgba(255,255,255,0.14); }
 .shd-status-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; margin-right: 6px; }
 .shd-imax-split { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 40px; align-items: center; min-height: 440px; margin-bottom: 26px; }
-.shd-imax-kicker { font-size: 0.72rem; letter-spacing: 2.2px; color: #f5b742; font-weight: 800; text-transform: uppercase; }
+.shd-imax-kicker { font-size: 0.74rem; letter-spacing: 2.2px; color: #f5b742; font-weight: 800; text-transform: uppercase; }
 .shd-imax-title { font-family: Georgia, "Times New Roman", serif; font-size: clamp(2.6rem, 4.2vw, 3.8rem); line-height: 1.02; margin: 12px 0 14px; }
 .shd-imax-stage {
     height: 425px; border-radius: 22px; overflow: hidden; border: 1px solid rgba(245,183,66,0.28);
     box-shadow: 0 28px 70px rgba(0,0,0,0.68); background: #111520; position: relative;
 }
 .shd-imax-stage img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
-.shd-sec-head { display: flex; justify-content: space-between; align-items: center; margin: 20px 0 12px; }
-.shd-sec-head h3 { font-size: 1.05rem; font-weight: 800; margin: 0; }
+.shd-sec-head { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 12px; }
+.shd-sec-head h3 { font-size: 1.06rem; font-weight: 800; margin: 0; }
 .shd-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 15px; }
+.shd-grid.compact { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
 .shd-card {
-    background: #12151f; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px;
+    background: #111520; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px;
     overflow: hidden; cursor: pointer; transition: transform 0.16s ease, border-color 0.16s ease;
     position: relative;
 }
@@ -30803,33 +30829,35 @@ html.sh-desk-imax .shd-nav-btn.active { background: transparent; color: #f5b742;
 }
 .shd-set-nav:hover { color: #fff; background: rgba(255,255,255,0.05); }
 .shd-set-nav.active { background: rgba(229,9,20,0.14); color: #fff; border-color: rgba(229,9,20,0.34); }
-.shd-set-pane { padding: 30px 44px 48px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
-.shd-set-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; }
+.shd-set-pane { padding: 30px 44px 52px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.shd-set-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; gap: 14px; }
 .shd-set-head h1 { font-size: 1.75rem; font-weight: 800; margin: 0; }
-.shd-set-head p { font-size: 0.82rem; color: #94a3b8; margin: 4px 0 0; }
+.shd-set-head p { font-size: 0.83rem; color: #94a3b8; margin: 4px 0 0; }
 .shd-scard { background: #111520; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .shd-scard-h { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #94a3b8; }
 .shd-srow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.055); }
 .shd-srow:last-child { border-bottom: none; padding-bottom: 0; }
 .shd-srow b { display: block; font-size: 0.88rem; }
-.shd-srow small { display: block; font-size: 0.74rem; color: #94a3b8; margin-top: 2px; }
+.shd-srow small { display: block; font-size: 0.75rem; color: #94a3b8; margin-top: 2px; }
 .shd-sg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .shd-sg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .shd-pill { padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.12); color: #e2e8f0; display: inline-flex; align-items: center; gap: 4px; }
 .shd-pill.gold { background: rgba(245,183,66,0.18); border-color: rgba(245,183,66,0.38); color: #fcd34d; }
 .shd-pill.green { background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.36); color: #86efac; }
+.shd-pill.blue { background: rgba(59,130,246,0.18); border-color: rgba(59,130,246,0.38); color: #93c5fd; }
 .shd-pill.red { background: rgba(229,9,20,0.2); border-color: rgba(229,9,20,0.45); color: #fca5a5; }
 .shd-seg { display: flex; gap: 5px; background: #0b0e16; border: 1px solid rgba(255,255,255,0.1); padding: 4px; border-radius: 10px; flex-wrap: wrap; }
 .shd-seg button { border: none; background: transparent; color: #94a3b8; padding: 6px 12px; border-radius: 7px; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
 .shd-seg button.active { background: #e50914; color: #fff; }
-.shd-inp { background: #0b0e16; border: 1px solid rgba(255,255,255,0.14); color: #f8fafc; border-radius: 10px; padding: 9px 12px; font-size: 0.82rem; width: 100%; }
+.shd-inp, .shd-sel { background: #0b0e16; border: 1px solid rgba(255,255,255,0.14); color: #f8fafc; border-radius: 10px; padding: 9px 12px; font-size: 0.82rem; width: 100%; }
 .shd-prog { height: 8px; border-radius: 999px; background: #1d2433; overflow: hidden; }
 .shd-prog i { display: block; height: 100%; background: linear-gradient(90deg, #e50914, #f59e0b); }
 .shd-tog { width: 44px; height: 24px; border-radius: 999px; background: #273043; border: none; position: relative; cursor: pointer; flex-shrink: 0; }
 .shd-tog::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #cbd5e1; top: 3px; left: 3px; transition: left 0.16s ease; }
 .shd-tog.on { background: #e50914; }
 .shd-tog.on::after { left: 23px; background: #fff; }
-@media (max-width: 1180px) { .shd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .shd-bento { grid-template-columns: 1fr; } .shd-imax-split { grid-template-columns: 1fr; } }
+.shd-dl-row { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: #111520; border: 1px solid rgba(255,255,255,0.08); }
+@media (max-width: 1180px) { .shd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .shd-bento { grid-template-columns: 1fr; } .shd-imax-split { grid-template-columns: 1fr; } .shd-sg3 { grid-template-columns: 1fr 1fr; } }
 </style>
 
 <div id="shDeskRoot" aria-label="StreamHub Desktop">
@@ -30848,10 +30876,14 @@ html.sh-desk-imax .shd-nav-btn.active { background: transparent; color: #f5b742;
         <button type="button" class="shd-nav-btn" data-dtab="movies" onclick="shDeskSetTab('movies')">Movies</button>
         <button type="button" class="shd-nav-btn" data-dtab="series" onclick="shDeskSetTab('series')">Web Series</button>
         <button type="button" class="shd-nav-btn" data-dtab="4k" onclick="shDeskSetTab('4k')">4K Vault</button>
-        <button type="button" class="shd-nav-btn" data-dtab="downloads" onclick="openDownloadsModal()">Downloads</button>
+        <button type="button" class="shd-nav-btn" data-dtab="downloads" onclick="shDeskSetTab('downloads')">Downloads</button>
+        <button type="button" class="shd-gear" onclick="shDeskOpenSettings('alerts')" title="Alerts & TV Cast" aria-label="Alerts">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
         <button type="button" class="shd-gear" onclick="shDeskOpenSettings('overview')" title="Settings" aria-label="Settings">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
+        <button type="button" class="shd-avatar-btn" id="shDeskAvatarBtn" onclick="shDeskOpenSettings('profiles')" title="Profile & Sync">K</button>
       </nav>
     </div>
     <div id="shDeskContent"><div style="padding:80px;text-align:center;color:#94a3b8;">Loading StreamHub Desktop…</div></div>
@@ -30862,42 +30894,59 @@ html.sh-desk-imax .shd-nav-btn.active { background: transparent; color: #f5b742;
   <aside class="shd-set-side">
     <button type="button" class="shd-set-back" onclick="shDeskCloseSettings()">&larr; Back to Home</button>
     <div style="font-size:0.72rem;letter-spacing:0.9px;text-transform:uppercase;color:#64748b;padding:6px 12px;font-weight:700;">Settings</div>
-    <button type="button" class="shd-set-nav active" data-stab="overview" onclick="shDeskRenderSettingsTab('overview')">Overview</button>
-    <button type="button" class="shd-set-nav" data-stab="playback" onclick="shDeskRenderSettingsTab('playback')">Playback &amp; Quality</button>
-    <button type="button" class="shd-set-nav" data-stab="audio" onclick="shDeskRenderSettingsTab('audio')">Audio &amp; Subtitles</button>
-    <button type="button" class="shd-set-nav" data-stab="downloads" onclick="shDeskRenderSettingsTab('downloads')">Downloads &amp; Storage</button>
-    <button type="button" class="shd-set-nav" data-stab="profiles" onclick="shDeskRenderSettingsTab('profiles')">Profiles, PIN &amp; Sync</button>
-    <button type="button" class="shd-set-nav" data-stab="vip" onclick="shDeskRenderSettingsTab('vip')">VIP &amp; Billing</button>
-    <button type="button" class="shd-set-nav" data-stab="alerts" onclick="shDeskRenderSettingsTab('alerts')">Alerts &amp; TV Cast</button>
-    <button type="button" class="shd-set-nav" data-stab="themes" onclick="shDeskRenderSettingsTab('themes')">Appearance</button>
-    <button type="button" class="shd-set-nav" data-stab="debrid" onclick="shDeskRenderSettingsTab('debrid')">Debrid Cloud</button>
-    <button type="button" class="shd-set-nav" data-stab="doctor" onclick="shDeskRenderSettingsTab('doctor')">Doctor &amp; Updates</button>
+    <button type="button" class="shd-set-nav active" data-stab="overview" onclick="shDeskOpenSettings('overview')">Overview</button>
+    <button type="button" class="shd-set-nav" data-stab="playback" onclick="shDeskOpenSettings('playback')">Playback &amp; Quality</button>
+    <button type="button" class="shd-set-nav" data-stab="audio" onclick="shDeskOpenSettings('audio')">Audio &amp; Subtitles</button>
+    <button type="button" class="shd-set-nav" data-stab="downloads" onclick="shDeskOpenSettings('downloads')">Downloads &amp; Storage</button>
+    <button type="button" class="shd-set-nav" data-stab="profiles" onclick="shDeskOpenSettings('profiles')">Profiles, PIN &amp; Sync</button>
+    <button type="button" class="shd-set-nav" data-stab="vip" onclick="shDeskOpenSettings('vip')">VIP &amp; Billing</button>
+    <button type="button" class="shd-set-nav" data-stab="alerts" onclick="shDeskOpenSettings('alerts')">Alerts &amp; TV Cast</button>
+    <button type="button" class="shd-set-nav" data-stab="themes" onclick="shDeskOpenSettings('themes')">Appearance</button>
+    <button type="button" class="shd-set-nav" data-stab="debrid" onclick="shDeskOpenSettings('debrid')">Debrid Cloud</button>
+    <button type="button" class="shd-set-nav" data-stab="doctor" onclick="shDeskOpenSettings('doctor')">Doctor &amp; Updates</button>
     <div style="flex:1;"></div>
     <div style="padding:11px 12px;border-radius:11px;background:#121723;border:1px solid rgba(255,255,255,0.08);font-size:0.75rem;color:#94a3b8;">
-      <b style="color:#fff;">Windows Desktop Build</b><div style="margin-top:2px;">v61 &bull; libVLC &bull; No Reels</div>
+      <b style="color:#fff;">Windows Desktop Build</b><div style="margin-top:2px;">v62 &bull; libVLC &bull; No Reels</div>
     </div>
   </aside>
   <main class="shd-set-pane" id="shDeskSetPane"></main>
 </div>
 
 <script>
-// ── StreamHub v61 Desktop Mode + Cross-Device Cloud Watch Sync ──
+// ── StreamHub v62 Desktop Mode (Full 10-Tab Settings + Native Downloads + Bento/IMAX, NO Reels) + Cloud Watch Sync ──
 let _shDeskTab = 'home';
+let _shDeskSetTab = 'overview';
 let _shDeskHomeStyle = 'bento';
+let _shDeskDensity = 'normal';
+let _shDeskShowImdb = true;
 try {
     const hs = localStorage.getItem('sh_desk_home_style');
     if (hs === 'bento' || hs === 'imax') _shDeskHomeStyle = hs;
+    const dn = localStorage.getItem('sh_desk_density');
+    if (dn === 'compact' || dn === 'normal') _shDeskDensity = dn;
+    if (localStorage.getItem('sh_desk_imdb') === '0') _shDeskShowImdb = false;
 } catch (e) {}
 let _shDeskHub = null;
 let _shDeskProgress = {};
+let _shDeskSettingsData = null;
+let _shDeskDownloads = null;
+let _shDeskDebrid = null;
+let _shDeskTv = null;
+let _shDeskDoctor = null;
+let _shDeskUpdate = null;
+let _shDeskComingSoon = null;
+let _shDeskVip = null;
+let _shDeskCacheInfo = null;
+let _shDeskSpeedMsg = '';
 let _shDeskSyncState = { linked: false, mode: 'unlinked', display_id: '', last_status: 'idle', last_error: '' };
 let _shDeskItems = [];
 
 function _isDesktopShellEligible() {
     try {
         if (typeof isAndroidApp === 'function' && isAndroidApp()) return false;
+        if (typeof isMobileDevice === 'function' && isMobileDevice()) return false;
     } catch (e) {}
-    return window.innerWidth >= 900;
+    return window.innerWidth >= 720;
 }
 function _syncDesktopShellClass() {
     const on = _isDesktopShellEligible();
@@ -30905,6 +30954,10 @@ function _syncDesktopShellClass() {
     document.documentElement.classList.toggle('sh-desk-imax', on && _shDeskHomeStyle === 'imax');
     const bt = document.getElementById('shDeskBrandTxt');
     if (bt) bt.textContent = (_shDeskHomeStyle === 'imax') ? 'STREAMHUB' : 'StreamHub';
+    if (on) {
+        const sp = document.getElementById('introSplash');
+        if (sp) sp.style.display = 'none';
+    }
     return on;
 }
 function _shdEsc(s) {
@@ -30915,6 +30968,21 @@ function _shdFmtSec(sec) {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
     return h > 0 ? `${h}h ${m}m` : `${m}:${String(r).padStart(2,'0')}`;
 }
+function _shdFmtBytes(b) {
+    const n = Number(b || 0);
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    return Math.round(n / 1024) + ' KB';
+}
+function _shdCfg() {
+    return _shDeskSettingsData || (typeof userSettingsState === 'object' && userSettingsState) || {};
+}
+function _shdSyncAvatar() {
+    const cfg = _shdCfg();
+    const nm = (cfg.profile && cfg.profile.name) || 'K';
+    const av = document.getElementById('shDeskAvatarBtn');
+    if (av) av.textContent = String(nm).trim().charAt(0).toUpperCase() || 'K';
+}
 function shDeskSetHomeStyle(style) {
     _shDeskHomeStyle = (style === 'imax') ? 'imax' : 'bento';
     try { localStorage.setItem('sh_desk_home_style', _shDeskHomeStyle); } catch (e) {}
@@ -30922,6 +30990,18 @@ function shDeskSetHomeStyle(style) {
     shDeskRenderView();
     if (document.getElementById('shDeskSettings')?.classList.contains('open')) shDeskRenderSettingsTab('themes');
     showToast(_shDeskHomeStyle === 'imax' ? 'IMAX Split-Stage active' : 'Modern Bento active', 'ok');
+}
+function shDeskSetDensity(d) {
+    _shDeskDensity = (d === 'compact') ? 'compact' : 'normal';
+    try { localStorage.setItem('sh_desk_density', _shDeskDensity); } catch (e) {}
+    shDeskRenderView();
+    shDeskRenderSettingsTab('themes');
+}
+function shDeskToggleImdb() {
+    _shDeskShowImdb = !_shDeskShowImdb;
+    try { localStorage.setItem('sh_desk_imdb', _shDeskShowImdb ? '1' : '0'); } catch (e) {}
+    shDeskRenderView();
+    shDeskRenderSettingsTab('themes');
 }
 function shDeskOpenItem(idx) {
     const it = _shDeskItems[idx];
@@ -30935,26 +31015,68 @@ function shDeskResumeProgress(key) {
 function shDeskSetTab(tab) {
     _shDeskTab = tab || 'home';
     document.querySelectorAll('#shDeskRoot .shd-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.dtab === _shDeskTab));
-    shDeskRenderView();
+    if (_shDeskTab === 'downloads') {
+        shDeskLoadDownloads().then(() => shDeskRenderView());
+    } else {
+        shDeskRenderView();
+    }
 }
 function _shdCardGridHtml(list, limit) {
     const arr = (list || []).slice(0, limit || 18);
     if (!arr.length) return '<div style="color:#94a3b8;padding:24px 0;">No titles found.</div>';
-    return '<div class="shd-grid">' + arr.map(it => {
+    const cls = _shDeskDensity === 'compact' ? 'shd-grid compact' : 'shd-grid';
+    return `<div class="${cls}">` + arr.map(it => {
         const i = _shDeskItems.length;
         _shDeskItems.push(it);
         const title = _shdEsc(cleanDisplayTitle(it.title || 'Untitled'));
         const img = _shdEsc(it.thumbnail || '');
         const tag = _shdEsc(it.card_tag || (it.is_series ? 'SERIES' : 'HD'));
-        const rt = (ratingsMap && it.permalink && ratingsMap[it.permalink] && ratingsMap[it.permalink].rating)
+        const rt = (_shDeskShowImdb && typeof ratingsMap === 'object' && ratingsMap && it.permalink && ratingsMap[it.permalink] && ratingsMap[it.permalink].rating)
             ? `★ ${Number(ratingsMap[it.permalink].rating).toFixed(1)}` : tag;
         return `<div class="shd-card" onclick="shDeskOpenItem(${i})"><img src="${img}" alt="${title}" loading="lazy"><div class="shd-card-foot"><div class="shd-card-t">${title}</div><div class="shd-card-m"><span>${tag}</span><span style="color:#fcd34d;font-weight:700;">${_shdEsc(rt)}</span></div></div></div>`;
     }).join('') + '</div>';
+}
+function shDeskRenderDownloadsMain() {
+    const dl = _shDeskDownloads || { items: [], storage: {}, prefs: {} };
+    const items = dl.items || [];
+    const st = dl.storage || {};
+    const usedBytes = Number(st.used_bytes || 0);
+    const limitGb = Number((dl.prefs && dl.prefs.storage_limit_gb) ?? 32);
+    const pct = limitGb > 0 ? Math.min(100, (usedBytes / (limitGb * 1073741824)) * 100) : 0;
+    const rows = items.length ? items.map(it => {
+        const id = _shdEsc(it.id || '');
+        const tit = _shdEsc(cleanDisplayTitle(it.title || 'Download'));
+        const p = Math.min(100, Math.round(Number(it.progress || (it.status === 'completed' ? 100 : 0))));
+        const status = _shdEsc(String(it.status || 'queued').toUpperCase());
+        const sz = _shdFmtBytes(it.downloaded_bytes || it.size_bytes || 0);
+        return `<div class="shd-dl-row">` +
+            (it.thumbnail ? `<img src="${_shdEsc(it.thumbnail)}" style="width:52px;height:74px;border-radius:8px;object-fit:cover;">` : `<div style="width:52px;height:74px;border-radius:8px;background:#1a2234;"></div>`) +
+            `<div style="flex:1;min-width:0;"><b style="font-size:0.94rem;">${tit}</b><div style="font-size:0.75rem;color:#94a3b8;margin:4px 0;">${status} &bull; ${sz} &bull; ${_shdEsc(it.quality || 'HD')}</div><div class="shd-prog"><i style="width:${p}%"></i></div></div>` +
+            `<div style="display:flex;gap:8px;">` +
+              (it.status === 'completed' ? `<button type="button" class="shd-btn shd-btn-blue" onclick="window.open('/api/offline_stream?id=${encodeURIComponent(it.id || '')}','_blank')">&#9654; Play</button>` : '') +
+              `<button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskDlAction('${id}','delete')">Delete</button>` +
+            `</div></div>`;
+    }).join('') : `<div class="shd-scard" style="text-align:center;padding:42px;color:#94a3b8;"><b style="color:#fff;font-size:1rem;">No offline downloads yet</b><span>Open any movie or series and click Download to watch offline.</span></div>`;
+    return `<div class="shd-sec-head"><h3>Offline Downloads (${items.length})</h3><div style="display:flex;gap:8px;"><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('downloads')">Storage Settings</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskLoadDownloads().then(shDeskRenderView)">↻ Refresh</button></div></div>` +
+        `<div class="shd-scard" style="margin-bottom:16px;"><div class="shd-srow" style="padding-top:0;"><div><b>Used: ${_shdFmtBytes(usedBytes)}</b><small>Quota: ${limitGb > 0 ? limitGb + ' GB' : 'Unlimited'}</small></div><span class="shd-pill">${Math.round(pct)}%</span></div><div class="shd-prog"><i style="width:${pct}%"></i></div></div>` +
+        `<div style="display:flex;flex-direction:column;gap:12px;">${rows}</div>`;
+}
+async function shDeskDlAction(id, action) {
+    try {
+        await fetch('/api/downloads/action', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ id, action }) });
+        await shDeskLoadDownloads();
+        shDeskRenderView();
+        showToast('Download updated', 'ok');
+    } catch (e) { showToast('Action failed', 'err'); }
 }
 function shDeskRenderView() {
     if (!_isDesktopShellEligible()) return;
     const host = document.getElementById('shDeskContent');
     if (!host) return;
+    if (_shDeskTab === 'downloads') {
+        host.innerHTML = shDeskRenderDownloadsMain();
+        return;
+    }
     if (!_shDeskHub) {
         host.innerHTML = '<div style="padding:70px;text-align:center;color:#94a3b8;">Loading catalog…</div>';
         return;
@@ -30964,8 +31086,8 @@ function shDeskRenderView() {
     const k4 = latest.filter(x => /4k|2160p|uhd|ds4k/i.test(`${x.title||''} ${x.badges||''} ${x.card_tag||''}`));
     const series = _shDeskHub.web_series || [];
     if (_shDeskTab === 'movies') {
-        host.innerHTML = `<div class="shd-sec-head"><h3>Popular Movies</h3><span class="shd-pill">${(_shDeskHub.bollywood||[]).length + (_shDeskHub.hollywood||[]).length} Titles</span></div>` +
-            _shdCardGridHtml((_shDeskHub.bollywood||[]).concat(_shDeskHub.hollywood||[], _shDeskHub.south_hindi||[]), 24);
+        const movs = (_shDeskHub.bollywood||[]).concat(_shDeskHub.hollywood||[], _shDeskHub.south_hindi||[]);
+        host.innerHTML = `<div class="shd-sec-head"><h3>Popular Movies</h3><span class="shd-pill">${movs.length} Titles</span></div>` + _shdCardGridHtml(movs, 28);
         return;
     }
     if (_shDeskTab === 'series') {
@@ -30995,7 +31117,7 @@ function shDeskRenderView() {
                 `<h1 class="shd-imax-title">${heroTitle}</h1>` +
                 `<div class="shd-hero-meta" style="margin-bottom:16px;"><span class="shd-pill gold">${_shdEsc(hero.card_tag || '4K HDR')}</span><span>${_shdEsc(hero.badges || 'HD / 4K Multi-Audio')}</span>${syncBadge}</div>` +
                 `<p style="color:#cbd5e1;font-size:0.94rem;line-height:1.6;max-width:520px;margin:0 0 20px;">Stream directly in ultra-sharp 4K HDR with cross-device resume sync between Phone &amp; Windows PC.</p>` +
-                `<div class="shd-hero-acts"><button type="button" class="shd-btn shd-btn-gold" onclick="shDeskOpenItem(${heroIdx})">&#9654; Play Movie</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSetHomeStyle('bento')">Switch to Bento</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Cloud Sync</button></div>` +
+                `<div class="shd-hero-acts"><button type="button" class="shd-btn shd-btn-gold" onclick="shDeskOpenItem(${heroIdx})">&#9654; Play Movie</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSetHomeStyle('bento')">Bento View</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Cloud Sync</button></div>` +
               `</div>` +
               `<div class="shd-imax-stage">${heroImg ? `<img src="${heroImg}" alt="${heroTitle}">` : ''}</div>` +
             `</div>` +
@@ -31005,7 +31127,7 @@ function shDeskRenderView() {
     }
 
     const cwHtml = cwTop
-        ? `<div class="shd-cw-mini" onclick="shDeskResumeProgress('${_shdEsc(cwTop.key)}')"><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:0.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_shdEsc(cwTop.title)}</div><div style="font-size:0.74rem;color:#94a3b8;margin-top:2px;">Paused at ${_shdFmtSec(cwTop.position_sec)}${cwTop.ep_label ? ' • ' + _shdEsc(cwTop.ep_label) : ''}</div><div class="shd-cw-prog"><i style="width:${Math.min(100, Number(cwTop.pct||0))}%"></i></div></div><button type="button" class="shd-btn shd-btn-white" style="padding:7px 14px;font-size:0.76rem;">&#9654; Resume</button></div>`
+        ? `<div class="shd-cw-mini" onclick="shDeskResumeProgress('${_shdEsc(cwTop.key)}')"><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:0.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_shdEsc(cwTop.title)}</div><div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;">Paused at ${_shdFmtSec(cwTop.position_sec)}${cwTop.ep_label ? ' • ' + _shdEsc(cwTop.ep_label) : ''}</div><div class="shd-cw-prog"><i style="width:${Math.min(100, Number(cwTop.pct||0))}%"></i></div></div><button type="button" class="shd-btn shd-btn-white" style="padding:7px 14px;font-size:0.76rem;">&#9654; Resume</button></div>`
         : `<div style="font-size:0.8rem;color:#94a3b8;">Start any movie on Phone or PC — resume right where you paused.</div>`;
 
     host.innerHTML =
@@ -31018,11 +31140,11 @@ function shDeskRenderView() {
             `</div>` +
           `</div>` +
           `<div class="shd-side-stack">` +
-            `<div class="shd-tile"><div class="shd-tile-h"><span>Continue Watching</span><span style="font-size:0.72rem;color:#7dd3fc;cursor:pointer;" onclick="shDeskSyncNow(true)">↻ Sync</span></div>${cwHtml}</div>` +
+            `<div class="shd-tile"><div class="shd-tile-h"><span>Continue Watching</span><span style="font-size:0.75rem;color:#7dd3fc;cursor:pointer;" onclick="shDeskSyncNow(true)">↻ Sync</span></div>${cwHtml}</div>` +
             `<div class="shd-tile"><div class="shd-tile-h">Quick Genres</div><div class="shd-genres">` +
               ['Action','Thriller','Sci-Fi','Hindi','South','4K'].map(g => `<button type="button" class="shd-genre-pill" onclick="shDeskRunSearch('${g}')">${g}</button>`).join('') +
             `</div></div>` +
-            `<div class="shd-tile"><div class="shd-tile-h"><span>Network &amp; Engine</span>${syncBadge}</div><div style="font-size:0.8rem;color:#cbd5e1;"><span class="shd-status-dot"></span>libVLC Ready &bull; 4K OK &bull; Desktop v61</div></div>` +
+            `<div class="shd-tile"><div class="shd-tile-h"><span>Network &amp; Engine</span>${syncBadge}</div><div style="font-size:0.8rem;color:#cbd5e1;"><span class="shd-status-dot"></span>libVLC Ready &bull; 4K OK &bull; Desktop v62</div></div>` +
           `</div>` +
         `</div>` +
         `<div class="shd-sec-head"><h3>Fresh 4K Releases</h3><span style="font-size:0.78rem;color:#7dd3fc;cursor:pointer;" onclick="shDeskSetTab('4k')">See All &rsaquo;</span></div>` +
@@ -31046,17 +31168,24 @@ async function shDeskRunSearch(q) {
         host.innerHTML = `<div style="padding:50px;text-align:center;color:#fca5a5;">Search failed.</div>`;
     }
 }
+async function shDeskLoadDownloads() {
+    try { _shDeskDownloads = await fetch('/api/downloads').then(r => r.json()); } catch (e) {}
+}
 async function shDeskLoadData(pullCloud) {
     if (!_isDesktopShellEligible()) return;
     try {
-        const [hubR, progR, syncR] = await Promise.all([
+        const [hubR, progR, syncR, setR, vipR] = await Promise.all([
             fetch('/api/home_hub').then(r => r.json()).catch(() => null),
             fetch('/api/progress').then(r => r.json()).catch(() => null),
             fetch('/api/watch_sync' + (pullCloud ? '?pull=1' : '')).then(r => r.json()).catch(() => null),
+            fetch('/api/settings').then(r => r.json()).catch(() => null),
+            fetch('/api/vip/status').then(r => r.json()).catch(() => null),
         ]);
         if (hubR) _shDeskHub = hubR;
         if (progR && progR.items) _shDeskProgress = progR.items;
         if (syncR) _shDeskSyncState = syncR;
+        if (setR) { _shDeskSettingsData = setR; if (typeof userSettingsState === 'object') userSettingsState = setR; _shdSyncAvatar(); }
+        if (vipR) _shDeskVip = vipR;
         shDeskRenderView();
         if (pullCloud) {
             const p2 = await fetch('/api/progress').then(r => r.json()).catch(() => null);
@@ -31072,8 +31201,9 @@ async function shDeskSyncNow(showToastMsg) {
         const p2 = await fetch('/api/progress').then(x => x.json()).catch(() => null);
         if (p2 && p2.items) _shDeskProgress = p2.items;
         shDeskRenderView();
+        if (document.getElementById('shDeskSettings')?.classList.contains('open')) shDeskRenderSettingsTab(_shDeskSetTab);
         _renderMobSyncUi(d);
-        if (showToastMsg) showToast(d && d.synced ? `Synced ${d.items_count || 0} movies!` : (d.error || 'Sync not linked'), d && d.synced ? 'ok' : 'err');
+        if (showToastMsg) showToast(d && d.synced ? `Synced ${d.items_count || 0} movies!` : (d.error || d.last_error || 'Sync not linked'), d && d.synced ? 'ok' : 'err');
         return d;
     } catch (e) {
         if (showToastMsg) showToast('Sync failed', 'err');
@@ -31112,134 +31242,348 @@ async function shDeskSaveSyncFromSettings() {
     shDeskRenderSettingsTab('profiles');
     showToast(d.synced ? `Synced ${d.items_count || 0} items!` : (d.error || 'Saved'), d.synced ? 'ok' : 'err');
 }
+async function shDeskSavePref(patch, rerenderTab) {
+    try {
+        const res = await fetch('/api/settings', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(patch) }).then(r => r.json());
+        if (res && typeof res === 'object') {
+            _shDeskSettingsData = res;
+            if (typeof userSettingsState === 'object') userSettingsState = res;
+            _shdSyncAvatar();
+        }
+        if (rerenderTab) shDeskRenderSettingsTab(rerenderTab);
+        showToast('Saved', 'ok');
+    } catch (e) { showToast('Save failed', 'err'); }
+}
+async function shDeskLoadTabData(tab) {
+    if (tab === 'overview' || tab === 'downloads') {
+        const [setR, dlR, caR, vipR] = await Promise.all([
+            fetch('/api/settings').then(r => r.json()).catch(() => null),
+            fetch('/api/downloads').then(r => r.json()).catch(() => null),
+            fetch('/api/diagnostics/cache').then(r => r.json()).catch(() => null),
+            fetch('/api/vip/status').then(r => r.json()).catch(() => null),
+        ]);
+        if (setR) _shDeskSettingsData = setR;
+        if (dlR) _shDeskDownloads = dlR;
+        if (caR) _shDeskCacheInfo = caR;
+        if (vipR) _shDeskVip = vipR;
+    } else if (tab === 'vip') {
+        const vipR = await fetch('/api/vip/status').then(r => r.json()).catch(() => null);
+        if (vipR) _shDeskVip = vipR;
+    } else if (tab === 'alerts') {
+        const tvR = await fetch('/api/tv_app/status').then(r => r.json()).catch(() => null);
+        if (tvR) _shDeskTv = tvR;
+    } else if (tab === 'debrid') {
+        const dR = await fetch('/api/debrid/status').then(r => r.json()).catch(() => null);
+        if (dR && dR.debrid) _shDeskDebrid = dR.debrid;
+    } else if (tab === 'doctor') {
+        const [docR, updR, csR] = await Promise.all([
+            fetch('/api/doctor/scan').then(r => r.json()).catch(() => null),
+            fetch('/api/check_update?_t=' + Date.now()).then(r => r.json()).catch(() => null),
+            fetch('/api/coming_soon').then(r => r.json()).catch(() => null),
+        ]);
+        if (docR) _shDeskDoctor = docR;
+        if (updR) _shDeskUpdate = updR;
+        if (csR) _shDeskComingSoon = csR;
+    }
+    if (_shDeskSetTab === tab && document.getElementById('shDeskSettings')?.classList.contains('open')) {
+        shDeskRenderSettingsTab(tab);
+    }
+}
 function shDeskOpenSettings(tab) {
     const ov = document.getElementById('shDeskSettings');
     if (!ov) return;
+    _shDeskSetTab = tab || 'overview';
     ov.classList.add('open');
-    shDeskRenderSettingsTab(tab || 'overview');
+    shDeskRenderSettingsTab(_shDeskSetTab);
+    shDeskLoadTabData(_shDeskSetTab);
 }
 function shDeskCloseSettings() {
     const ov = document.getElementById('shDeskSettings');
     if (ov) ov.classList.remove('open');
     shDeskRenderView();
 }
-async function shDeskSavePref(patch) {
-    try {
-        await fetch('/api/settings', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(patch) });
-        if (typeof userSettingsState === 'object' && userSettingsState) Object.assign(userSettingsState, patch);
-        showToast('Saved', 'ok');
-    } catch (e) { showToast('Save failed', 'err'); }
+async function shDeskActivateVipKey() {
+    const k = (document.getElementById('shdVipKeyInp')?.value || '').trim();
+    if (!k) { showToast('Enter VIP key', 'err'); return; }
+    const d = await fetch('/api/vip/activate', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ key: k }) }).then(r => r.json());
+    showToast(d.success ? 'VIP Activated!' : (d.error || 'Invalid key'), d.success ? 'ok' : 'err');
+    await shDeskLoadTabData('vip');
+}
+async function shDeskDeactivateVip() {
+    await fetch('/api/vip/deactivate', { method: 'POST' });
+    showToast('Key deactivated on this PC', 'ok');
+    await shDeskLoadTabData('vip');
+}
+async function shDeskSaveDebrid() {
+    const provider = document.getElementById('shdDebridProv')?.value || 'realdebrid';
+    const api_key = (document.getElementById('shdDebridKey')?.value || '').trim();
+    if (!api_key) { showToast('Enter API key', 'err'); return; }
+    const d = await fetch('/api/debrid/test', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ provider, api_key }) }).then(r => r.json());
+    showToast(d.success ? 'Debrid connected!' : (d.error || 'Verification failed'), d.success ? 'ok' : 'err');
+    await shDeskLoadTabData('debrid');
+}
+async function shDeskClearDebrid() {
+    await fetch('/api/debrid/clear', { method: 'POST' });
+    showToast('Debrid disconnected', 'ok');
+    await shDeskLoadTabData('debrid');
+}
+async function shDeskTvToggle(start) {
+    const d = await fetch(start ? '/api/tv_app/start' : '/api/tv_app/stop', { method: 'POST' }).then(r => r.json());
+    _shDeskTv = d;
+    showToast(start ? (d.success ? 'TV Server started!' : (d.error || 'Failed')) : 'TV Server stopped', d.success ? 'ok' : 'err');
+    shDeskRenderSettingsTab('alerts');
+}
+async function shDeskRunSpeedtest() {
+    _shDeskSpeedMsg = 'Testing…';
+    shDeskRenderSettingsTab('doctor');
+    const d = await fetch('/api/diagnostics/speedtest').then(r => r.json()).catch(() => ({}));
+    _shDeskSpeedMsg = d.mbps ? `${Number(d.mbps).toFixed(1)} Mbps • ${d.rating || 'OK'}` : (d.error || 'Done');
+    shDeskRenderSettingsTab('doctor');
+}
+async function shDeskDoctorFix() {
+    const d = await fetch('/api/doctor/fix', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ action: 'fix_all' }) }).then(r => r.json()).catch(() => ({}));
+    showToast(d.success ? 'Auto-fix completed!' : 'Check logs', d.success ? 'ok' : 'err');
+    await shDeskLoadTabData('doctor');
 }
 function shDeskRenderSettingsTab(tab) {
     const pane = document.getElementById('shDeskSetPane');
     if (!pane) return;
+    _shDeskSetTab = tab;
     document.querySelectorAll('#shDeskSettings .shd-set-nav').forEach(b => b.classList.toggle('active', b.dataset.stab === tab));
-    const vipOn = (typeof vipState === 'object' && vipState && vipState.active);
-    const vipTitle = vipOn ? (vipState.is_trial ? '7-Day Free Trial • HD' : (vipState.label || 'VIP Active')) : 'No Active VIP';
-    const curTheme = (typeof userSettingsState === 'object' && userSettingsState && userSettingsState.theme) || 'netflix';
-    const curQ = ((userSettingsState && userSettingsState.download_prefs && userSettingsState.download_prefs.stream_quality) || 'auto').toLowerCase();
+    const cfg = _shdCfg();
+    const prof = cfg.profile || { name: 'User', preferred_language: 'Auto' };
+    const dp = cfg.download_prefs || {};
+    const pb = cfg.playback_prefs || {};
+    const asub = cfg.audio_sub_prefs || {};
+    const alrt = cfg.alert_safety_prefs || {};
+    const vip = _shDeskVip || (typeof vipState === 'object' && vipState) || {};
+    const vipOn = Boolean(vip.active);
+    const vipTitle = vipOn ? (vip.is_trial ? '7-Day Free Trial • HD' : (vip.label || 'VIP Active')) : 'No Active VIP';
+    const curTheme = cfg.theme || 'netflix';
+    const curQ = String(dp.stream_quality || 'auto').toLowerCase();
     const curSync = _shDeskSyncState || {};
-    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v61 • Desktop</span>'}</div>`;
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v62 • Desktop</span>'}</div>`;
+    const tog = (on, js) => `<button type="button" class="shd-tog ${on ? 'on' : ''}" onclick="${js}"></button>`;
 
     if (tab === 'overview') {
+        const usedBytes = Number((_shDeskDownloads && _shDeskDownloads.storage && _shDeskDownloads.storage.used_bytes) || 0);
+        const limGb = Number(dp.storage_limit_gb ?? 32);
+        const pct = limGb > 0 ? Math.min(100, (usedBytes / (limGb * 1073741824)) * 100) : 0;
+        const cacheSz = _shdFmtBytes((_shDeskCacheInfo && _shDeskCacheInfo.total_bytes) || 0);
         pane.innerHTML = hdr('Settings', 'Manage playback, downloads, profiles, Cloud Watch Sync, VIP billing & diagnostics.') +
             `<div class="shd-sg2">` +
-              `<div class="shd-scard" style="flex-direction:row;align-items:center;gap:14px;"><div style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#e50914,#991b1b);display:grid;place-items:center;font-weight:900;font-size:1.3rem;">K</div><div style="flex:1;"><b style="font-size:1.05rem;">Main Profile</b><div style="font-size:0.78rem;color:#94a3b8;">Desktop &bull; Auto-HD &bull; Hindi / English</div></div><button class="shd-btn shd-btn-ghost" onclick="shDeskRenderSettingsTab('profiles')">Manage &rsaquo;</button></div>` +
-              `<div class="shd-scard" style="background:linear-gradient(135deg,rgba(245,183,66,0.16),#111520);border-color:rgba(245,183,66,0.34);flex-direction:row;align-items:center;justify-content:space-between;"><div><span class="shd-pill gold">${vipOn ? 'VIP ACTIVE' : 'UPGRADE'}</span><div style="font-weight:800;font-size:1rem;margin-top:6px;">${_shdEsc(vipTitle)}</div></div><button class="shd-btn shd-btn-gold" onclick="shDeskRenderSettingsTab('vip')">View Plan</button></div>` +
+              `<div class="shd-scard" style="flex-direction:row;align-items:center;gap:14px;"><div style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#e50914,#991b1b);display:grid;place-items:center;font-weight:900;font-size:1.3rem;">${_shdEsc(String(prof.name||'U').charAt(0).toUpperCase())}</div><div style="flex:1;"><b style="font-size:1.05rem;">${_shdEsc(prof.name || 'User')}</b><div style="font-size:0.78rem;color:#94a3b8;">Desktop &bull; ${_shdEsc(curQ.toUpperCase())} &bull; ${_shdEsc(prof.preferred_language || 'Auto')}</div></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Manage &rsaquo;</button></div>` +
+              `<div class="shd-scard" style="background:linear-gradient(135deg,rgba(245,183,66,0.16),#111520);border-color:rgba(245,183,66,0.34);flex-direction:row;align-items:center;justify-content:space-between;"><div><span class="shd-pill gold">${vipOn ? 'VIP ACTIVE' : 'UPGRADE'}</span><div style="font-weight:800;font-size:1rem;margin-top:6px;">${_shdEsc(vipTitle)}</div></div><button class="shd-btn shd-btn-gold" onclick="shDeskOpenSettings('vip')">View Plan</button></div>` +
             `</div>` +
             `<div class="shd-sg3">` +
-              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskRenderSettingsTab('playback')"><div class="shd-scard-h">Playback &amp; Quality</div><b>${_shdEsc(curQ.toUpperCase())} &bull; libVLC</b><small style="color:#94a3b8;">HW decode &amp; auto-next</small></div>` +
-              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskRenderSettingsTab('profiles')"><div class="shd-scard-h">Cloud Watch Sync</div><b>${curSync.linked ? _shdEsc(curSync.display_id) : 'Not Linked'}</b><small style="color:#94a3b8;">Phone &#8596; PC exact resume</small></div>` +
-              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskRenderSettingsTab('themes')"><div class="shd-scard-h">Home Layout</div><b>${_shDeskHomeStyle === 'imax' ? 'IMAX Split-Stage' : 'Modern Bento'}</b><small style="color:#94a3b8;">Theme: ${_shdEsc(curTheme)}</small></div>` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskOpenSettings('playback')"><div class="shd-scard-h">Playback &amp; Quality</div><b>${_shdEsc(curQ.toUpperCase())} &bull; ${_shdEsc((pb.player_engine||'auto').toUpperCase())}</b><small style="color:#94a3b8;">Buffer: ${_shdEsc(pb.buffer_mode||'balanced')}</small></div>` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskOpenSettings('audio')"><div class="shd-scard-h">Audio &amp; Subtitles</div><b>${_shdEsc(asub.audio_language||'Hindi')} + Subs</b><small style="color:#94a3b8;">Auto-load: ${asub.auto_load_subs!==false?'ON':'OFF'}</small></div>` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskOpenSettings('downloads')"><div class="shd-scard-h">Downloads &amp; Storage</div><b>${_shdFmtBytes(usedBytes)} / ${limGb>0?limGb+' GB':'∞'}</b><div class="shd-prog"><i style="width:${pct}%"></i></div></div>` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskOpenSettings('alerts')"><div class="shd-scard-h">Alerts &amp; TV Cast</div><b>${alrt.notif_releases!==false?'OTT Alerts ON':'Alerts Paused'}</b><small style="color:#94a3b8;">Smart TV LAN server ready</small></div>` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskOpenSettings('themes')"><div class="shd-scard-h">Appearance</div><b>${_shDeskHomeStyle==='imax'?'IMAX Split-Stage':'Modern Bento'}</b><small style="color:#94a3b8;">Theme: ${_shdEsc(curTheme)}</small></div>` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskOpenSettings('profiles')"><div class="shd-scard-h">Cloud Watch Sync</div><b>${curSync.linked?_shdEsc(curSync.display_id):'Not Linked'}</b><small style="color:#94a3b8;">Phone &#8596; PC exact resume</small></div>` +
             `</div>` +
-            `<div class="shd-scard"><div class="shd-scard-h">Quick Actions</div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
-              `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Remove ring buffer &amp; stale thumbnails</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>showToast('Cache cleared','ok'))">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>StreamHub Desktop v61</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openUpdateModal(true)">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v62</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
-        const qs = ['auto','4k','1080p','720p','480p'].map(q => `<button type="button" class="${curQ===q?'active':''}" onclick="shDeskSavePref({download_prefs:{stream_quality:'${q}'}}).then(()=>shDeskRenderSettingsTab('playback'))">${q==='4k'?'4K UHD':q.toUpperCase()}</button>`).join('');
+        const qs = ['auto','4k','1080p','720p','480p'].map(q => `<button type="button" class="${curQ===q?'active':''}" onclick="shDeskSavePref({download_prefs:{stream_quality:'${q}'}},'playback')">${q==='4k'?'4K UHD':q.toUpperCase()}</button>`).join('');
+        const eng = String(pb.player_engine || 'auto').toLowerCase();
+        const bm = String(pb.buffer_mode || 'balanced').toLowerCase();
         pane.innerHTML = hdr('Playback &amp; Quality', 'Control video engine, streaming resolution, hardware decoding, and buffering.') +
             `<div class="shd-scard"><div class="shd-scard-h">Streaming Resolution</div>` +
               `<div class="shd-srow"><div><b>Default Stream Quality</b><small>Used when starting movies &amp; web series</small></div><div class="shd-seg">${qs}</div></div>` +
-              `<div class="shd-srow"><div><b>Preferred Player Engine</b><small>Embedded libVLC supports MKV, HEVC 4K &amp; dual audio</small></div><span class="shd-pill green">Embedded libVLC</span></div>` +
-              `<div class="shd-srow"><div><b>Hardware Acceleration (D3D11)</b><small>Smooth 4K HDR playback on Windows</small></div><button type="button" class="shd-tog on" onclick="this.classList.toggle('on')"></button></div>` +
+              `<div class="shd-srow"><div><b>Preferred Player Engine</b><small>libVLC handles MKV, HEVC 4K &amp; dual audio best on Windows</small></div><div class="shd-seg">${[['auto','Auto'],['vlc','libVLC'],['exo','Web/Exo']].map(([k,l])=>`<button type="button" class="${eng===k?'active':''}" onclick="shDeskSavePref({playback_prefs:{player_engine:'${k}'}},'playback')">${l}</button>`).join('')}</div></div>` +
+              `<div class="shd-srow"><div><b>Prefetch Buffer Mode</b><small>Higher buffer reduces stalls on slow Wi-Fi</small></div><div class="shd-seg">${[['fast','Fast Start'],['balanced','Balanced'],['smooth_4k','Smooth 4K']].map(([k,l])=>`<button type="button" class="${bm===k?'active':''}" onclick="shDeskSavePref({playback_prefs:{buffer_mode:'${k}'}},'playback')">${l}</button>`).join('')}</div></div>` +
             `</div>` +
-            `<div class="shd-scard"><div class="shd-scard-h">Behavior</div>` +
-              `<div class="shd-srow"><div><b>Auto-Play Next Episode</b><small>Queue next episode automatically</small></div><button type="button" class="shd-tog on" onclick="this.classList.toggle('on')"></button></div>` +
-              `<div class="shd-srow"><div><b>Parallel Mirror Fallback</b><small>Auto-switch worker/CDN on 403 or stall</small></div><button type="button" class="shd-tog on" onclick="this.classList.toggle('on')"></button></div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Episode &amp; Seek Behavior</div>` +
+              `<div class="shd-srow"><div><b>Auto-Play Next Episode</b><small>Automatically queue next episode when current ends</small></div>${tog(pb.auto_play_next!==false, `shDeskSavePref({playback_prefs:{auto_play_next:${pb.auto_play_next===false}}},'playback')`)}</div>` +
+              `<div class="shd-srow"><div><b>Auto-Skip Intro</b><small>Jump past series intros automatically when detected</small></div>${tog(Boolean(pb.auto_skip_intro), `shDeskSavePref({playback_prefs:{auto_skip_intro:${!pb.auto_skip_intro}}},'playback')`)}</div>` +
+              `<div class="shd-srow"><div><b>Wi-Fi Only 4K</b><small>Guard against high data consumption on hotspots</small></div>${tog(pb.wifi_only_4k!==false, `shDeskSavePref({playback_prefs:{wifi_only_4k:${pb.wifi_only_4k===false}}},'playback')`)}</div>` +
+              `<div class="shd-srow"><div><b>Parallel Mirror Fallback</b><small>Switch automatically if a worker/CDN returns 403 or stalls</small></div>${tog(pb.auto_switch_mirror!==false, `shDeskSavePref({playback_prefs:{auto_switch_mirror:${pb.auto_switch_mirror===false}}},'playback')`)}</div>` +
             `</div>`;
     } else if (tab === 'audio') {
-        pane.innerHTML = hdr('Audio &amp; Subtitles', 'Preferred audio language, auto-load subtitles, and live preview.') +
+        const lang = asub.audio_language || 'Hindi';
+        const boost = asub.dialogue_boost || 'med';
+        const ssz = asub.sub_size || 'm';
+        const scol = asub.sub_color || 'white';
+        const pxMap = { s: '0.95rem', m: '1.15rem', l: '1.35rem', xl: '1.55rem' };
+        const colStyle = scol === 'yellow' ? 'color:#fde047;background:transparent;text-shadow:0 2px 8px #000;' : (scol === 'box' ? 'color:#fff;background:rgba(0,0,0,0.82);' : 'color:#fff;background:rgba(0,0,0,0.45);');
+        pane.innerHTML = hdr('Audio &amp; Subtitles', 'Preferred audio language, dialogue boost, auto-load subtitles, and live preview.') +
             `<div class="shd-sg2">` +
-              `<div class="shd-scard"><div class="shd-scard-h">Audio Track</div><div class="shd-srow"><div><b>Preferred Audio</b></div><div class="shd-seg"><button class="active">Hindi</button><button>English</button><button>Auto</button></div></div><div class="shd-srow"><div><b>Volume Boost</b></div><div class="shd-seg"><button>100%</button><button class="active">125%</button><button>150%</button></div></div></div>` +
-              `<div class="shd-scard"><div class="shd-scard-h">Subtitles</div><div class="shd-srow"><div><b>Auto-Load OpenSubtitles</b></div><button type="button" class="shd-tog on" onclick="this.classList.toggle('on')"></button></div><div class="shd-srow"><div><b>Text Color</b></div><div class="shd-seg"><button>White</button><button class="active">Yellow</button><button>Cyan</button></div></div></div>` +
+              `<div class="shd-scard"><div class="shd-scard-h">Audio Track</div>` +
+                `<div class="shd-srow" style="flex-direction:column;align-items:flex-start;gap:8px;"><div><b>Preferred Language</b></div><div class="shd-seg">${['Hindi','English','Tamil','Telugu','Auto'].map(l=>`<button type="button" class="${lang===l?'active':''}" onclick="shDeskSavePref({audio_sub_prefs:{audio_language:'${l}'}},'audio')">${l}</button>`).join('')}</div></div>` +
+                `<div class="shd-srow"><div><b>Dialogue Boost</b></div><div class="shd-seg">${[['off','Off'],['low','Low'],['med','Med'],['high','High']].map(([k,l])=>`<button type="button" class="${boost===k?'active':''}" onclick="shDeskSavePref({audio_sub_prefs:{dialogue_boost:'${k}'}},'audio')">${l}</button>`).join('')}</div></div>` +
+                `<div class="shd-srow"><div><b>Night Audio Normalization</b><small>Balance loud explosions &amp; soft dialogue</small></div>${tog(asub.night_norm!==false, `shDeskSavePref({audio_sub_prefs:{night_norm:${asub.night_norm===false}}},'audio')`)}</div>` +
+              `</div>` +
+              `<div class="shd-scard"><div class="shd-scard-h">Subtitles</div>` +
+                `<div class="shd-srow"><div><b>Auto-Load OpenSubtitles</b></div>${tog(asub.auto_load_subs!==false, `shDeskSavePref({audio_sub_prefs:{auto_load_subs:${asub.auto_load_subs===false}}},'audio')`)}</div>` +
+                `<div class="shd-srow"><div><b>Subtitle Size</b></div><div class="shd-seg">${[['s','S'],['m','M'],['l','L'],['xl','XL']].map(([k,l])=>`<button type="button" class="${ssz===k?'active':''}" onclick="shDeskSavePref({audio_sub_prefs:{sub_size:'${k}'}},'audio')">${l}</button>`).join('')}</div></div>` +
+                `<div class="shd-srow"><div><b>Text Style</b></div><div class="shd-seg">${[['white','White'],['yellow','Yellow'],['box','Boxed']].map(([k,l])=>`<button type="button" class="${scol===k?'active':''}" onclick="shDeskSavePref({audio_sub_prefs:{sub_color:'${k}'}},'audio')">${l}</button>`).join('')}</div></div>` +
+              `</div>` +
             `</div>` +
-            `<div class="shd-scard"><div class="shd-scard-h">Live Subtitle Preview</div><div style="height:180px;border-radius:14px;background:radial-gradient(circle at 60% 30%,#1e293b,#05080f);display:flex;align-items:flex-end;justify-content:center;padding:24px;"><span style="background:rgba(0,0,0,0.68);padding:8px 20px;border-radius:8px;color:#fde047;font-size:1.25rem;font-weight:700;">“We have ninety seconds before orbit decays.”</span></div></div>`;
+            `<div class="shd-scard"><div class="shd-scard-h">Live Subtitle Preview</div><div style="height:190px;border-radius:14px;background:radial-gradient(circle at 60% 25%,#1e293b,#05080f);display:flex;align-items:flex-end;justify-content:center;padding:24px;border:1px solid rgba(255,255,255,0.08);"><span style="${colStyle}padding:8px 20px;border-radius:8px;font-size:${pxMap[ssz]||'1.15rem'};font-weight:700;">“We have ninety seconds before orbit decays.”</span></div></div>`;
     } else if (tab === 'downloads') {
-        pane.innerHTML = hdr('Downloads &amp; Storage', 'Manage offline folder, quota, download quality, and ring cache.') +
-            `<div class="shd-scard"><div class="shd-scard-h">Storage Quota</div><div class="shd-prog" style="height:11px;"><i style="width:38%;"></i></div><div class="shd-srow"><div><b>Manage Offline Downloads</b><small>Open full downloads queue &amp; saved movies</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();openDownloadsModal()">Open Downloads</button></div><div class="shd-srow"><div><b>Clear Temporary Ring Cache</b><small>Free disk space without removing movies</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>showToast('Cache cleared','ok'))">Clear Cache</button></div></div>`;
+        const usedBytes = Number((_shDeskDownloads && _shDeskDownloads.storage && _shDeskDownloads.storage.used_bytes) || 0);
+        const limGb = Number(dp.storage_limit_gb ?? 32);
+        const dq = String(dp.default_quality || '720p').toLowerCase();
+        const exp = Number(dp.auto_expire_days ?? 7);
+        const pct = limGb > 0 ? Math.min(100, (usedBytes / (limGb * 1073741824)) * 100) : 0;
+        pane.innerHTML = hdr('Downloads &amp; Storage', 'Manage storage quota, download quality, auto-cleanup, and offline queue.') +
+            `<div class="shd-scard"><div class="shd-scard-h">Storage Usage</div><div class="shd-srow" style="padding-top:0;"><div><b>${_shdFmtBytes(usedBytes)} used</b><small>Quota Limit: ${limGb>0?limGb+' GB':'Unlimited'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();shDeskSetTab('downloads')">Open Downloads Queue</button></div><div class="shd-prog" style="height:11px;"><i style="width:${pct}%"></i></div></div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Preferences</div>` +
+              `<div class="shd-srow"><div><b>Storage Quota Limit</b></div><div class="shd-seg">${[4,8,16,32,64,0].map(g=>`<button type="button" class="${limGb===g?'active':''}" onclick="shDeskSavePref({download_prefs:{storage_limit_gb:${g}}},'downloads')">${g===0?'∞':g+' GB'}</button>`).join('')}</div></div>` +
+              `<div class="shd-srow"><div><b>Default Download Quality</b></div><div class="shd-seg">${[['480p','480p'],['720p','720p'],['1080p','1080p'],['ask','Ask']].map(([k,l])=>`<button type="button" class="${dq===k?'active':''}" onclick="shDeskSavePref({download_prefs:{default_quality:'${k}'}},'downloads')">${l}</button>`).join('')}</div></div>` +
+              `<div class="shd-srow"><div><b>Auto-Delete Watched (&ge;95%)</b></div>${tog(dp.auto_delete_watched!==false, `shDeskSavePref({download_prefs:{auto_delete_watched:${dp.auto_delete_watched===false}}},'downloads')`)}</div>` +
+              `<div class="shd-srow"><div><b>Auto-Expire Downloads</b></div><div class="shd-seg">${[[7,'7d'],[14,'14d'],[30,'30d'],[0,'Never']].map(([d,l])=>`<button type="button" class="${exp===d?'active':''}" onclick="shDeskSavePref({download_prefs:{auto_expire_days:${d}}},'downloads')">${l}</button>`).join('')}</div></div>` +
+              `<div class="shd-srow"><div><b>Clear Temporary Ring Cache</b><small>Frees temp buffers without deleting saved movies</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('downloads');})">Clear Cache</button></div>` +
+            `</div>`;
     } else if (tab === 'profiles') {
-        pane.innerHTML = hdr('Profiles, PIN &amp; Cloud Watch Sync', 'Pause a movie on your Phone and resume at the exact second on your Windows PC.') +
-            `<div class="shd-scard" style="border-color:rgba(56,189,248,0.35);">` +
+        const profs = Array.isArray(cfg.profiles) ? cfg.profiles : [];
+        const actId = cfg.active_profile_id || 'main';
+        const maxR = String(alrt.max_rating || 'UA16').toUpperCase();
+        pane.innerHTML = hdr('Profiles, PIN &amp; Cloud Watch Sync', 'Switch profiles, lock mature content, and sync Phone ↔ PC exact resume.') +
+            `<div class="shd-scard" style="border-color:rgba(56,189,248,0.38);">` +
               `<div style="display:flex;justify-content:space-between;align-items:center;"><div class="shd-scard-h">Phone &#8596; PC Cloud Watch Sync</div><span class="shd-pill ${curSync.linked?'green':''}">${curSync.linked ? '● Linked: ' + _shdEsc(curSync.display_id) : 'Not Linked'}</span></div>` +
-              `<div style="font-size:0.8rem;color:#cbd5e1;line-height:1.45;">If you sign in with the <b>same VIP Key</b> on Phone &amp; PC, sync happens automatically! Or enter the same <b>Sync ID / Email + 4-digit PIN</b> on both devices:</div>` +
+              `<div style="font-size:0.8rem;color:#cbd5e1;line-height:1.45;">Same <b>VIP Key</b> on Phone &amp; PC syncs automatically! Or use the same <b>Sync ID / Email + 4-digit PIN</b> on both devices:</div>` +
               `<div class="shd-sg2"><input id="shdSyncId" class="shd-inp" type="text" placeholder="Sync ID / Email (e.g. khushal@gmail.com)" value="${_shdEsc(curSync.sync_id || '')}" /><input id="shdSyncPin" class="shd-inp" type="password" inputmode="numeric" maxlength="8" placeholder="4–8 digit Sync PIN" /></div>` +
-              `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button type="button" class="shd-btn shd-btn-white" onclick="shDeskSaveSyncFromSettings()">Save &amp; Sync Now</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSyncNow(true)">↻ Pull / Push Now</button><button type="button" class="shd-btn shd-btn-red" onclick="fetch('/api/watch_sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clear'})}).then(r=>r.json()).then(d=>{_shDeskSyncState=d;shDeskRenderSettingsTab('profiles');})">Unlink Custom ID</button></div>` +
+              `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button type="button" class="shd-btn shd-btn-white" onclick="shDeskSaveSyncFromSettings()">Save &amp; Sync Now</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSyncNow(true)">↻ Pull / Push Now</button><button type="button" class="shd-btn shd-btn-red" onclick="fetch('/api/watch_sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clear'})}).then(r=>r.json()).then(d=>{_shDeskSyncState=d;shDeskRenderSettingsTab('profiles');})">Unlink</button></div>` +
               `${curSync.last_error ? `<div style="font-size:0.75rem;color:#fca5a5;">${_shdEsc(curSync.last_error)}</div>` : (curSync.last_count ? `<div style="font-size:0.75rem;color:#86efac;">${curSync.last_count} resume entries synced</div>` : '')}` +
             `</div>` +
-            `<div class="shd-scard"><div class="shd-scard-h">Profiles &amp; Parental Lock</div><div class="shd-srow"><div><b>Manage Profiles, Kids Mode &amp; PIN</b><small>Opens profile selector &amp; maturity lock</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openSettingsSubPage('profilePageModal')">Open Profiles</button></div></div>`;
+            `<div class="shd-scard"><div class="shd-scard-h">Profiles</div><div class="shd-sg3">` +
+              profs.map(p => `<button type="button" class="shd-scard" style="cursor:pointer;text-align:center;align-items:center;border-color:${actId===p.id?'#e50914':'rgba(255,255,255,0.1)'};background:#0d1018;" onclick="shDeskSavePref({active_profile_id:'${_shdEsc(p.id)}'},'profiles')"><div style="width:48px;height:48px;border-radius:12px;background:${_shdEsc(p.color||'#3f3f46')};display:grid;place-items:center;font-weight:900;font-size:1.15rem;">${_shdEsc(String(p.name||'U').charAt(0).toUpperCase())}</div><b>${_shdEsc(p.name)}</b><small style="color:#94a3b8;">${p.is_kids?'Kids Safe':'Adult'}</small></button>`).join('') +
+            `</div><div class="shd-sg2" style="margin-top:6px;"><input id="shdProfName" class="shd-inp" value="${_shdEsc(prof.name||'')}" placeholder="Display Name" /><select id="shdProfLang" class="shd-sel">${['Auto','Hindi','English','Tamil','Telugu'].map(l=>`<option ${prof.preferred_language===l?'selected':''}>${l}</option>`).join('')}</select></div><div><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSavePref({profile:{name:document.getElementById('shdProfName').value,preferred_language:document.getElementById('shdProfLang').value}},'profiles')">Save Profile</button></div></div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Parental Lock &amp; Safety</div>` +
+              `<div class="shd-srow"><div><b>Enable Kids / Parental PIN</b></div>${tog(Boolean(alrt.kids_pin_enabled), `shDeskSavePref({alert_safety_prefs:{kids_pin_enabled:${!alrt.kids_pin_enabled}}},'profiles')`)}</div>` +
+              `<div class="shd-srow"><div><b>Max Maturity Rating</b></div><div class="shd-seg">${['U','UA13','UA16','A18'].map(r=>`<button type="button" class="${maxR===r?'active':''}" onclick="shDeskSavePref({alert_safety_prefs:{max_rating:'${r}'}},'profiles')">${r}</button>`).join('')}</div></div>` +
+              `<div class="shd-srow"><div><b>Set / Update 4-Digit PIN</b></div><div style="display:flex;gap:8px;"><input id="shdKidsPin" class="shd-inp" style="width:120px;" type="password" inputmode="numeric" maxlength="4" placeholder="1234" /><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSavePref({alert_safety_prefs:{kids_pin:document.getElementById('shdKidsPin').value}},'profiles')">Set PIN</button></div></div>` +
+            `</div>`;
     } else if (tab === 'vip') {
-        pane.innerHTML = hdr('VIP Plans &amp; Billing', 'Manage VIP Access Key, device seats, renewals & UPI orders.', '<span class="shd-pill gold">Remote Pricing • UPI Ready</span>') +
-            `<div class="shd-sg2"><div class="shd-scard"><div class="shd-scard-h">Current Status</div><b style="font-size:1.3rem;">${_shdEsc(vipTitle)}</b><div style="margin-top:8px;"><button class="shd-btn shd-btn-gold" onclick="shDeskCloseSettings();openVipUnlockModal()">Manage / Activate Key</button></div></div><div class="shd-scard"><div class="shd-scard-h">Order History</div><small style="color:#94a3b8;">View approved keys, receipts &amp; restore device</small><div style="margin-top:8px;"><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openVipAccessOrdersPage()">View Orders &amp; Restore</button></div></div></div>` +
+        pane.innerHTML = hdr('VIP Plans &amp; Billing', 'Activate key, manage device seats, renewals &amp; UPI orders.', '<span class="shd-pill gold">Remote Pricing • UPI Ready</span>') +
+            `<div class="shd-sg2">` +
+              `<div class="shd-scard"><div class="shd-scard-h">Current Status</div><b style="font-size:1.3rem;">${_shdEsc(vipTitle)}</b><small style="color:#94a3b8;">${vip.expires_at ? 'Valid until ' + _shdEsc(String(vip.expires_at).slice(0,10)) : 'Activate a VIP key or order via UPI'}</small><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button class="shd-btn shd-btn-gold" onclick="shDeskCloseSettings();openVipUnlockModal()">Buy / Renew UPI</button>${vipOn ? `<button class="shd-btn shd-btn-red" onclick="shDeskDeactivateVip()">Deactivate</button>` : ''}</div></div>` +
+              `<div class="shd-scard"><div class="shd-scard-h">Activate VIP Access Key</div><input id="shdVipKeyInp" class="shd-inp" placeholder="SHUB-XXXX-XXXX-XXXX" /><div style="display:flex;gap:8px;"><button class="shd-btn shd-btn-white" onclick="shDeskActivateVipKey()">Activate Key</button><button class="shd-btn shd-btn-ghost" onclick="shDeskLoadTabData('vip')">Refresh</button></div></div>` +
+            `</div>` +
             `<div class="shd-scard"><div class="shd-scard-h">Available Plans (1-Device Base)</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;">` +
               [['15 Days','₹29','HD'],['1 Month','₹49','HD + DL'],['3 Months','₹119','HD + DL'],['6 Months','₹199','4K + DL'],['1 Year','₹349','4K + DL']].map(([l,p,t]) => `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid ${l==='6 Months'?'#f5b742':'rgba(255,255,255,0.08)'};text-align:center;"><b>${l}</b><div style="font-size:1.3rem;font-weight:900;margin:4px 0;">${p}</div><small style="color:#94a3b8;">${t}</small></div>`).join('') +
             `</div></div>`;
     } else if (tab === 'alerts') {
-        pane.innerHTML = hdr('Alerts &amp; Smart TV Cast', 'Configure OTT notifications and pair Smart TV / Phone remote over Wi-Fi.') +
-            `<div class="shd-sg2"><div class="shd-scard"><div class="shd-scard-h">Notifications</div><div class="shd-srow"><div><b>OTT Release &amp; Expiry Alerts</b></div><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openSettingsSubPage('alertsPageModal')">Configure</button></div></div><div class="shd-scard"><div class="shd-scard-h">Smart TV / LAN Remote</div><div class="shd-srow"><div><b>Cast Full App to TV Browser</b><small>Zero data, same Wi-Fi</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();openTvCastModal()">Open TV Cast</button></div></div></div>`;
+        const tv = _shDeskTv || {};
+        const items = [
+            ['notif_releases', 'OTT New Release Alerts', 'Notify when trending movies drop'],
+            ['notif_netflix', 'Netflix Updates', 'New Netflix arrivals'],
+            ['notif_prime', 'Prime Video Updates', 'New Amazon Prime titles'],
+            ['notif_hotstar', 'JioHotstar Updates', 'New JioHotstar releases'],
+            ['notif_expiry', 'VIP Expiry Reminder', 'Alert 3 days before expiry'],
+            ['notif_downloads', 'Download Complete Alert', 'Notify when offline save finishes'],
+            ['notif_maintenance', 'Maintenance & Updates', 'Version notices & server status'],
+        ];
+        pane.innerHTML = hdr('Alerts &amp; Smart TV Cast', 'Configure OTT notifications and host StreamHub over LAN for Smart TVs.') +
+            `<div class="shd-sg2">` +
+              `<div class="shd-scard"><div class="shd-scard-h">Notification Preferences</div>` +
+                items.map(([k,t,d]) => `<div class="shd-srow"><div><b>${t}</b><small>${d}</small></div>${tog(alrt[k]!==false, `shDeskSavePref({alert_safety_prefs:{${k}:${alrt[k]===false}}},'alerts')`)}</div>`).join('') +
+              `</div>` +
+              `<div class="shd-scard"><div class="shd-scard-h">Smart TV / LAN Cast Server</div>` +
+                `<div class="shd-srow"><div><b>Status</b><small>${tv.active ? 'Broadcasting on same Wi-Fi' : 'Stopped'}</small></div><span class="shd-pill ${tv.active?'green':''}">${tv.active?'LIVE':'OFFLINE'}</span></div>` +
+                (tv.url ? `<div style="padding:10px 12px;border-radius:10px;background:#0b0e16;border:1px solid rgba(255,255,255,0.12);font-family:monospace;font-size:0.84rem;color:#7dd3fc;">${_shdEsc(tv.url)}</div>` : '') +
+                `<div style="display:flex;gap:8px;flex-wrap:wrap;">` +
+                  (tv.active ? `<button class="shd-btn shd-btn-red" onclick="shDeskTvToggle(false)">Stop TV Server</button>` : `<button class="shd-btn shd-btn-white" onclick="shDeskTvToggle(true)">Start TV Server</button>`) +
+                  (tv.url ? `<button class="shd-btn shd-btn-ghost" onclick="navigator.clipboard?.writeText('${_shdEsc(tv.url)}');showToast('URL copied','ok')">Copy URL</button>` : '') +
+                `</div>` +
+                `<div style="font-size:0.75rem;color:#94a3b8;line-height:1.45;">Open the URL above in any Smart TV or phone browser on the same Wi-Fi — 0 MB mobile data used.</div>` +
+              `</div>` +
+            `</div>`;
     } else if (tab === 'themes') {
         const themes = [['netflix','Cinema Red','#e50914','#09070b'],['glass','Midnight Glass','#38bdf8','#060b16'],['amoled','AMOLED Black','#f8fafc','#000'],['prime','Prime Blue','#00a8e1','#060b14'],['gold','Royal Gold','#f5b742','#0a0907']];
-        pane.innerHTML = hdr('App Appearance', 'Choose Desktop Home Layout (Bento or IMAX Split-Stage) and color theme.') +
+        pane.innerHTML = hdr('App Appearance', 'Choose Desktop Home Layout (Modern Bento or IMAX Split-Stage) and color theme.') +
             `<div class="shd-scard"><div class="shd-scard-h">Desktop Home Layout</div><div class="shd-sg2">` +
-              `<button type="button" class="shd-scard" style="cursor:pointer;text-align:left;border-color:${_shDeskHomeStyle==='bento'?'#38bdf8':'rgba(255,255,255,0.1)'};" onclick="shDeskSetHomeStyle('bento')"><b>Modern Bento Dashboard</b><small style="color:#94a3b8;">Hero + Continue Watching + Genres + Live Status</small></button>` +
-              `<button type="button" class="shd-scard" style="cursor:pointer;text-align:left;border-color:${_shDeskHomeStyle==='imax'?'#f5b742':'rgba(255,255,255,0.1)'};" onclick="shDeskSetHomeStyle('imax')"><b>IMAX Split-Stage Cinema</b><small style="color:#94a3b8;">Warm gold serif hero + tall framed poster</small></button>` +
+              `<button type="button" class="shd-scard" style="cursor:pointer;text-align:left;border:${_shDeskHomeStyle==='bento'?'2px solid #38bdf8':'1px solid rgba(255,255,255,0.1)'};" onclick="shDeskSetHomeStyle('bento')"><b>Modern Bento Dashboard</b><small style="color:#94a3b8;">Hero + Continue Watching + Genres + Live Status</small></button>` +
+              `<button type="button" class="shd-scard" style="cursor:pointer;text-align:left;border:${_shDeskHomeStyle==='imax'?'2px solid #f5b742':'1px solid rgba(255,255,255,0.1)'};" onclick="shDeskSetHomeStyle('imax')"><b>IMAX Split-Stage Cinema</b><small style="color:#94a3b8;">Warm gold serif hero + tall framed poster</small></button>` +
             `</div></div>` +
             `<div class="shd-scard"><div class="shd-scard-h">Color Themes</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;">` +
-              themes.map(([k,n,acc,bg]) => `<button type="button" onclick="applyAppTheme('${k}');shDeskRenderSettingsTab('themes')" style="padding:10px;border-radius:12px;border:${curTheme===k?'2px solid '+acc:'1px solid rgba(255,255,255,0.1)'};background:#0d1018;color:#fff;cursor:pointer;text-align:left;"><div style="height:64px;border-radius:8px;background:${bg};margin-bottom:8px;border:1px solid rgba(255,255,255,0.08);"><div style="width:24px;height:6px;margin:10px;border-radius:99px;background:${acc};"></div></div><b style="font-size:0.78rem;">${n}</b></button>`).join('') +
-            `</div></div>`;
+              themes.map(([k,n,acc,bg]) => `<button type="button" onclick="applyAppTheme('${k}');shDeskSavePref({theme:'${k}'},'themes')" style="padding:10px;border-radius:12px;border:${curTheme===k?'2px solid '+acc:'1px solid rgba(255,255,255,0.1)'};background:#0d1018;color:#fff;cursor:pointer;text-align:left;"><div style="height:64px;border-radius:8px;background:${bg};margin-bottom:8px;border:1px solid rgba(255,255,255,0.08);"><div style="width:24px;height:6px;margin:10px;border-radius:99px;background:${acc};"></div></div><b style="font-size:0.78rem;">${n}</b></button>`).join('') +
+            `</div></div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Display Options</div>` +
+              `<div class="shd-srow"><div><b>Card Grid Density</b></div><div class="shd-seg"><button class="${_shDeskDensity==='normal'?'active':''}" onclick="shDeskSetDensity('normal')">6 Columns</button><button class="${_shDeskDensity==='compact'?'active':''}" onclick="shDeskSetDensity('compact')">Compact (7)</button></div></div>` +
+              `<div class="shd-srow"><div><b>Show IMDb Badges on Posters</b></div>${tog(_shDeskShowImdb, 'shDeskToggleImdb()')}</div>` +
+            `</div>`;
     } else if (tab === 'debrid') {
-        pane.innerHTML = hdr('Debrid Cloud', 'Connect Real-Debrid, AllDebrid, Premiumize or TorBox for cached 4K remux boost.') +
-            `<div class="shd-scard"><div class="shd-srow"><div><b>Debrid Cloud Settings</b><small>Manage API key, test speed &amp; fallback rules</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();openSettingsSubPage('debridPageModal')">Open Debrid</button></div></div>`;
+        const db = _shDeskDebrid || {};
+        const prov = db.provider || 'realdebrid';
+        pane.innerHTML = hdr('Debrid Cloud', 'Connect Real-Debrid, TorBox or AllDebrid for cached 4K remux boost.') +
+            `<div class="shd-scard"><div class="shd-srow" style="padding-top:0;"><div><b>Connection Status</b><small>${db.configured ? _shdEsc(db.provider_label || prov) + ' connected' : 'Not connected (Direct mirrors active)'}</small></div><span class="shd-pill ${db.configured?'green':''}">${db.configured?'CONNECTED':'OFFLINE'}</span></div>` +
+              `<div class="shd-sg2"><select id="shdDebridProv" class="shd-sel">${[['realdebrid','Real-Debrid'],['torbox','TorBox'],['alldebrid','AllDebrid']].map(([k,l])=>`<option value="${k}" ${prov===k?'selected':''}>${l}</option>`).join('')}</select><input id="shdDebridKey" type="password" class="shd-inp" placeholder="Paste Debrid API Key" /></div>` +
+              `<div style="display:flex;gap:10px;"><button class="shd-btn shd-btn-white" onclick="shDeskSaveDebrid()">Verify &amp; Save</button>${db.configured ? `<button class="shd-btn shd-btn-red" onclick="shDeskClearDebrid()">Disconnect</button>` : ''}</div>` +
+            `</div>`;
     } else if (tab === 'doctor') {
-        pane.innerHTML = hdr('Doctor, Updates &amp; Roadmap', 'Run diagnostics, verify Desktop v61, and inspect upcoming features.') +
-            `<div class="shd-sg2"><div class="shd-scard"><div class="shd-scard-h">App Doctor</div><div class="shd-srow"><div><b>Health Scan &amp; Backup</b><small>libVLC, Network, Cache &amp; Permissions</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();openDoctorModal()">Open Doctor</button></div></div><div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div><div class="shd-srow"><div><b>StreamHub Desktop v61</b><small>SHA-256 verified Windows build</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openUpdateModal(true)">Check Updates</button></div></div></div>` +
-            `<div class="shd-scard"><div class="shd-scard-h">Roadmap Status</div><div class="shd-sg3"><div class="shd-scard" style="background:#0d1018;"><span class="shd-pill green">LIVE v61</span><b>Cloud Watch Sync</b><small style="color:#94a3b8;">Phone &#8596; PC resume active</small></div><div class="shd-scard" style="background:#0d1018;"><span class="shd-pill gold">NEXT</span><b>Actor Filmography</b><small style="color:#94a3b8;">Tap cast to browse movies</small></div><div class="shd-scard" style="background:#0d1018;"><span class="shd-pill">PLANNED</span><b>Custom Playlists</b><small style="color:#94a3b8;">Folders &amp; share links</small></div></div></div>`;
+        const checks = (_shDeskDoctor && Array.isArray(_shDeskDoctor.checks)) ? _shDeskDoctor.checks : [];
+        const upd = _shDeskUpdate || {};
+        const csItems = (_shDeskComingSoon && Array.isArray(_shDeskComingSoon.items)) ? _shDeskComingSoon.items.slice(0, 3) : [];
+        pane.innerHTML = hdr('Doctor, Updates &amp; Roadmap', 'Run diagnostics, verify Desktop v62, and inspect upcoming features.') +
+            `<div class="shd-sg2">` +
+              `<div class="shd-scard"><div class="shd-scard-h">App Doctor Health Scan</div>` +
+                (checks.length ? checks.slice(0, 5).map(c => `<div class="shd-srow"><div><b>${_shdEsc(c.title)}</b><small>${_shdEsc(c.detail)}</small></div><span class="shd-pill ${c.status==='pass'?'green':(c.status==='warn'?'gold':'red')}">${_shdEsc(String(c.status||'OK').toUpperCase())}</span></div>`).join('') : `<div style="font-size:0.8rem;color:#94a3b8;">Scanning local engine…</div>`) +
+                `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Run Full Scan</button><button class="shd-btn shd-btn-ghost" onclick="shDeskDoctorFix()">Auto-Fix</button><button class="shd-btn shd-btn-ghost" onclick="shDeskRunSpeedtest()">Speed Test</button></div>` +
+                (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
+              `</div>` +
+              `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v62</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskCloseSettings();openUpdateModal(true)">Install Update</button>` : ''}</div>` +
+                `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
+              `</div>` +
+            `</div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Roadmap &amp; Coming Soon</div><div class="shd-sg3">` +
+              `<div class="shd-scard" style="background:#0d1018;"><span class="shd-pill green">LIVE v62</span><b>Cloud Watch Sync</b><small style="color:#94a3b8;">Phone &#8596; PC resume active</small></div>` +
+              `<div class="shd-scard" style="background:#0d1018;"><span class="shd-pill gold">NEXT</span><b>Actor Filmography</b><small style="color:#94a3b8;">Tap cast to browse movies</small></div>` +
+              `<div class="shd-scard" style="background:#0d1018;"><span class="shd-pill">PLANNED</span><b>Custom Playlists</b><small style="color:#94a3b8;">Folders &amp; share links</small></div>` +
+            `</div>` + (csItems.length ? `<div class="shd-sg3" style="margin-top:6px;">` + csItems.map(x => `<div class="shd-scard" style="background:#0d1018;"><b>${_shdEsc(x.title)}</b><small style="color:#94a3b8;">${_shdEsc(x.status || x.release_date || 'Upcoming')}</small></div>`).join('') + `</div>` : '') + `</div>`;
     }
 }
-(function _bootDesktopV61AndSync() {
+(function _bootDesktopV62AndSync() {
     _syncDesktopShellClass();
     window.addEventListener('resize', () => {
         const wasOn = document.documentElement.classList.contains('sh-desk-mode');
         const nowOn = _syncDesktopShellClass();
         if (nowOn && !wasOn) shDeskLoadData(false);
     });
+    const _subTabMap = {
+        playbackPageModal: 'playback',
+        audioSubsPageModal: 'audio',
+        dlSettingsPageModal: 'downloads',
+        profilePageModal: 'profiles',
+        alertsPageModal: 'alerts',
+        themePageModal: 'themes',
+        debridPageModal: 'debrid',
+        comingSoonPageModal: 'doctor',
+        vipOrdersPageModal: 'vip',
+        toolsPageModal: 'doctor',
+    };
     const origOpenSet = window.openSettingsModal;
-    if (typeof origOpenSet === 'function') {
-        window.openSettingsModal = function() {
-            if (_isDesktopShellEligible()) { shDeskOpenSettings('overview'); return; }
-            return origOpenSet.apply(this, arguments);
-        };
-    }
-    const origOpenProf = window.openSettingsSubPage;
-    if (typeof origOpenProf === 'function') {
-        window.openSettingsSubPage = function(id) {
-            if (id === 'profilePageModal') {
-                fetch('/api/watch_sync').then(r => r.json()).then(_renderMobSyncUi).catch(() => {});
-            }
-            return origOpenProf.apply(this, arguments);
-        };
-    }
+    window.openSettingsModal = function() {
+        if (_isDesktopShellEligible()) { shDeskOpenSettings('overview'); return; }
+        if (typeof origOpenSet === 'function') return origOpenSet.apply(this, arguments);
+    };
+    const origOpenSub = window.openSettingsSubPage;
+    window.openSettingsSubPage = function(id) {
+        if (_isDesktopShellEligible() && _subTabMap[id]) { shDeskOpenSettings(_subTabMap[id]); return; }
+        if (id === 'profilePageModal') {
+            fetch('/api/watch_sync').then(r => r.json()).then(_renderMobSyncUi).catch(() => {});
+        }
+        if (typeof origOpenSub === 'function') return origOpenSub.apply(this, arguments);
+    };
+    const origOpenDl = window.openDownloadsModal;
+    window.openDownloadsModal = function() {
+        if (_isDesktopShellEligible()) { shDeskCloseSettings(); shDeskSetTab('downloads'); return; }
+        if (typeof origOpenDl === 'function') return origOpenDl.apply(this, arguments);
+    };
+    const origOpenOrd = window.openVipAccessOrdersPage;
+    window.openVipAccessOrdersPage = function() {
+        if (_isDesktopShellEligible()) { shDeskOpenSettings('vip'); return; }
+        if (typeof origOpenOrd === 'function') return origOpenOrd.apply(this, arguments);
+    };
     setTimeout(() => {
         fetch('/api/watch_sync?pull=1').then(r => r.json()).then(d => {
             _shDeskSyncState = d || _shDeskSyncState;
@@ -31248,7 +31592,7 @@ function shDeskRenderSettingsTab(tab) {
         }).catch(() => {
             if (_isDesktopShellEligible()) shDeskLoadData(false);
         });
-    }, 650);
+    }, 350);
 })();
 </script>
 </body>

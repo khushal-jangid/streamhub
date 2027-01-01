@@ -1,15 +1,15 @@
 {
-    "version": "61",
-    "apk_version": "61",
-    "exe_version": "61",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v61/StreamHub.exe",
-    "sha256": "56839e1d495fb3fcc9a705b76372db76d3a788e9c272dc9fb9c254b43b5985e7",
-    "size_bytes": 88413368,
+    "version": "62",
+    "apk_version": "62",
+    "exe_version": "62",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v62/StreamHub.exe",
+    "sha256": "5d1949547342e792781ed5f6deec134cec7d57478d0ba3cabad8f9d8649c6772",
+    "size_bytes": 88418218,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v61/streamhub_app.py",
-    "py_sha256": "dc033d75b896787d372ad11cd4ff9f988adcc838c3ad0ce6aa7b21a6e37979a9",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v62/streamhub_app.py",
+    "py_sha256": "5c26c152c63100ab56e5a4e9a6f67ba5502a7ae4eac37df90898c33d31d37311",
     "min_apk_version_code": 90,
-    "notes": "Windows Desktop v61 redesign (Modern Bento OTT Dashboard + switchable IMAX Split-Stage Cinema, 10-tab Desktop Settings Workspace, Reels removed on desktop only), plus cross-device Cloud Watch Sync (Phone <-> PC resume via same VIP Key or Sync ID + PIN)."
+    "notes": "Fixed Windows Desktop UI completely: hides legacy #heroSpotlight, #homeQuickTabs, #introSplash & all 10 mobile settings modals on PC, adds native Desktop Downloads tab, and upgrades all 10 Settings pages to live backend-wired controls (zero old UI popups, zero Reels on desktop)."
 }
