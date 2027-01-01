@@ -1,6 +1,6 @@
 {
-    "version": "55",
-    "apk_version": "55",
+    "version": "56",
+    "apk_version": "56",
     "exe_version": "17",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256": "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v55/streamhub_app.py",
-    "py_sha256": "f5c191d46ffb4c7f984e2824fe62a1e017d1c947be4ef5272a18c807f548b1f3",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v56/streamhub_app.py",
+    "py_sha256": "e51fe056a9bf36e6820a15d0d3f9e76b20c97c5ac2f110a2315c97ff7b3d121a",
     "min_apk_version_code": 90,
-    "notes": "Full-screen edge-to-edge Reels Cover mode by default (no landscape box, vertical movie poster while loading, crisp 192dvh/108dvh 16:9 fill) and fixed YouTube Video Unavailable / Error 153 (added strict-origin referrer policy, backend playabilityStatus & playableInEmbed filtering, and live client-side onError auto-skip)."
+    "notes": "Reels v56 upgrade: tap-to-pause/play with center pop icon (double-tap still likes), interactive scrub/seek bar, Auto-Next toggle pill, offline-ready Liked Reels tab, next-slide poster prefetch, and pinned hls.js@1.7.5."
 }

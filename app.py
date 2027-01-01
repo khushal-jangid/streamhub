@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "55"
+APP_VERSION = "56"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -8992,7 +8992,7 @@ WATCH_PAGE = r"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>__MOVIE_TITLE__ - StreamHub Player</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { background: #000; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
@@ -9252,7 +9252,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <link rel="apple-touch-icon" href="/icon-192.png">
 <title>StreamHub — 4K Cinema &amp; Frosted Glass OTT</title>
 <script>try{if(!localStorage.getItem('sh_ui_v5')){localStorage.setItem('sh_ui_v5','1');localStorage.setItem('sh_theme','netflix');}var _t=localStorage.getItem('sh_theme')||'netflix';if(_t==='glass'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',_t);}}catch(e){}</script>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5"></script>
 <style>
 :root {
     --bg: #060911;
@@ -14744,6 +14744,26 @@ html.sh-depth-active main.app-shell {
     color: #060911;
     border-color: #ffffff;
 }
+.sh-rl-auto-pill {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(12, 18, 32, 0.62);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #e2e8f0;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    cursor: pointer;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.sh-rl-auto-pill.active {
+    background: #ffffff;
+    color: #060911;
+    border-color: #ffffff;
+}
 .sh-rl-filters {
     display: flex;
     align-items: center;
@@ -14884,17 +14904,55 @@ html.sh-depth-active main.app-shell {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: calc(68px + env(safe-area-inset-bottom));
-    z-index: 11;
-    height: 2px;
-    background: rgba(255, 255, 255, 0.22);
-    pointer-events: none;
+    bottom: calc(58px + env(safe-area-inset-bottom));
+    z-index: 15;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    touch-action: none;
+    pointer-events: auto;
+}
+.sh-rl-prog-track {
+    position: relative;
+    width: 100%;
+    height: 2.5px;
+    background: rgba(255, 255, 255, 0.24);
+    transition: height 0.12s ease;
+}
+.sh-rl-prog-bar.scrubbing .sh-rl-prog-track {
+    height: 5px;
 }
 .sh-rl-prog-fill {
     height: 100%;
     width: 0%;
-    background: rgba(255, 255, 255, 0.92);
-    transition: width 0.25s linear;
+    background: rgba(255, 255, 255, 0.94);
+    transition: width 0.22s linear;
+}
+.sh-rl-prog-bar.scrubbing .sh-rl-prog-fill {
+    transition: none;
+}
+.sh-rl-pause-pop {
+    position: absolute;
+    top: 44%;
+    left: 50%;
+    z-index: 13;
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: rgba(6, 9, 17, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    transform: translate(-50%, -50%) scale(0.7);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.sh-rl-pause-pop.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
 }
 .sh-rl-heart-pop {
     position: absolute;
@@ -17797,6 +17855,7 @@ html.sh-depth-active main.app-shell {
         <div class="sh-rl-top-row">
             <span class="sh-rl-brand">StreamHub Reels</span>
             <div class="sh-rl-top-btns">
+                <button type="button" class="sh-rl-auto-pill" id="btnReelsTopAuto" onclick="toggleReelsAutoNext(event)" aria-pressed="false" title="Auto-advance to next reel">Auto</button>
                 <button type="button" class="sh-rl-icon-pill" id="btnReelsTopRefresh" onclick="refreshReelsFeed()" title="Fresh Reels" aria-label="Refresh Reels">
                     <svg id="reelsTopRefreshSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
                 </button>
@@ -17816,6 +17875,7 @@ html.sh-depth-active main.app-shell {
             <button type="button" class="sh-rl-filter-pill" data-rf="hindi" onclick="selectReelsFilter('hindi', this)">Hindi</button>
             <button type="button" class="sh-rl-filter-pill" data-rf="trending" onclick="selectReelsFilter('trending', this)">Trending</button>
             <button type="button" class="sh-rl-filter-pill" data-rf="4k" onclick="selectReelsFilter('4k', this)">4K</button>
+            <button type="button" class="sh-rl-filter-pill" data-rf="liked" onclick="selectReelsFilter('liked', this)">Liked</button>
         </div>
     </div>
     <div class="sh-rl-scroller" id="reelsFeedScroller"></div>
@@ -29209,7 +29269,15 @@ let _reelsProgTimer = null;
 let _reelsSegStartMs = 0;
 let _reelsReqToken = 0;
 let _reelsLastTapMs = 0;
+let _reelsTapTimer = null;
 let _reelsScrollTimer = null;
+let _reelsPaused = false;
+let _reelsPausedElapsed = 0;
+let _reelsAutoNext = false;
+try {
+    _reelsAutoNext = (localStorage.getItem('sh_reels_auto_next') === '1');
+} catch (e) {}
+const _reelsPrefetchedPosters = new Set();
 
 function _rlEsc(v) {
     return String(v == null ? '' : v)
@@ -29243,6 +29311,40 @@ function _rlSaveLikesMap(m) {
 function _rlIsLiked(id) {
     return Boolean(id && _rlLikesMap()[id]);
 }
+function _rlLikedItemsList() {
+    try {
+        const arr = JSON.parse(localStorage.getItem('sh_reel_liked_items') || '[]');
+        return Array.isArray(arr) ? arr.filter(x => x && x.id && x.youtube_id) : [];
+    } catch (e) { return []; }
+}
+function _rlSaveLikedItemsList(list) {
+    try { localStorage.setItem('sh_reel_liked_items', JSON.stringify((list || []).slice(0, 50))); } catch (e) {}
+}
+function _rlSyncAutoBtn() {
+    const btn = document.getElementById('btnReelsTopAuto');
+    if (btn) {
+        btn.classList.toggle('active', _reelsAutoNext);
+        btn.setAttribute('aria-pressed', _reelsAutoNext ? 'true' : 'false');
+    }
+}
+function toggleReelsAutoNext(ev) {
+    if (ev) ev.stopPropagation();
+    _reelsAutoNext = !_reelsAutoNext;
+    try { localStorage.setItem('sh_reels_auto_next', _reelsAutoNext ? '1' : '0'); } catch (e) {}
+    _rlSyncAutoBtn();
+    showToast(_reelsAutoNext ? 'Auto-Next ON' : 'Loop current reel');
+}
+function _rlPrefetchNearbyPosters(idx) {
+    [idx + 1, idx + 2].forEach(k => {
+        const it = _reelsItems[k];
+        if (!it) return;
+        const u = _rlSafeUrl(it.poster || it.thumbnail);
+        if (u && !_reelsPrefetchedPosters.has(u)) {
+            _reelsPrefetchedPosters.add(u);
+            try { const im = new Image(); im.src = u; } catch (e) {}
+        }
+    });
+}
 function _rlMuteSvg(muted) {
     return muted
         ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
@@ -29272,14 +29374,66 @@ function _rlGetActiveIframe() {
 function _pauseReelsPlayback() {
     if (_reelsProgTimer) { clearInterval(_reelsProgTimer); _reelsProgTimer = null; }
     if (_reelsScrollTimer) { clearTimeout(_reelsScrollTimer); _reelsScrollTimer = null; }
-    document.querySelectorAll('.sh-rl-iframe-slot').forEach(slot => { slot.innerHTML = ''; });
+    if (_reelsTapTimer) { clearTimeout(_reelsTapTimer); _reelsTapTimer = null; }
+    _reelsPaused = false;
+    _reelsPausedElapsed = 0;
+    document.querySelectorAll('.sh-rl-iframe-slot').forEach(slot => { slot.innerHTML = ''; slot.dataset.mounted = ''; });
 }
-function _rlRenderProgressTick() {
-    const item = _reelsItems[_reelsActiveIdx];
-    if (!item) return;
+function _rlActiveHookBounds(item) {
     const hIdx = Number(_reelsHookIdxMap[item.id] ?? item.default_hook_idx ?? 0);
     const hook = (item.hooks && item.hooks[hIdx]) || { start: 15, end: 50, label: 'Best Scene', time_lbl: '0:15' };
-    const segDur = Math.max(8, Number(hook.end || 50) - Number(hook.start || 15));
+    const startSec = Math.max(0, Number(hook.start || 0));
+    const endSec = Math.max(startSec + 8, Number(hook.end || (startSec + 35)));
+    return { hIdx, startSec, endSec, segDur: Math.max(8, endSec - startSec) };
+}
+function _rlAdvanceNextSlide(fromIdx) {
+    for (let i = fromIdx + 1; i < _reelsItems.length; i++) {
+        const it = _reelsItems[i];
+        const s = document.querySelector(`.sh-rl-slide[data-idx="${i}"]`);
+        if (it && !_reelsBadYtIds.has(String(it.youtube_id || '')) && (!s || s.dataset.bad !== '1')) {
+            if (s && typeof s.scrollIntoView === 'function') {
+                s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            setTimeout(() => _rlMountActiveIframe(i, false), 260);
+            return true;
+        }
+    }
+    return false;
+}
+function _rlShowPausePop(slideIdx, isPaused, flash) {
+    const pop = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"] .sh-rl-pause-pop`);
+    if (!pop) return;
+    pop.innerHTML = isPaused
+        ? '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>'
+        : '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+    pop.classList.add('show');
+    if (flash) {
+        clearTimeout(pop._hideT);
+        pop._hideT = setTimeout(() => pop.classList.remove('show'), 520);
+    }
+}
+function toggleReelPause(slideIdx) {
+    if (slideIdx !== _reelsActiveIdx) return;
+    const item = _reelsItems[slideIdx];
+    const ifr = _rlGetActiveIframe();
+    if (!item || !ifr) return;
+    if (!_reelsPaused) {
+        _reelsPaused = true;
+        _reelsPausedElapsed = Math.max(0, (Date.now() - _reelsSegStartMs) / 1000);
+        _rlSendYtCmd(ifr, 'pauseVideo');
+        _rlShowPausePop(slideIdx, true, false);
+    } else {
+        _reelsPaused = false;
+        _reelsSegStartMs = Date.now() - (_reelsPausedElapsed * 1000);
+        _rlSendYtCmd(ifr, 'playVideo');
+        _rlShowPausePop(slideIdx, false, true);
+    }
+}
+function _rlRenderProgressTick() {
+    if (_reelsPaused) return;
+    const item = _reelsItems[_reelsActiveIdx];
+    if (!item) return;
+    const { startSec, segDur } = _rlActiveHookBounds(item);
     const elapsed = (Date.now() - _reelsSegStartMs) / 1000;
     const slide = document.querySelector(`.sh-rl-slide[data-idx="${_reelsActiveIdx}"]`);
     const fill = slide ? slide.querySelector('.sh-rl-prog-fill') : null;
@@ -29288,9 +29442,12 @@ function _rlRenderProgressTick() {
         fill.style.width = pct.toFixed(1) + '%';
     }
     if (elapsed >= segDur + 0.6) {
+        if (_reelsAutoNext && _rlAdvanceNextSlide(_reelsActiveIdx)) {
+            return;
+        }
         _reelsSegStartMs = Date.now();
         const ifr = _rlGetActiveIframe();
-        if (ifr) _rlSendYtCmd(ifr, 'seekTo', [Number(hook.start || 0), true]);
+        if (ifr) _rlSendYtCmd(ifr, 'seekTo', [startSec, true]);
     }
 }
 function _rlMarkBadYt(ytId, itemId) {
@@ -29359,7 +29516,11 @@ function _rlMountActiveIframe(idx, forceReload) {
         return;
     }
     _reelsActiveIdx = idx;
+    _reelsPaused = false;
+    _reelsPausedElapsed = 0;
     _rlMarkSeen(item.id);
+    _rlPrefetchNearbyPosters(idx);
+    document.querySelectorAll('.sh-rl-pause-pop.show').forEach(p => p.classList.remove('show'));
     document.querySelectorAll('.sh-rl-iframe-slot').forEach(slot => {
         const pSlide = slot.closest('.sh-rl-slide');
         const sIdx = pSlide ? Number(pSlide.dataset.idx) : -1;
@@ -29462,6 +29623,18 @@ function toggleReelLike(slideIdx, ev) {
     if (nowLiked) likes[item.id] = Date.now();
     else delete likes[item.id];
     _rlSaveLikesMap(likes);
+    const likedList = _rlLikedItemsList().filter(x => x.id !== item.id);
+    if (nowLiked) {
+        likedList.unshift({
+            id: item.id, title: item.title, permalink: item.permalink, url: item.url,
+            thumbnail: item.thumbnail, poster: item.poster, badges: item.badges,
+            card_tag: item.card_tag, source: item.source, is_series: item.is_series,
+            imdb_rating: item.imdb_rating, year: item.year, languages: item.languages,
+            storyline: item.storyline, youtube_id: item.youtube_id,
+            duration_sec: item.duration_sec, hooks: item.hooks, default_hook_idx: item.default_hook_idx,
+        });
+    }
+    _rlSaveLikedItemsList(likedList);
     const slide = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"]`);
     if (slide) {
         const btn = slide.querySelector('.sh-rl-like-btn');
@@ -29476,16 +29649,25 @@ function toggleReelLike(slideIdx, ev) {
         }
     }
 }
-function onReelStageTap(slideIdx) {
+function onReelStageTap(slideIdx, ev) {
+    if (ev && ev.target && ev.target.closest('.sh-rl-prog-bar, .sh-rl-rail, .sh-rl-bottom')) return;
     const now = Date.now();
-    if (now - _reelsLastTapMs < 290) {
+    if (now - _reelsLastTapMs < 280) {
+        if (_reelsTapTimer) { clearTimeout(_reelsTapTimer); _reelsTapTimer = null; }
         if (!_rlIsLiked(_reelsItems[slideIdx]?.id)) toggleReelLike(slideIdx);
         else {
             const pop = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"] .sh-rl-heart-pop`);
             if (pop) { pop.classList.remove('show'); void pop.offsetWidth; pop.classList.add('show'); }
         }
+        _reelsLastTapMs = 0;
+        return;
     }
     _reelsLastTapMs = now;
+    if (_reelsTapTimer) clearTimeout(_reelsTapTimer);
+    _reelsTapTimer = setTimeout(() => {
+        _reelsTapTimer = null;
+        toggleReelPause(slideIdx);
+    }, 240);
 }
 function toggleReelFav(slideIdx, ev) {
     if (ev) ev.stopPropagation();
@@ -29545,14 +29727,15 @@ function _buildReelSlideHtml(item, idx) {
     const liked = _rlIsLiked(item.id);
     const inList = isFavorited(item);
     return (
-        `<section class="sh-rl-slide${_reelsFitMode === 'fill' ? ' is-fill' : ''}" data-idx="${idx}" onclick="onReelStageTap(${idx})">` +
+        `<section class="sh-rl-slide${_reelsFitMode === 'fill' ? ' is-fill' : ''}" data-idx="${idx}" onclick="onReelStageTap(${idx}, event)">` +
         `<img class="sh-rl-backdrop" src="${_rlEsc(thumb)}" alt="" loading="lazy" />` +
         `<div class="sh-rl-stage"><div class="sh-rl-frame">` +
         `<img class="sh-rl-frame-thumb" src="${_rlEsc(frameThumb)}" onload="if(this.naturalWidth&&this.naturalWidth<200){this.onload=null;this.src='${_rlEsc(fallbackThumb)}';}" onerror="this.onerror=null;this.src='${_rlEsc(fallbackThumb)}';" alt="${_rlEsc(title)}" loading="${loadMode}" />` +
         `<div class="sh-rl-iframe-slot"></div>` +
         `</div></div>` +
         `<div class="sh-rl-vignette"></div>` +
-        `<div class="sh-rl-prog-bar"><div class="sh-rl-prog-fill"></div></div>` +
+        `<div class="sh-rl-pause-pop" aria-hidden="true"></div>` +
+        `<div class="sh-rl-prog-bar" data-idx="${idx}" role="slider" aria-label="Trailer progress"><div class="sh-rl-prog-track"><div class="sh-rl-prog-fill"></div></div></div>` +
         `<div class="sh-rl-heart-pop"><svg width="92" height="92" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></div>` +
         `<div class="sh-rl-rail">` +
         `<button type="button" class="sh-rl-rail-btn sh-rl-like-btn${liked ? ' liked' : ''}" onclick="toggleReelLike(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="sh-rl-rail-lbl">Like</span></button>` +
@@ -29626,6 +29809,25 @@ async function _loadReelsBatch(flt, offset, append, opts) {
     const o = opts || {};
     const doRefresh = Boolean(o.refresh);
     const doShuffle = Boolean(o.shuffle || doRefresh || offset === 0);
+    if (flt === 'liked') {
+        _pauseReelsPlayback();
+        _reelsHasMore = false;
+        _reelsLoading = false;
+        _rlSetRefreshSpin(false);
+        const saved = _rlLikedItemsList().filter(x => !_reelsBadYtIds.has(String(x.youtube_id)));
+        _reelsItems = saved;
+        _reelsOffset = saved.length;
+        _reelsActiveIdx = 0;
+        scroller.scrollTop = 0;
+        if (!saved.length) {
+            scroller.innerHTML = `<div class="sh-rl-state-box"><div>No liked reels yet — double-tap any trailer!</div><button type="button" class="sh-rl-filter-pill active" onclick="selectReelsFilter('for_you', document.querySelector('#reelsFilterBar .sh-rl-filter-pill[data-rf=for_you]'))">Browse Reels</button></div>`;
+            return;
+        }
+        scroller.innerHTML = _reelsItems.map((it, i) => _buildReelSlideHtml(it, i)).join('');
+        _rlAttachObserver();
+        _rlMountActiveIframe(0, true);
+        return;
+    }
     const myTok = ++_reelsReqToken;
     _reelsLoading = true;
     if (doRefresh) _rlSetRefreshSpin(true);
@@ -29689,6 +29891,10 @@ async function _loadReelsBatch(flt, offset, append, opts) {
     }
 }
 function refreshReelsFeed() {
+    if (_reelsFilter === 'liked') {
+        _loadReelsBatch('liked', 0, false, { refresh: false, shuffle: false });
+        return;
+    }
     showToast('Loading fresh reels...');
     _loadReelsBatch(_reelsFilter, 0, false, { refresh: true, shuffle: true });
 }
@@ -29706,6 +29912,7 @@ function openReelsModal() {
     _markModalOpened(ov, wasSub);
     setDockActive(document.getElementById('dockBtnReels'));
     _rlSyncFitBtn();
+    _rlSyncAutoBtn();
     _syncFullPageView();
     const staleReopen = Boolean(_reelsHiddenAt && (Date.now() - _reelsHiddenAt) > 600000);
     if (!_reelsSessionBooted || !_reelsItems.length || staleReopen) {
@@ -29722,6 +29929,50 @@ function closeReelsModal() {
         _syncFullPageView();
     });
 }
+(function _bindReelsScrubBar() {
+    const sc = document.getElementById('reelsFeedScroller');
+    if (!sc) return;
+    let activeBar = null;
+    function applyScrub(bar, clientX) {
+        const idx = Number(bar.dataset.idx);
+        const item = _reelsItems[idx];
+        if (!item) return;
+        const rect = bar.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+        const { startSec, segDur } = _rlActiveHookBounds(item);
+        const fill = bar.querySelector('.sh-rl-prog-fill');
+        if (fill) fill.style.width = (ratio * 100).toFixed(1) + '%';
+        const targetSec = startSec + ratio * segDur;
+        _reelsPausedElapsed = ratio * segDur;
+        _reelsSegStartMs = Date.now() - (_reelsPausedElapsed * 1000);
+        if (idx === _reelsActiveIdx) {
+            const ifr = _rlGetActiveIframe();
+            if (ifr) _rlSendYtCmd(ifr, 'seekTo', [targetSec, true]);
+        }
+    }
+    sc.addEventListener('pointerdown', (e) => {
+        const bar = e.target && e.target.closest ? e.target.closest('.sh-rl-prog-bar') : null;
+        if (!bar) return;
+        e.preventDefault();
+        e.stopPropagation();
+        activeBar = bar;
+        bar.classList.add('scrubbing');
+        applyScrub(bar, e.clientX);
+    });
+    sc.addEventListener('pointermove', (e) => {
+        if (!activeBar) return;
+        e.preventDefault();
+        e.stopPropagation();
+        applyScrub(activeBar, e.clientX);
+    });
+    const endScrub = () => {
+        if (!activeBar) return;
+        activeBar.classList.remove('scrubbing');
+        activeBar = null;
+    };
+    sc.addEventListener('pointerup', endScrub);
+    sc.addEventListener('pointercancel', endScrub);
+})();
 (function _bindReelsPullToRefresh() {
     const sc = document.getElementById('reelsFeedScroller');
     if (!sc) return;
