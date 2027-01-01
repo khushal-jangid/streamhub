@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "65"
+APP_VERSION = "66"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -9461,9 +9461,12 @@ def resolve_hubcloud(input_url):
 
         if not best_stream_url:
             has_tbox_pending = any(spec[4] == 'tbox' for spec in raw_specs)
+            has_gofile = any(spec[0] == 'gofile' for spec in raw_specs)
             has_ff_only = ('fuckingfast.net' in (html or '').lower())
             if has_tbox_pending and not mirrors:
                 err_msg = "Mirror server (TBOX) is still preparing this file — please try another quality."
+            elif has_gofile and not mirrors:
+                err_msg = "GoFile mirror is temporarily busy (503) and no backup mirror responded — please try another quality."
             elif has_ff_only and not mirrors:
                 err_msg = "Only blocked external mirror (Buzz/403) is available for this quality — please try another quality."
             elif re.fullmatch(r'(?:<[^>]+>\s*)*404!?(?:\s*Not Found)?(?:\s*<[^>]+>)*', (html or '').strip(), re.I):
@@ -21763,9 +21766,14 @@ html.sh-depth-active main.app-shell {
             return !(vipState.active && !vipState.allow_4k && is4kQ);
         }) || qList[0];
         if (fallbackQ && fallbackQ.link) {
+            window._shDeskAutoQualityQueue = qList.filter(q => {
+                if (!q || !q.link || q.link === fallbackQ.link) return false;
+                const is4kQ = _is4kVaultItem(currentMovieMeta) || (_is4kText(q.title) && !_hasHdNon4kText(q.title));
+                return !(vipState.active && !vipState.allow_4k && is4kQ);
+            }).slice(0, 6).map(q => ({ link: q.link, title: q.title || '' }));
             _closeFullPageAnimated('movieDetailPageModal');
             document.getElementById('urlInput').value = fallbackQ.link;
-            resolveLink();
+            resolveLink(true);
         } else {
             showToast('No active streaming link found', 'err');
         }
@@ -22314,7 +22322,8 @@ html.sh-depth-active main.app-shell {
         }
     }
 
-    async function resolveLink() {
+    async function resolveLink(_keepAutoQueue) {
+        if (!_keepAutoQueue) window._shDeskAutoQualityQueue = [];
         const inpEl = document.getElementById('urlInput');
         const url = (inpEl ? inpEl.value : '').trim();
         if (!url) { showToast('Please paste a HubCloud, HubDrive, or HDHub4u link first', 'err'); return; }
@@ -22357,6 +22366,15 @@ html.sh-depth-active main.app-shell {
                 }
                 errBox.style.display = 'block';
                 errBox.innerHTML = '<b>Error:</b> ' + esc(data.error || 'Could not resolve link');
+                if (!data.vip_required && !data.upgrade_4k_required && Array.isArray(window._shDeskAutoQualityQueue) && window._shDeskAutoQualityQueue.length > 0) {
+                    const nxtQ = window._shDeskAutoQualityQueue.shift();
+                    if (nxtQ && nxtQ.link) {
+                        if (inpEl) inpEl.value = nxtQ.link;
+                        showToast(`Mirror blocked — switching to ${nxtQ.title || 'next quality'}…`, 'ok');
+                        setTimeout(() => resolveLink(true), 80);
+                        return;
+                    }
+                }
                 if (document.documentElement.classList.contains('sh-desk-mode')) {
                     showToast(data.error || 'Could not resolve stream link', 'err');
                 }
@@ -22369,6 +22387,7 @@ html.sh-depth-active main.app-shell {
                 return;
             }
 
+            window._shDeskAutoQualityQueue = [];
             saveToHistory({
                 title: data.zip_title || data.title,
                 permalink: currentMovieMeta ? currentMovieMeta.permalink : '',
@@ -31925,7 +31944,7 @@ function shDeskRenderSettingsTab(tab) {
     const curTheme = cfg.theme || 'netflix';
     const curQ = String(dp.stream_quality || 'auto').toLowerCase();
     const curSync = _shDeskSyncState || {};
-    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v65 • Desktop</span>'}</div>`;
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v66 • Desktop</span>'}</div>`;
     const tog = (on, js) => `<button type="button" class="shd-tog ${on ? 'on' : ''}" onclick="${js}"></button>`;
 
     if (tab === 'overview') {
@@ -31949,7 +31968,7 @@ function shDeskRenderSettingsTab(tab) {
             `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
               `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v65</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v66</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
               `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
@@ -32093,7 +32112,7 @@ function shDeskRenderSettingsTab(tab) {
                 (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
               `</div>` +
               `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
-                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v65</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v66</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
                 `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskCloseSettings();openUpdateModal(true)">Install Update</button>` : ''}</div>` +
                 `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
               `</div>` +
