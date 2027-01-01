@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "63"
+APP_VERSION = "65"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -22329,6 +22329,9 @@ html.sh-depth-active main.app-shell {
 
         status.style.display = 'flex';
         document.getElementById('resolveStatusText').textContent = 'Resolving 4K Ultra HD, Web Series & High-Speed CDN Servers...';
+        if (document.documentElement.classList.contains('sh-desk-mode')) {
+            showToast('Resolving stream for Obsidian Player...');
+        }
         errBox.style.display = 'none';
         btn.disabled = true;
         resCard.style.display = 'none';
@@ -22354,6 +22357,9 @@ html.sh-depth-active main.app-shell {
                 }
                 errBox.style.display = 'block';
                 errBox.innerHTML = '<b>Error:</b> ' + esc(data.error || 'Could not resolve link');
+                if (document.documentElement.classList.contains('sh-desk-mode')) {
+                    showToast(data.error || 'Could not resolve stream link', 'err');
+                }
                 return;
             }
 
@@ -22406,6 +22412,11 @@ html.sh-depth-active main.app-shell {
                     audioSelect.appendChild(opt);
                 });
                 autoSelectPreferredAudioOption();
+            }
+
+            // Desktop v65: NO separate player window — launch embedded Obsidian Cinema OSD (#shObsPlayer) right inside the same app window!
+            if (document.documentElement.classList.contains('sh-desk-mode') && !isAndroidApp() && !isMobileDevice() && activeStreamUrl) {
+                setTimeout(() => { try { openObsidianPlayer(); } catch (e) { showToast('Player error: ' + e.message, 'err'); } }, 40);
             }
 
             // Render Mirrors
@@ -27098,6 +27109,20 @@ html.sh-depth-active main.app-shell {
             launchAndroidPlayerWithPayload(payload, false);
             return;
         }
+        if (document.documentElement.classList.contains('sh-desk-mode') && typeof openObsidianPlayer === 'function') {
+            openObsidianPlayer({
+                src: '/api/offline_stream?id=' + encodeURIComponent(item.id),
+                title: fullTitle,
+                quality: item.quality || 'OFFLINE',
+                offline_id: item.id,
+                media_key: item.media_key || item.id,
+                parent_key: item.parent_key || '',
+                ep_label: item.ep_label || '',
+                start_sec: startSec,
+                is_offline: true,
+            });
+            return;
+        }
         try {
             const resp = await fetch('/api/play_inbuilt', {
                 method: 'POST',
@@ -30914,10 +30939,192 @@ html.sh-desk-imax .shd-avatar-btn { background: linear-gradient(135deg,#f5b742,#
     <button type="button" class="shd-set-nav" data-stab="doctor" onclick="shDeskOpenSettings('doctor')">Doctor &amp; Updates</button>
     <div style="flex:1;"></div>
     <div style="padding:11px 12px;border-radius:11px;background:#121723;border:1px solid rgba(255,255,255,0.08);font-size:0.75rem;color:#94a3b8;">
-      <b style="color:#fff;">Windows Desktop Build</b><div style="margin-top:2px;">v62 &bull; libVLC &bull; No Reels</div>
+      <b style="color:#fff;">Windows Desktop Build</b><div style="margin-top:2px;">v65 &bull; In-App Player &bull; No Reels</div>
     </div>
   </aside>
   <main class="shd-set-pane" id="shDeskSetPane"></main>
+</div>
+
+<!-- ═══ StreamHub v65 Embedded Obsidian Cinema OSD Player (Image #16 — SAME Window, NO Separate OS Window!) ═══ -->
+<style id="shObsStyles">
+#shObsPlayer {
+    display: none; position: fixed; inset: 0; z-index: 260; background: #030508;
+    color: #f8fafc; font-family: "Segoe UI", Inter, -apple-system, sans-serif;
+    overflow: hidden; user-select: none;
+}
+#shObsPlayer.open { display: block; }
+#shObsVideo { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; object-fit: contain; outline: none; }
+#shObsVideo::cue {
+    background: rgba(5,7,11,0.72); color: #fefce8; font-size: 1.35rem; font-weight: 600;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.95);
+}
+.obs-vig-top, .obs-vig-bot {
+    position: absolute; left: 0; right: 0; pointer-events: none; transition: opacity 0.22s ease; z-index: 2;
+}
+.obs-vig-top { top: 0; height: 130px; background: linear-gradient(180deg, rgba(5,7,11,0.88) 0%, transparent 100%); }
+.obs-vig-bot { bottom: 0; height: 190px; background: linear-gradient(0deg, rgba(5,7,11,0.94) 0%, rgba(5,7,11,0.45) 55%, transparent 100%); }
+.obs-top {
+    position: absolute; top: 18px; left: 26px; right: 26px; z-index: 6;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.obs-bot {
+    position: absolute; left: 26px; right: 26px; bottom: 20px; z-index: 6;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+#shObsPlayer.idle .obs-top, #shObsPlayer.idle .obs-bot,
+#shObsPlayer.idle .obs-vig-top, #shObsPlayer.idle .obs-vig-bot { opacity: 0; pointer-events: none; }
+#shObsPlayer.idle { cursor: none; }
+.obs-pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+    font-size: 0.72rem; font-weight: 700; background: rgba(255,255,255,0.11);
+    border: 1px solid rgba(255,255,255,0.16); color: #f1f5f9;
+}
+.obs-pill.red { background: rgba(229,9,20,0.22); border-color: rgba(229,9,20,0.55); color: #ff8a90; }
+.obs-pill.green { background: rgba(34,197,94,0.18); border-color: rgba(34,197,94,0.46); color: #86efac; }
+.obs-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 9px;
+    font-size: 0.76rem; font-weight: 700; background: rgba(16,20,30,0.82);
+    border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0; cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+}
+.obs-chip:hover { background: rgba(255,255,255,0.16); color: #fff; }
+.obs-chip.on { background: rgba(229,9,20,0.26); border-color: rgba(229,9,20,0.65); color: #fff; }
+.obs-back {
+    border-radius: 999px; padding: 8px 16px; display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,20,30,0.82); border: 1px solid rgba(255,255,255,0.16);
+    color: #fff; font-size: 0.84rem; font-weight: 700; cursor: pointer; flex-shrink: 0;
+}
+.obs-back:hover { background: rgba(255,255,255,0.18); }
+.obs-ico {
+    width: 38px; height: 38px; border-radius: 10px; border: 1px solid transparent;
+    background: transparent; color: #e2e8f0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.obs-ico:hover { background: rgba(255,255,255,0.12); color: #fff; }
+.obs-play {
+    width: 46px; height: 46px; border-radius: 999px; border: none; background: #fff; color: #090c12;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+}
+.obs-play:hover { transform: scale(1.04); }
+.obs-scrub-wrap { position: relative; padding: 14px 0 6px; cursor: pointer; }
+.obs-scrub { position: relative; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.22); }
+.obs-scrub .obs-buf { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: rgba(255,255,255,0.34); width: 0%; }
+.obs-scrub .obs-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: #e50914; width: 0%; }
+.obs-scrub .obs-tick { position: absolute; top: -1px; bottom: -1px; width: 2px; background: rgba(5,7,11,0.9); }
+.obs-scrub .obs-dot {
+    position: absolute; top: 50%; left: 0%; width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 0 4px rgba(255,255,255,0.22);
+}
+.obs-tip {
+    position: absolute; bottom: 26px; transform: translateX(-50%); display: none;
+    background: rgba(11,15,24,0.95); border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 8px; padding: 5px 10px; font-size: 0.76rem; font-weight: 800; color: #fff;
+    font-variant-numeric: tabular-nums; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,0.7);
+}
+.obs-pop {
+    position: absolute; right: 0; bottom: 52px; min-width: 240px; max-height: 290px; overflow-y: auto;
+    background: rgba(11,15,24,0.96); border: 1px solid rgba(255,255,255,0.16); border-radius: 14px;
+    padding: 10px; display: none; flex-direction: column; gap: 6px; z-index: 12;
+    box-shadow: 0 20px 55px rgba(0,0,0,0.8);
+}
+.obs-pop.open { display: flex; }
+.obs-pop-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+    border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04);
+    color: #e2e8f0; border-radius: 9px; padding: 8px 11px; font-size: 0.78rem; font-weight: 600; cursor: pointer; text-align: left;
+}
+.obs-pop-item.sel { background: rgba(229,9,20,0.22); border-color: rgba(229,9,20,0.55); color: #fff; }
+.obs-vol { width: 88px; accent-color: #fff; cursor: pointer; height: 4px; }
+#obsErrCard {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
+    display: none; flex-direction: column; gap: 12px; align-items: center; text-align: center;
+    background: rgba(11,15,24,0.95); border: 1px solid rgba(255,255,255,0.18); border-radius: 18px;
+    padding: 24px 28px; max-width: 460px; box-shadow: 0 28px 70px rgba(0,0,0,0.85);
+}
+</style>
+
+<div id="shObsPlayer" role="dialog" aria-label="StreamHub Obsidian Cinema Player">
+  <video id="shObsVideo" autoplay playsinline crossorigin="anonymous">
+    <track id="shObsSubTrack" kind="subtitles" srclang="en" label="StreamHub Sub" default>
+  </video>
+  <div class="obs-vig-top"></div>
+  <div class="obs-vig-bot"></div>
+
+  <div class="obs-top">
+    <div style="display:flex;align-items:center;gap:14px;min-width:0;">
+      <button type="button" class="obs-back" onclick="closeObsidianPlayer()">&lsaquo; Back</button>
+      <div style="min-width:0;">
+        <div id="obsTitle" style="font-size:1.18rem;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58vw;">StreamHub Cinema</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
+          <span class="obs-pill red" id="obsQualPill">HD</span>
+          <span class="obs-pill" id="obsEnginePill">Embedded</span>
+          <span class="obs-pill green" id="obsSyncPill">Cloud Synced</span>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+      <button type="button" class="obs-chip" id="obsSyncBtn" onclick="obsSyncNow()">&#8635; Sync</button>
+      <button type="button" class="obs-chip" onclick="obsOpenRemote()">Phone Remote</button>
+      <button type="button" class="obs-chip" onclick="obsOpenCast()">Cast</button>
+    </div>
+  </div>
+
+  <div id="obsErrCard">
+    <b style="font-size:1rem;">Playback Codec / Stream Issue</b>
+    <div id="obsErrText" style="font-size:0.82rem;color:#cbd5e1;line-height:1.45;">This MKV codec/mirror could not play directly inside the embedded window.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+      <button type="button" class="shd-btn shd-btn-white" onclick="obsDownloadCurrent()">&#8595; Download Offline</button>
+      <button type="button" class="shd-btn shd-btn-ghost" onclick="obsTogglePop('obsMirrorPop')">Switch Mirror</button>
+      <button type="button" class="shd-btn shd-btn-ghost" onclick="obsOpenExternalVlc()">External VLC</button>
+    </div>
+  </div>
+
+  <div id="obsNextBanner" style="display:none;position:absolute;right:28px;bottom:146px;z-index:10;background:rgba(12,16,26,0.92);border:1px solid rgba(255,255,255,0.18);border-radius:14px;padding:12px 16px;align-items:center;gap:12px;">
+    <span id="obsNextText" style="font-size:0.82rem;font-weight:700;color:#fde68a;">Up Next</span>
+    <button type="button" class="shd-btn shd-btn-white" style="padding:6px 14px;font-size:0.76rem;" onclick="obsTriggerNext()">Play Now</button>
+    <button type="button" class="shd-btn shd-btn-ghost" style="padding:6px 12px;font-size:0.76rem;" onclick="obsCancelNext()">Cancel</button>
+  </div>
+
+  <button type="button" id="obsSkipIntro" onclick="obsSkip(85)" style="display:none;position:absolute;left:28px;bottom:146px;z-index:9;background:rgba(12,16,26,0.88);border:1px solid rgba(255,255,255,0.28);color:#fff;border-radius:10px;padding:8px 16px;font-size:0.82rem;font-weight:700;cursor:pointer;">Skip Intro &rsaquo;</button>
+
+  <div class="obs-bot">
+    <div class="obs-scrub-wrap" id="obsScrubWrap">
+      <div class="obs-tip" id="obsTip">00:00</div>
+      <div class="obs-scrub">
+        <div class="obs-buf" id="obsBuf"></div>
+        <div class="obs-fill" id="obsFill"></div>
+        <div class="obs-tick" style="left:11%;"></div><div class="obs-tick" style="left:36%;"></div>
+        <div class="obs-tick" style="left:67%;"></div><div class="obs-tick" style="left:89%;"></div>
+        <div class="obs-dot" id="obsDot"></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:0.76rem;font-weight:700;color:#cbd5e1;font-variant-numeric:tabular-nums;margin-bottom:10px;">
+      <span id="obsCur">0:00</span>
+      <span id="obsStatus" style="color:#94a3b8;font-weight:600;">Embedded Player &bull; Ready</span>
+      <span id="obsDur">0:00</span>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;position:relative;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" class="obs-play" id="obsPlayBtn" onclick="obsTogglePlay()" aria-label="Play/Pause">&#10074;&#10074;</button>
+        <button type="button" class="obs-ico" onclick="obsSkip(-10)" title="Back 10s">-10</button>
+        <button type="button" class="obs-ico" onclick="obsSkip(10)" title="Forward 10s">+10</button>
+        <button type="button" class="obs-ico" id="obsMuteBtn" onclick="obsToggleMute()" title="Mute">&#128266;</button>
+        <input type="range" id="obsVol" class="obs-vol" min="0" max="1" step="0.05" value="1" oninput="obsSetVol(this.value)" />
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;position:relative;">
+        <button type="button" class="obs-chip" id="obsSpeedBtn" onclick="obsCycleSpeed()">1.0x</button>
+        <button type="button" class="obs-chip on" id="obsAudioBtn" onclick="obsTogglePop('obsAudioPop')">Audio</button>
+        <button type="button" class="obs-chip" id="obsSubBtn" onclick="obsTogglePop('obsSubPop')">CC</button>
+        <button type="button" class="obs-chip" id="obsMirrorBtn" onclick="obsTogglePop('obsMirrorPop')">Mirrors</button>
+        <button type="button" class="obs-chip" onclick="obsDownloadCurrent()" title="Download Offline">&#8595; Download</button>
+        <button type="button" class="obs-ico" onclick="obsTogglePip()" title="Picture in Picture">PiP</button>
+        <button type="button" class="obs-ico" onclick="obsToggleFs()" title="Fullscreen">&#9974;</button>
+        <div class="obs-pop" id="obsAudioPop"></div>
+        <div class="obs-pop" id="obsSubPop"></div>
+        <div class="obs-pop" id="obsMirrorPop"></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -31061,7 +31268,7 @@ function shDeskRenderDownloadsMain() {
             (it.thumbnail ? `<img src="${_shdEsc(it.thumbnail)}" style="width:52px;height:74px;border-radius:8px;object-fit:cover;">` : `<div style="width:52px;height:74px;border-radius:8px;background:#1a2234;"></div>`) +
             `<div style="flex:1;min-width:0;"><b style="font-size:0.94rem;">${tit}</b><div style="font-size:0.75rem;color:#94a3b8;margin:4px 0;">${status} &bull; ${sz} &bull; ${_shdEsc(it.quality || 'HD')}</div><div class="shd-prog"><i style="width:${p}%"></i></div></div>` +
             `<div style="display:flex;gap:8px;">` +
-              (it.status === 'completed' ? `<button type="button" class="shd-btn shd-btn-blue" onclick="window.open('/api/offline_stream?id=${encodeURIComponent(it.id || '')}','_blank')">&#9654; Play</button>` : '') +
+              (it.status === 'completed' ? `<button type="button" class="shd-btn shd-btn-blue" onclick="openObsidianPlayer({src:'/api/offline_stream?id=${encodeURIComponent(it.id||'')}',title:'${_shdEsc(tit).replace(/'/g,"\\'")}',quality:'${_shdEsc(it.quality||'OFFLINE')}',offline_id:'${id}',is_offline:true})">&#9654; Play</button>` : '') +
               `<button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskDlAction('${id}','delete')">Delete</button>` +
             `</div></div>`;
     }).join('') : `<div class="shd-scard" style="text-align:center;padding:42px;color:#94a3b8;"><b style="color:#fff;font-size:1rem;">No offline downloads yet</b><span>Open any movie or series and click Download to watch offline.</span></div>`;
@@ -31125,7 +31332,7 @@ function shDeskRenderView() {
                 `<h1 class="shd-imax-title">${heroTitle}</h1>` +
                 `<div class="shd-hero-meta" style="margin-bottom:16px;"><span class="shd-pill gold">${_shdEsc(hero.card_tag || '4K HDR')}</span><span>${_shdEsc(hero.badges || 'HD / 4K Multi-Audio')}</span>${syncBadge}</div>` +
                 `<p style="color:#cbd5e1;font-size:0.94rem;line-height:1.6;max-width:520px;margin:0 0 20px;">Stream directly in ultra-sharp 4K HDR with cross-device resume sync between Phone &amp; Windows PC.</p>` +
-                `<div class="shd-hero-acts"><button type="button" class="shd-btn shd-btn-gold" onclick="shDeskOpenItem(${heroIdx})">&#9654; Play Movie</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSetHomeStyle('bento')">Bento View</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Cloud Sync</button></div>` +
+                `<div class="shd-hero-acts"><button type="button" class="shd-btn shd-btn-gold" onclick="shDeskOpenItem(${heroIdx})">&#9654; Play Movie</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskQuickDownload(${heroIdx})" title="Download">&#8595; Download</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSetHomeStyle('bento')">Bento View</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Cloud Sync</button></div>` +
               `</div>` +
               `<div class="shd-imax-stage">${heroImg ? `<img src="${heroImg}" alt="${heroTitle}">` : ''}</div>` +
             `</div>` +
@@ -31144,7 +31351,7 @@ function shDeskRenderView() {
             `<div class="shd-hero-body">` +
               `<div class="shd-hero-meta"><span class="shd-pill gold">${_shdEsc(hero.card_tag || '4K HDR')}</span><span>${_shdEsc(hero.badges || 'Multi-Audio')}</span>${syncBadge}</div>` +
               `<h1 class="shd-hero-title">${heroTitle}</h1>` +
-              `<div class="shd-hero-acts"><button type="button" class="shd-btn shd-btn-white" onclick="shDeskOpenItem(${heroIdx})">&#9654; Play Now</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSetHomeStyle('imax')">IMAX View</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Sync ID</button></div>` +
+              `<div class="shd-hero-acts"><button type="button" class="shd-btn shd-btn-white" onclick="shDeskOpenItem(${heroIdx})">&#9654; Play Now</button><button type="button" class="shd-btn shd-btn-ghost" style="padding:9px 14px;" onclick="shDeskQuickDownload(${heroIdx})" title="Download">&#8595; Download</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSetHomeStyle('imax')">IMAX View</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Sync ID</button></div>` +
             `</div>` +
           `</div>` +
           `<div class="shd-side-stack">` +
@@ -31297,6 +31504,354 @@ async function shDeskLoadTabData(tab) {
         shDeskRenderSettingsTab(tab);
     }
 }
+function shDeskQuickDownload(idx) {
+    const it = _shDeskItems[idx];
+    if (!it) return;
+    openMovieDetailPage(it);
+    showToast('Select quality and tap Download', 'ok');
+}
+// ── Embedded Obsidian Cinema OSD Player Logic (v65) ──
+let _obsHls = null;
+let _obsIdleTimer = null;
+let _obsLastSaveTs = 0;
+let _obsNextCancelled = false;
+let _obsSpeeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+let _obsSpeedIdx = 1;
+let _obsMeta = {};
+let _obsScrubBound = false;
+
+function _obsFmt(sec) {
+    const s = Math.max(0, Math.floor(Number(sec || 0)));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    return h > 0 ? `${h}:${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}` : `${m}:${String(r).padStart(2,'0')}`;
+}
+function _obsWake() {
+    const ov = document.getElementById('shObsPlayer');
+    if (!ov || !ov.classList.contains('open')) return;
+    ov.classList.remove('idle');
+    clearTimeout(_obsIdleTimer);
+    const v = document.getElementById('shObsVideo');
+    if (v && !v.paused) {
+        _obsIdleTimer = setTimeout(() => {
+            if (!document.querySelector('#shObsPlayer .obs-pop.open')) ov.classList.add('idle');
+        }, 3200);
+    }
+}
+function obsTogglePop(id) {
+    document.querySelectorAll('#shObsPlayer .obs-pop').forEach(p => {
+        if (p.id === id) p.classList.toggle('open');
+        else p.classList.remove('open');
+    });
+    if (id === 'obsMirrorPop') obsRenderMirrors();
+    if (id === 'obsAudioPop') obsRenderAudio();
+    if (id === 'obsSubPop') obsRenderSubs();
+    _obsWake();
+}
+function obsRenderMirrors() {
+    const pop = document.getElementById('obsMirrorPop');
+    if (!pop) return;
+    const ms = Array.isArray(activeResolvedMirrors) ? activeResolvedMirrors : [];
+    if (!ms.length) { pop.innerHTML = '<div style="font-size:0.78rem;color:#94a3b8;padding:6px;">No alternate mirrors</div>'; return; }
+    pop.innerHTML = '<div style="font-size:0.72rem;font-weight:800;color:#94a3b8;padding:2px 4px;">STREAM MIRRORS</div>' +
+        ms.map((m, i) => {
+            const act = m.url === _obsMeta.rawUrl;
+            const dis = !m.alive || m.type === 'zipdisk';
+            return `<button type="button" class="obs-pop-item ${act?'sel':''}" ${dis?'disabled style="opacity:.45"':''} onclick="obsSwitchMirror(${i})"><span>${_shdEsc(cleanDisplayTitle(m.name||('Mirror '+(i+1))))}</span><span>${m.alive?(act?'LIVE':'Use'):'403'}</span></button>`;
+        }).join('');
+}
+function obsSwitchMirror(idx) {
+    const m = (activeResolvedMirrors || [])[idx];
+    if (!m || !m.url) return;
+    document.getElementById('obsMirrorPop')?.classList.remove('open');
+    const src = (m.sid) ? ('/s/' + m.sid + '.mkv') : m.url;
+    openObsidianPlayer({ ..._obsMeta, src, rawUrl: m.url, sid: m.sid || '', start_sec: Math.floor(document.getElementById('shObsVideo')?.currentTime || 0) });
+}
+function obsRenderAudio() {
+    const pop = document.getElementById('obsAudioPop');
+    if (!pop) return;
+    const sel = document.getElementById('audioTrackSelect');
+    const v = document.getElementById('shObsVideo');
+    let html = '<div style="font-size:0.72rem;font-weight:800;color:#94a3b8;padding:2px 4px;">AUDIO TRACKS</div>';
+    if (v && v.audioTracks && v.audioTracks.length) {
+        for (let i = 0; i < v.audioTracks.length; i++) {
+            const t = v.audioTracks[i];
+            html += `<button type="button" class="obs-pop-item ${t.enabled?'sel':''}" onclick="obsPickAudioTrack(${i})"><span>${_shdEsc(t.label || t.language || ('Track '+(i+1)))}</span><span>${t.enabled?'ON':''}</span></button>`;
+        }
+    } else if (sel && sel.options && sel.options.length) {
+        Array.from(sel.options).forEach(o => {
+            html += `<div class="obs-pop-item ${o.selected?'sel':''}"><span>${_shdEsc(o.textContent)}</span><span>${o.selected?'Pref':''}</span></div>`;
+        });
+    } else {
+        html += '<div style="font-size:0.76rem;color:#94a3b8;padding:6px;">Default track active</div>';
+    }
+    pop.innerHTML = html;
+}
+function obsPickAudioTrack(i) {
+    const v = document.getElementById('shObsVideo');
+    if (v && v.audioTracks) {
+        for (let k = 0; k < v.audioTracks.length; k++) v.audioTracks[k].enabled = (k === i);
+    }
+    document.getElementById('obsAudioPop')?.classList.remove('open');
+}
+function obsRenderSubs() {
+    const pop = document.getElementById('obsSubPop');
+    if (!pop) return;
+    const tr = document.getElementById('shObsSubTrack');
+    const v = document.getElementById('shObsVideo');
+    const curOn = v && v.textTracks && v.textTracks[0] && v.textTracks[0].mode === 'showing';
+    pop.innerHTML = '<div style="font-size:0.72rem;font-weight:800;color:#94a3b8;padding:2px 4px;">SUBTITLES</div>' +
+        `<button type="button" class="obs-pop-item ${curOn?'sel':''}" onclick="obsSetSubMode('showing')"><span>English / Loaded Sub</span><span>${curOn?'ON':''}</span></button>` +
+        `<button type="button" class="obs-pop-item ${!curOn?'sel':''}" onclick="obsSetSubMode('disabled')"><span>Off</span><span>${!curOn?'ON':''}</span></button>`;
+}
+function obsSetSubMode(mode) {
+    const v = document.getElementById('shObsVideo');
+    if (v && v.textTracks && v.textTracks[0]) v.textTracks[0].mode = mode;
+    document.getElementById('obsSubBtn')?.classList.toggle('on', mode === 'showing');
+    document.getElementById('obsSubPop')?.classList.remove('open');
+}
+function obsTogglePlay() {
+    const v = document.getElementById('shObsVideo');
+    if (!v) return;
+    if (v.paused) v.play().catch(() => {}); else v.pause();
+    _obsWake();
+}
+function obsSkip(sec) {
+    const v = document.getElementById('shObsVideo');
+    if (!v) return;
+    v.currentTime = Math.max(0, Math.min(isFinite(v.duration) ? v.duration : 999999, (v.currentTime || 0) + sec));
+    obsSaveProgressNow();
+    _obsWake();
+}
+function obsToggleMute() {
+    const v = document.getElementById('shObsVideo');
+    if (!v) return;
+    v.muted = !v.muted;
+    document.getElementById('obsMuteBtn').innerHTML = v.muted ? '&#128263;' : '&#128266;';
+}
+function obsSetVol(val) {
+    const v = document.getElementById('shObsVideo');
+    if (!v) return;
+    v.volume = Math.max(0, Math.min(1, Number(val)));
+    v.muted = v.volume === 0;
+    document.getElementById('obsMuteBtn').innerHTML = v.muted ? '&#128263;' : '&#128266;';
+}
+function obsCycleSpeed() {
+    const v = document.getElementById('shObsVideo');
+    _obsSpeedIdx = (_obsSpeedIdx + 1) % _obsSpeeds.length;
+    const sp = _obsSpeeds[_obsSpeedIdx];
+    if (v) v.playbackRate = sp;
+    const btn = document.getElementById('obsSpeedBtn');
+    if (btn) btn.textContent = sp + 'x';
+}
+async function obsTogglePip() {
+    const v = document.getElementById('shObsVideo');
+    if (!v || !document.pictureInPictureEnabled) return;
+    try {
+        if (document.pictureInPictureElement) await document.exitPictureInPicture();
+        else await v.requestPictureInPicture();
+    } catch (e) {}
+}
+function obsToggleFs() {
+    const ov = document.getElementById('shObsPlayer');
+    if (!ov) return;
+    try {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else ov.requestFullscreen();
+    } catch (e) {}
+}
+function obsOpenRemote() { closeObsidianPlayer(); shDeskOpenSettings('alerts'); }
+function obsOpenCast() { closeObsidianPlayer(); shDeskOpenSettings('alerts'); }
+function obsOpenExternalVlc() {
+    if (typeof launchVlcCurrent === 'function') launchVlcCurrent(true, false);
+}
+async function obsDownloadCurrent() {
+    const src = _obsMeta.rawUrl || activeStreamUrl || '';
+    if (!src && !activeSourceLink) { showToast('No downloadable link available', 'err'); return; }
+    showToast('Starting offline download…', 'ok');
+    try {
+        const res = await fetch('/api/downloads/start', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({
+                title: _obsMeta.title || activeTitle || 'StreamHub Movie',
+                stream_url: src,
+                hdhub_link: activeSourceLink || src,
+                quality_label: _obsMeta.quality || 'HD',
+                media_key: _obsMeta.media_key || activeMediaKey || '',
+                parent_key: _obsMeta.parent_key || activeParentKey || '',
+                ep_label: _obsMeta.ep_label || activeEpLabel || '',
+            })
+        }).then(r => r.json());
+        if (res && res.success) {
+            showToast('Added to Downloads!', 'ok');
+            shDeskLoadDownloads();
+        } else {
+            showToast((res && (res.error || res.message)) || 'Download failed', 'err');
+        }
+    } catch (e) { showToast('Download error: ' + e.message, 'err'); }
+}
+function obsSaveProgressNow() {
+    const v = document.getElementById('shObsVideo');
+    if (!v || !_obsMeta.media_key) return;
+    const cur = Math.floor(v.currentTime || 0);
+    const dur = isFinite(v.duration) ? Math.floor(v.duration || 0) : 0;
+    if (cur < 3) return;
+    const pill = document.getElementById('obsSyncBtn');
+    if (pill) pill.textContent = '↻ Sync ' + _obsFmt(cur);
+    if (typeof saveProgressClient === 'function') {
+        saveProgressClient({
+            key: _obsMeta.media_key,
+            parent_key: _obsMeta.parent_key || '',
+            ep_label: _obsMeta.ep_label || '',
+            season_idx: activeSeriesSeasonIdx,
+            ep_idx: activeSeriesEpIdx,
+            zip_index: activeZipIndex,
+            sid: _obsMeta.sid || activeSid || '',
+            position_sec: cur,
+            duration_sec: dur,
+            title: _obsMeta.title || activeTitle || '',
+        });
+    }
+}
+async function obsSyncNow() {
+    obsSaveProgressNow();
+    await shDeskSyncNow(true);
+}
+function obsCancelNext() {
+    _obsNextCancelled = true;
+    const b = document.getElementById('obsNextBanner');
+    if (b) b.style.display = 'none';
+}
+function obsTriggerNext() {
+    closeObsidianPlayer();
+    if (typeof playNextEpisode === 'function') playNextEpisode();
+}
+function closeObsidianPlayer() {
+    obsSaveProgressNow();
+    const ov = document.getElementById('shObsPlayer');
+    const v = document.getElementById('shObsVideo');
+    clearTimeout(_obsIdleTimer);
+    if (_obsHls) { try { _obsHls.destroy(); } catch (e) {} _obsHls = null; }
+    if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
+    if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+    if (ov) { ov.classList.remove('open', 'idle'); }
+    document.querySelectorAll('#shObsPlayer .obs-pop').forEach(p => p.classList.remove('open'));
+    shDeskLoadData(false);
+}
+function openObsidianPlayer(opts) {
+    opts = opts || {};
+    const ov = document.getElementById('shObsPlayer');
+    const v = document.getElementById('shObsVideo');
+    if (!ov || !v) return;
+    if (_obsHls) { try { _obsHls.destroy(); } catch (e) {} _obsHls = null; }
+    _obsNextCancelled = false;
+    document.getElementById('obsErrCard').style.display = 'none';
+    document.getElementById('obsNextBanner').style.display = 'none';
+    const isHls = (!opts.is_offline && activeCompressMethod === -1);
+    const src = opts.src || (isHls
+        ? (activeSid ? `/api/hls/playlist.m3u8?sid=${encodeURIComponent(activeSid)}&t_ms=0` : activeStreamUrl)
+        : (activeSid ? ('/s/' + activeSid + '.mkv') : activeStreamUrl));
+    if (!src) { showToast('No playable stream URL', 'err'); return; }
+    _obsMeta = {
+        src,
+        rawUrl: opts.rawUrl || activeStreamUrl || src,
+        sid: opts.sid || activeSid || '',
+        title: opts.title || activeTitle || 'StreamHub Cinema',
+        quality: opts.quality || (/4k|2160/i.test(opts.title || activeTitle || '') ? '4K HDR' : 'HD'),
+        media_key: opts.media_key || activeMediaKey || activeSid || opts.title || activeTitle || '',
+        parent_key: opts.parent_key || activeParentKey || '',
+        ep_label: opts.ep_label || activeEpLabel || '',
+        start_sec: Number(opts.start_sec !== undefined ? opts.start_sec : (typeof getActiveResumeSec === 'function' ? getActiveResumeSec() : 0)) || 0,
+        is_offline: Boolean(opts.is_offline),
+    };
+    document.getElementById('obsTitle').textContent = _obsMeta.title;
+    document.getElementById('obsQualPill').textContent = _obsMeta.quality;
+    document.getElementById('obsEnginePill').textContent = _obsMeta.is_offline ? 'Offline File' : (isHls ? 'HLS Adaptive' : 'Embedded');
+    document.getElementById('obsSyncPill').textContent = _shDeskSyncState.linked ? 'Cloud Synced' : 'Local Save';
+    document.getElementById('obsStatus').textContent = 'Loading stream…';
+    document.getElementById('obsSkipIntro').style.display = (_obsMeta.ep_label || activeSeriesData) ? 'inline-flex' : 'none';
+    const subTr = document.getElementById('shObsSubTrack');
+    if (subTr && typeof activeSubFilePath !== 'undefined' && activeSubFilePath) {
+        subTr.src = '/api/subtitles/file?path=' + encodeURIComponent(activeSubFilePath);
+    }
+    ov.classList.add('open');
+    ov.classList.remove('idle');
+    if (isHls && typeof Hls !== 'undefined' && Hls.isSupported() && src.includes('.m3u8')) {
+        _obsHls = new Hls({ maxBufferLength: 30, enableWorker: true });
+        _obsHls.loadSource(src);
+        _obsHls.attachMedia(v);
+    } else {
+        v.src = src;
+    }
+    let resumed = false;
+    v.onloadedmetadata = () => {
+        document.getElementById('obsDur').textContent = _obsFmt(v.duration);
+        document.getElementById('obsStatus').textContent = (_obsMeta.is_offline ? 'Offline • ' : 'Embedded Player • ') + (_shDeskSyncState.linked ? 'Cloud Synced' : 'Ready');
+        if (!resumed && _obsMeta.start_sec >= 10 && (!v.duration || _obsMeta.start_sec < v.duration - 20)) {
+            resumed = true;
+            try { v.currentTime = _obsMeta.start_sec; showToast('Resumed at ' + _obsFmt(_obsMeta.start_sec), 'ok'); } catch (e) {}
+        }
+        v.play().catch(() => {});
+    };
+    v.onplay = () => { document.getElementById('obsPlayBtn').innerHTML = '&#10074;&#10074;'; _obsWake(); };
+    v.onpause = () => { document.getElementById('obsPlayBtn').innerHTML = '&#9654;'; obsSaveProgressNow(); ov.classList.remove('idle'); };
+    v.onwaiting = () => { document.getElementById('obsStatus').textContent = 'Buffering…'; };
+    v.onplaying = () => { document.getElementById('obsStatus').textContent = 'Embedded Player • Playing'; };
+    v.onerror = () => {
+        document.getElementById('obsErrText').textContent = 'Embedded player could not decode this MKV/codec. Try switching mirror, downloading offline, or External VLC.';
+        document.getElementById('obsErrCard').style.display = 'flex';
+        document.getElementById('obsStatus').textContent = 'Codec / Stream Error';
+    };
+    v.ontimeupdate = () => {
+        const cur = v.currentTime || 0, dur = isFinite(v.duration) ? v.duration : 0;
+        document.getElementById('obsCur').textContent = _obsFmt(cur);
+        if (dur > 0) {
+            document.getElementById('obsDur').textContent = _obsFmt(dur);
+            const pct = Math.min(100, (cur / dur) * 100);
+            document.getElementById('obsFill').style.width = pct + '%';
+            document.getElementById('obsDot').style.left = pct + '%';
+            if (v.buffered && v.buffered.length) {
+                document.getElementById('obsBuf').style.width = Math.min(100, (v.buffered.end(v.buffered.length - 1) / dur) * 100) + '%';
+            }
+            if (typeof getNextEpisodePayload === 'function' && getNextEpisodePayload() && !_obsNextCancelled && dur > 90 && dur - cur <= 15) {
+                document.getElementById('obsNextText').textContent = `Up Next in ${Math.max(1, Math.ceil(dur - cur))}s`;
+                document.getElementById('obsNextBanner').style.display = 'flex';
+            }
+        }
+        if (cur >= 5 && Date.now() - _obsLastSaveTs > 4500) {
+            _obsLastSaveTs = Date.now();
+            obsSaveProgressNow();
+        }
+    };
+    if (!_obsScrubBound) {
+        _obsScrubBound = true;
+        const sw = document.getElementById('obsScrubWrap');
+        const tip = document.getElementById('obsTip');
+        const ratio = (e) => { const r = sw.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))); };
+        sw.addEventListener('mousemove', e => {
+            const p = ratio(e), dur = isFinite(v.duration) ? v.duration : 0;
+            tip.style.display = dur > 0 ? 'block' : 'none';
+            tip.style.left = (p * 100) + '%';
+            tip.textContent = _obsFmt(dur * p);
+        });
+        sw.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+        sw.addEventListener('click', e => {
+            const dur = isFinite(v.duration) ? v.duration : 0;
+            if (dur > 0) { v.currentTime = dur * ratio(e); obsSaveProgressNow(); }
+        });
+        ov.addEventListener('mousemove', _obsWake);
+        document.addEventListener('keydown', e => {
+            if (!ov.classList.contains('open')) return;
+            if (['INPUT','SELECT','TEXTAREA'].includes((e.target && e.target.tagName) || '')) return;
+            if (e.key === ' ') { e.preventDefault(); obsTogglePlay(); }
+            else if (e.key === 'ArrowLeft') { e.preventDefault(); obsSkip(-10); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); obsSkip(10); }
+            else if (e.key.toLowerCase() === 'm') obsToggleMute();
+            else if (e.key.toLowerCase() === 'f') obsToggleFs();
+            else if (e.key === 'Escape' && !document.fullscreenElement) closeObsidianPlayer();
+        });
+    }
+    _obsWake();
+}
 function shDeskOpenSettings(tab) {
     const ov = document.getElementById('shDeskSettings');
     if (!ov) return;
@@ -31370,7 +31925,7 @@ function shDeskRenderSettingsTab(tab) {
     const curTheme = cfg.theme || 'netflix';
     const curQ = String(dp.stream_quality || 'auto').toLowerCase();
     const curSync = _shDeskSyncState || {};
-    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v62 • Desktop</span>'}</div>`;
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v65 • Desktop</span>'}</div>`;
     const tog = (on, js) => `<button type="button" class="shd-tog ${on ? 'on' : ''}" onclick="${js}"></button>`;
 
     if (tab === 'overview') {
@@ -31394,7 +31949,7 @@ function shDeskRenderSettingsTab(tab) {
             `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
               `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v62</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v65</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
               `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
@@ -31538,7 +32093,7 @@ function shDeskRenderSettingsTab(tab) {
                 (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
               `</div>` +
               `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
-                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v62</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v65</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
                 `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskCloseSettings();openUpdateModal(true)">Install Update</button>` : ''}</div>` +
                 `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
               `</div>` +
@@ -31591,6 +32146,11 @@ function shDeskRenderSettingsTab(tab) {
     window.openVipAccessOrdersPage = function() {
         if (_isDesktopShellEligible()) { shDeskOpenSettings('vip'); return; }
         if (typeof origOpenOrd === 'function') return origOpenOrd.apply(this, arguments);
+    };
+    const origOpenInl = window.openInlinePlayer;
+    window.openInlinePlayer = function() {
+        if (_isDesktopShellEligible() && typeof openObsidianPlayer === 'function') { openObsidianPlayer(); return; }
+        if (typeof origOpenInl === 'function') return origOpenInl.apply(this, arguments);
     };
     setTimeout(() => {
         fetch('/api/watch_sync?pull=1').then(r => r.json()).then(d => {
@@ -40161,6 +40721,15 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
     y = max(0, (scr_h - h) // 2)
     root.geometry(f"{w}x{h}+{x}+{y}")
     root.minsize(720, 440)
+    if not headless_test:
+        try:
+            root.deiconify()
+            root.lift()
+            root.attributes("-topmost", True)
+            root.after(450, lambda: root.attributes("-topmost", False))
+            root.focus_force()
+        except Exception:
+            pass
 
     try:
         png_data = base64.b64encode(make_app_icon_png(64)).decode('ascii')

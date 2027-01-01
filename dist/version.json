@@ -1,15 +1,15 @@
 {
-    "version": "63",
-    "apk_version": "63",
-    "exe_version": "63",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v63/StreamHub.exe",
-    "sha256": "221607ea044e91c9453b8625b526e44d8b9003677ac9c995ff6ef0478343ec9b",
-    "size_bytes": 88421160,
+    "version": "65",
+    "apk_version": "65",
+    "exe_version": "65",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v65/StreamHub.exe",
+    "sha256": "388eb941e6c45187afe98f01a0c169b65e13c8395dc8a43c853c14ecd1c1e19e",
+    "size_bytes": 88428398,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v63/streamhub_app.py",
-    "py_sha256": "b45784a51e8e007a7706113919454ab169cc71ed98b868777befed34959e4239",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v65/streamhub_app.py",
+    "py_sha256": "ac760003a5ffa9a81401bfd1142044ccc93b9aeec5203fe94e6dc0b721b832fd",
     "min_apk_version_code": 90,
-    "notes": "Upgraded Windows In-Built libVLC Player & Inline Web Player to Obsidian Cinema OSD (deep #06080d bars, pill chips, Cloud Synced badge & Sync button, red seekbar with chapter ticks & hover time pill, white Play/Pause button, speed & audio/sub pills)."
+    "notes": "Embedded Obsidian Cinema OSD player inside the same StreamHub window (no separate OS player window, clutter removed, Download button added in player & Home Hero, offline plays in-app), plus Phone <-> PC Cloud Watch Sync OTA for Android."
 }
