@@ -1,15 +1,15 @@
 {
-    "version": "69",
-    "apk_version": "69",
-    "exe_version": "69",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v69/StreamHub.exe",
-    "sha256": "14f6abc6b9219bb7af0010f6e23e9fd6cde2cf2ba3a2b270509aefb72279484d",
-    "size_bytes": 88429119,
+    "version": "70",
+    "apk_version": "70",
+    "exe_version": "70",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v70/StreamHub.exe",
+    "sha256": "aa7bc8be4e31232d38518f99b9d622297cf98f6a41afdee25d6225a3b55b888d",
+    "size_bytes": 88430856,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v69/streamhub_app.py",
-    "py_sha256": "0e5a2f40533bd224c876b539ff5e8e404759c212ca8efc49289db4519bd3a202",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v70/streamhub_app.py",
+    "py_sha256": "6f20cc2c92e6b97c99593a6297ea8d300bfac3bce24d63c1c18303ad66ac54a8",
     "min_apk_version_code": 90,
-    "notes": "Fixed background download drops on Android: synchronously starts DownloadForegroundService when tapping Download (confirmStartDownload & Obsidian player) and re-pings every 20s while active instead of getting stuck on a stale wake-lock latch."
+    "notes": "Added Apple TV+ Widescreen Cinema Movie Details UI on Windows Desktop (Design #26): edge-to-edge backdrop fade, left-aligned hero & metadata, zero-overlap Resume/Restart/Download/List/TV/Report action bar, 6-column Suggested grid & horizontal cast strip (Mobile/Android layout unchanged)."
 }

@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "69"
+APP_VERSION = "70"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -30921,6 +30921,106 @@ html.sh-desk-imax .shd-avatar-btn { background: linear-gradient(135deg,#f5b742,#
 .shd-tog.on { background: #e50914; }
 .shd-tog.on::after { left: 23px; background: #fff; }
 .shd-dl-row { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: #111520; border: 1px solid rgba(255,255,255,0.08); }
+/* ── Apple TV+ Widescreen Cinema Movie Details (Design #26 — Desktop ONLY) ── */
+html.sh-desk-mode #movieDetailPageModal { background: #06080e !important; }
+html.sh-desk-mode #movieDetailPageModal .sh-detail-shell { max-width: 100% !important; width: 100% !important; height: 100vh !important; border-radius: 0 !important; background: #06080e !important; }
+html.sh-desk-mode #movieDetailPageModal .sh-sheet-grabber { display: none !important; }
+html.sh-desk-mode #movieDetailPageModal .sh-detail-sheet-overlay {
+    display: block !important; opacity: 1 !important; transform: none !important;
+    background: #06080e !important; overflow-y: auto !important; overflow-x: hidden !important;
+    border-radius: 0 !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailSheetHero {
+    position: absolute !important; top: 0 !important; left: 0 !important; right: 0 !important;
+    height: 620px !important; max-height: 76vh !important; width: 100% !important;
+    pointer-events: none !important; z-index: 0 !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailSheetHero img {
+    width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: center 22% !important;
+}
+html.sh-desk-mode #movieDetailPageModal .sh-d14-fade {
+    background: linear-gradient(90deg, rgba(6,8,14,0.96) 0%, rgba(6,8,14,0.74) 44%, rgba(6,8,14,0.18) 100%),
+                linear-gradient(180deg, rgba(6,8,14,0.28) 0%, rgba(6,8,14,0.82) 60%, #06080e 96%) !important;
+}
+html.sh-desk-mode #movieDetailPageModal .sh-sheet-topbar {
+    position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important;
+    padding: 18px 40px !important; z-index: 20 !important; max-width: 1520px !important; margin: 0 auto !important;
+    pointer-events: none !important;
+}
+html.sh-desk-mode #movieDetailPageModal .sh-sheet-topbar > * { pointer-events: auto !important; }
+html.sh-desk-mode #movieDetailPageModal .sh-d14-wrap {
+    position: relative !important; z-index: 2 !important;
+    max-width: 1460px !important; width: 100% !important; margin: 0 auto !important;
+    padding: 112px 48px 64px !important; text-align: left !important; align-items: flex-start !important;
+    display: flex !important; flex-direction: column !important; gap: 14px !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailPageTitle {
+    text-align: left !important; font-size: clamp(2.4rem, 4.4vw, 3.6rem) !important;
+    font-weight: 900 !important; letter-spacing: -1px !important; line-height: 1.04 !important;
+    text-transform: uppercase !important; margin: 0 !important; max-width: 820px !important;
+}
+html.sh-desk-mode #movieDetailPageModal .sh-detail-stat-row {
+    justify-content: flex-start !important; align-items: center !important; flex-wrap: wrap !important; gap: 8px !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailSheetBadges {
+    justify-content: flex-start !important; gap: 7px !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailInfoCard {
+    background: transparent !important; border: none !important; padding: 0 !important;
+    max-width: 660px !important; text-align: left !important; margin: 0 !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailPageStory {
+    text-align: left !important; font-size: 0.94rem !important; line-height: 1.55 !important; color: #cbd5e1 !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailActionBar,
+html.sh-desk-mode #movieDetailPageModal .sh-detail-actions {
+    display: flex !important; flex-direction: row !important; align-items: center !important;
+    justify-content: flex-start !important; flex-wrap: nowrap !important;
+    gap: 12px !important; width: 100% !important; max-width: 900px !important; margin: 4px 0 !important;
+}
+html.sh-desk-mode #movieDetailPageModal #btnDetailPlay,
+html.sh-desk-mode #movieDetailPageModal #btnDetailPlay.sh-white-play-pill {
+    width: 220px !important; min-width: 220px !important; max-width: 280px !important;
+    height: 46px !important; padding: 0 26px !important; flex: 0 0 220px !important;
+    margin: 0 !important; box-sizing: border-box !important;
+    border-radius: 999px !important; font-size: 0.92rem !important; font-weight: 800 !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailActionBar .sh-circle-action,
+html.sh-desk-mode #movieDetailPageModal .sh-detail-actions .sh-circle-action {
+    width: 44px !important; height: 44px !important; min-width: 44px !important; max-width: 44px !important;
+    flex: 0 0 44px !important; margin: 0 !important; padding: 0 !important; position: relative !important;
+    display: inline-flex !important; align-items: center !important; justify-content: center !important;
+    box-sizing: border-box !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailProgressRow {
+    max-width: 480px !important; width: 100% !important; justify-content: flex-start !important; margin: 0 !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailQualityWrap {
+    max-width: 720px !important; width: 100% !important; margin: 4px 0 6px !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailQualityChips {
+    justify-content: flex-start !important; gap: 10px !important; flex-wrap: wrap !important;
+    background: transparent !important; border: none !important; padding: 0 !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailTabBar {
+    width: 100% !important; justify-content: flex-start !important; gap: 28px !important;
+    border-bottom: 1px solid rgba(255,255,255,0.12) !important; margin-top: 8px !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailMoreSection,
+html.sh-desk-mode #movieDetailPageModal #detailSeriesSection,
+html.sh-desk-mode #movieDetailPageModal #detailTrailersSection,
+html.sh-desk-mode #movieDetailPageModal #detailDetailsSection { width: 100% !important; }
+html.sh-desk-mode #movieDetailPageModal #detailMoreGrid {
+    display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 16px !important; width: 100% !important;
+}
+html.sh-desk-mode #movieDetailPageModal #detailCreditsGrid { display: flex !important; flex-direction: column !important; gap: 16px !important; }
+html.sh-desk-mode #movieDetailPageModal #detailCastText {
+    display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
+    overflow-x: auto !important; gap: 18px !important; padding-bottom: 8px !important;
+}
+@media (max-width: 1180px) {
+    html.sh-desk-mode #movieDetailPageModal #detailMoreGrid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+}
 @media (max-width: 1180px) { .shd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .shd-bento { grid-template-columns: 1fr; } .shd-imax-split { grid-template-columns: 1fr; } .shd-sg3 { grid-template-columns: 1fr 1fr; } }
 </style>
 
@@ -31401,7 +31501,7 @@ function shDeskRenderView() {
             `<div class="shd-tile"><div class="shd-tile-h">Quick Genres</div><div class="shd-genres">` +
               ['Action','Thriller','Sci-Fi','Hindi','South','4K'].map(g => `<button type="button" class="shd-genre-pill" onclick="shDeskRunSearch('${g}')">${g}</button>`).join('') +
             `</div></div>` +
-            `<div class="shd-tile"><div class="shd-tile-h"><span>Network &amp; Engine</span>${syncBadge}</div><div style="font-size:0.8rem;color:#cbd5e1;"><span class="shd-status-dot"></span>libVLC Ready &bull; 4K OK &bull; Desktop v62</div></div>` +
+            `<div class="shd-tile"><div class="shd-tile-h"><span>Network &amp; Engine</span>${syncBadge}</div><div style="font-size:0.8rem;color:#cbd5e1;"><span class="shd-status-dot"></span>libVLC Ready &bull; 4K OK &bull; Desktop v70</div></div>` +
           `</div>` +
         `</div>` +
         `<div class="shd-sec-head"><h3>Fresh 4K Releases</h3><span style="font-size:0.78rem;color:#7dd3fc;cursor:pointer;" onclick="shDeskSetTab('4k')">See All &rsaquo;</span></div>` +
@@ -32028,7 +32128,7 @@ function shDeskRenderSettingsTab(tab) {
     const curTheme = cfg.theme || 'netflix';
     const curQ = String(dp.stream_quality || 'auto').toLowerCase();
     const curSync = _shDeskSyncState || {};
-    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v69 • Desktop</span>'}</div>`;
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v70 • Desktop</span>'}</div>`;
     const tog = (on, js) => `<button type="button" class="shd-tog ${on ? 'on' : ''}" onclick="${js}"></button>`;
 
     if (tab === 'overview') {
@@ -32052,7 +32152,7 @@ function shDeskRenderSettingsTab(tab) {
             `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
               `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v69</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v70</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
               `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
@@ -32196,7 +32296,7 @@ function shDeskRenderSettingsTab(tab) {
                 (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
               `</div>` +
               `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
-                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v69</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v70</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
                 `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskCloseSettings();openUpdateModal(true)">Install Update</button>` : ''}</div>` +
                 `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
               `</div>` +
