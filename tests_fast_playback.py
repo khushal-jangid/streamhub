@@ -6202,6 +6202,28 @@ class ReelsFeedTests(unittest.TestCase):
             self.assertEqual(r2["items"][0]["id"], "fresh-p3")
             self.assertEqual(pages_seen, [2, 3])
 
+    def test_extract_yt_blocks_unplayable_and_non_embeddable(self):
+        app._YT_HOOKS_CACHE.clear()
+        fake_unplayable = b'<html>"playabilityStatus":{"status":"UNPLAYABLE","reason":"Video unavailable"}</html>'
+        fake_noembed = b'<html>"playabilityStatus":{"status":"OK","playableInEmbed":false},"lengthSeconds":"120"</html>'
+        fake_ok = b'<html>"playabilityStatus":{"status":"OK","playableInEmbed":true},"lengthSeconds":"120"</html>'
+        class _R:
+            def __init__(self, b): self._b = b
+            def read(self, n=-1): return self._b
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        for yid, body, want in (
+            ("unplayTest1", fake_unplayable, False),
+            ("noembTest02", fake_noembed, False),
+            ("okPlayTest3", fake_ok, True),
+        ):
+            with mock.patch("urllib.request.urlopen", return_value=_R(body)):
+                info = app._extract_yt_trailer_info(yid)
+                self.assertEqual(info["embeddable"], want)
+        with mock.patch.object(app, "_get_post_html_cached", return_value=('<main><a href="https://youtu.be/unplayTest1">T</a></main>', "u")), \
+             mock.patch.object(app, "_extract_yt_trailer_info", return_value={"duration_sec": 0, "hooks": [], "source": "default", "embeddable": False}):
+            self.assertIsNone(app._fetch_reel_item_from_candidate({"title": "Dead", "permalink": "https://hdhub4u.test/dead/"}))
+
     def test_reels_ui_and_dock_layout(self):
         html = app.HTML_PAGE
         self.assertIn('id="reelsPageModal"', html)
@@ -6210,11 +6232,15 @@ class ReelsFeedTests(unittest.TestCase):
         self.assertIn('id="dockSettingsDot"', html)
         self.assertIn('id="btnReelsTopFit"', html)
         self.assertIn('id="btnReelsTopRefresh"', html)
+        self.assertIn('name="referrer" content="strict-origin-when-cross-origin"', html)
+        self.assertIn("let _reelsFitMode = 'fill';", html)
+        self.assertIn("sh_reels_fit_v2", html)
+        self.assertIn("_rlOnYtMessage", html)
         self.assertIn('/api/reels', html)
         self.assertIn("openReelsModal", html)
         self.assertIn("closeReelsModal", html)
         self.assertIn("_rlCleanMovieTitle", html)
-        self.assertIn("185dvh", html)
+        self.assertIn("192dvh", html)
         self.assertIn("_rlMarkSeen(item.id);", html)
         self.assertIn("_rlSyncFitBtn", html)
         self.assertEqual(html.count(".sh-rl-vignette {"), 1)

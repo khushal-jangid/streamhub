@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "54"
+APP_VERSION = "55"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5263,6 +5263,7 @@ def _extract_yt_trailer_info(youtube_id, timeout=3.5):
     dur_sec = 0
     hooks = []
     source = "default"
+    embeddable = True
     try:
         req = urllib.request.Request(
             f"https://www.youtube.com/watch?v={ytid}&hl=en",
@@ -5272,7 +5273,14 @@ def _extract_yt_trailer_info(youtube_id, timeout=3.5):
             },
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw_html = resp.read(1800000).decode("utf-8", errors="ignore")
+            raw_html = resp.read(2500000).decode("utf-8", errors="ignore")
+
+        m_status = re.search(r'"playabilityStatus":\{"status":"([^"]+)"', raw_html)
+        if m_status and m_status.group(1) != "OK":
+            embeddable = False
+        m_emb = re.search(r'"playableInEmbed":(true|false)', raw_html)
+        if m_emb and m_emb.group(1) == "false":
+            embeddable = False
 
         m_len = re.search(r'"lengthSeconds":"(\d{1,5})"', raw_html)
         if m_len:
@@ -5354,7 +5362,7 @@ def _extract_yt_trailer_info(youtube_id, timeout=3.5):
 
     if not hooks:
         hooks = _build_default_reel_hooks(dur_sec)
-    info = {"duration_sec": dur_sec, "hooks": hooks, "source": source}
+    info = {"duration_sec": dur_sec, "hooks": hooks, "source": source, "embeddable": embeddable}
     with _YT_HOOKS_CACHE_LOCK:
         _YT_HOOKS_CACHE[ytid] = (now, info)
         while len(_YT_HOOKS_CACHE) > 200:
@@ -5450,6 +5458,9 @@ def _fetch_reel_item_from_candidate(item, remote_overrides=None):
     yt_id = str((meta or {}).get("youtube_id") or "").strip()
     if not yt_id:
         return None
+    yt_info = _extract_yt_trailer_info(yt_id)
+    if not yt_info.get("embeddable", True):
+        return None
     slug = _hdhub_slug_key(link)
     dur_sec, hooks, hook_src = _build_reel_hooks(yt_id, slug=slug, remote_overrides=remote_overrides, fetch_yt=True)
     default_idx = 0
@@ -5512,9 +5523,9 @@ def get_reels_feed(filter_key="for_you", offset=0, limit=10, force_refresh=False
             seen_c = [it for it in candidates if _hdhub_slug_key(str((it or {}).get("permalink") or (it or {}).get("url") or "")) in excl]
             _rnd.shuffle(unseen_c)
             _rnd.shuffle(seen_c)
-            pool = (unseen_c + seen_c)[:44]
+            pool = (unseen_c + seen_c)[:52]
         else:
-            pool = candidates[:36]
+            pool = candidates[:44]
         results = []
         if pool:
             with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
@@ -7996,7 +8007,7 @@ def _extract_hdhub4u_post_meta(body):
 
     youtube_id = ""
     trailer_url = ""
-    m_yt = re.search(r'https?://(?:www\.)?(?:youtube\.com/embed/|youtu\.be/|youtube\.com/watch\?v=)([a-zA-Z0-9_-]{8,15})', body, re.I)
+    m_yt = re.search(r'https?://(?:www\.)?(?:youtube(?:-nocookie)?\.com/(?:embed/|shorts/)|youtu\.be/|youtube\.com/watch\?v=)([a-zA-Z0-9_-]{8,15})', body, re.I)
     if m_yt:
         youtube_id = m_yt.group(1)
         trailer_url = (
@@ -9231,6 +9242,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#060911">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14860,8 +14872,8 @@ html.sh-depth-active main.app-shell {
     box-shadow: none;
 }
 .sh-rl-slide.is-fill .sh-rl-iframe-slot iframe {
-    width: max(100vw, 185dvh);
-    height: max(100dvh, 58vw);
+    width: max(100vw, 192dvh);
+    height: max(108dvh, 61vw);
     min-width: 100%;
     min-height: 100%;
 }
@@ -29179,10 +29191,15 @@ let _reelsItems = [];
 let _reelsActiveIdx = 0;
 let _reelsHookIdxMap = {};
 let _reelsMuted = true;
-let _reelsFitMode = 'fit';
+let _reelsFitMode = 'fill';
 try {
-    const savedFit = localStorage.getItem('sh_reels_fit_mode');
+    const savedFit = localStorage.getItem('sh_reels_fit_v2');
     if (savedFit === 'fill' || savedFit === 'fit') _reelsFitMode = savedFit;
+} catch (e) {}
+let _reelsBadYtIds = new Set();
+try {
+    const badArr = JSON.parse(sessionStorage.getItem('sh_reels_bad_yt') || '[]');
+    if (Array.isArray(badArr)) badArr.forEach(x => { if (x) _reelsBadYtIds.add(String(x)); });
 } catch (e) {}
 let _reelsOffset = 0;
 let _reelsHasMore = false;
@@ -29276,20 +29293,80 @@ function _rlRenderProgressTick() {
         if (ifr) _rlSendYtCmd(ifr, 'seekTo', [Number(hook.start || 0), true]);
     }
 }
+function _rlMarkBadYt(ytId, itemId) {
+    const y = String(ytId || '').trim();
+    if (y) {
+        _reelsBadYtIds.add(y);
+        try { sessionStorage.setItem('sh_reels_bad_yt', JSON.stringify(Array.from(_reelsBadYtIds).slice(-60))); } catch (e) {}
+    }
+    if (itemId) _rlMarkSeen(itemId);
+}
+function _rlSkipBadSlide(slideIdx) {
+    const slide = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"]`);
+    if (slide) {
+        slide.dataset.bad = '1';
+        const slot = slide.querySelector('.sh-rl-iframe-slot');
+        if (slot) { slot.innerHTML = ''; slot.dataset.mounted = ''; }
+    }
+    showToast('Skipping unavailable trailer');
+    if (slideIdx !== _reelsActiveIdx) return;
+    let nextIdx = -1;
+    for (let i = slideIdx + 1; i < _reelsItems.length; i++) {
+        const it = _reelsItems[i];
+        const s = document.querySelector(`.sh-rl-slide[data-idx="${i}"]`);
+        if (it && !_reelsBadYtIds.has(String(it.youtube_id || '')) && (!s || s.dataset.bad !== '1')) {
+            nextIdx = i;
+            break;
+        }
+    }
+    if (nextIdx >= 0) {
+        const targetEl = document.querySelector(`.sh-rl-slide[data-idx="${nextIdx}"]`);
+        if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        setTimeout(() => _rlMountActiveIframe(nextIdx, false), 280);
+    } else if (_reelsHasMore && !_reelsLoading) {
+        _loadReelsBatch(_reelsFilter, _reelsOffset, true);
+    }
+}
+function _rlOnYtMessage(ev) {
+    if (!ev || !ev.origin || !/youtube(?:-nocookie)?\.com/i.test(String(ev.origin))) return;
+    let msg = ev.data;
+    if (typeof msg === 'string') {
+        try { msg = JSON.parse(msg); } catch (e) { return; }
+    }
+    if (!msg || typeof msg !== 'object') return;
+    const isErr = (msg.event === 'onError') || (msg.event === 'infoDelivery' && msg.info && msg.info.error);
+    if (!isErr) return;
+    const activeSlide = document.querySelector(`.sh-rl-slide[data-idx="${_reelsActiveIdx}"]`);
+    const activeIfr = activeSlide ? activeSlide.querySelector('iframe.sh-rl-yt-iframe') : null;
+    if (activeIfr && ev.source && ev.source !== activeIfr.contentWindow) return;
+    const curItem = _reelsItems[_reelsActiveIdx];
+    if (!curItem) return;
+    _rlMarkBadYt(curItem.youtube_id, curItem.id);
+    _rlSkipBadSlide(_reelsActiveIdx);
+}
+window.addEventListener('message', _rlOnYtMessage);
+
 function _rlMountActiveIframe(idx, forceReload) {
     const modal = document.getElementById('reelsPageModal');
     if (!modal || !modal.classList.contains('open')) return;
     const item = _reelsItems[idx];
     if (!item || !item.youtube_id) return;
+    if (_reelsBadYtIds.has(String(item.youtube_id))) {
+        _reelsActiveIdx = idx;
+        _rlSkipBadSlide(idx);
+        return;
+    }
     _reelsActiveIdx = idx;
     _rlMarkSeen(item.id);
     document.querySelectorAll('.sh-rl-iframe-slot').forEach(slot => {
         const pSlide = slot.closest('.sh-rl-slide');
         const sIdx = pSlide ? Number(pSlide.dataset.idx) : -1;
-        if (sIdx !== idx) slot.innerHTML = '';
+        if (sIdx !== idx) { slot.innerHTML = ''; slot.dataset.mounted = ''; }
     });
     const slide = document.querySelector(`.sh-rl-slide[data-idx="${idx}"]`);
-    if (!slide) return;
+    if (!slide || slide.dataset.bad === '1') return;
     const slot = slide.querySelector('.sh-rl-iframe-slot');
     if (!slot) return;
     const hIdx = Number(_reelsHookIdxMap[item.id] ?? item.default_hook_idx ?? 0);
@@ -29300,9 +29377,22 @@ function _rlMountActiveIframe(idx, forceReload) {
     if (!forceReload && slot.dataset.mounted === wantKey && slot.querySelector('iframe')) {
         return;
     }
-    const ytSrc = `https://www.youtube.com/embed/${encodeURIComponent(item.youtube_id)}?autoplay=1&mute=${_reelsMuted ? 1 : 0}&playsinline=1&controls=0&enablejsapi=1&rel=0&modestbranding=1&iv_load_policy=3&start=${startSec}&end=${endSec}`;
+    const ytOrigin = encodeURIComponent(window.location.origin || '');
+    const encId = encodeURIComponent(item.youtube_id);
+    const ytSrc = `https://www.youtube.com/embed/${encId}?autoplay=1&mute=${_reelsMuted ? 1 : 0}&playsinline=1&controls=0&enablejsapi=1&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0&fs=0&disablekb=1&loop=1&playlist=${encId}${ytOrigin ? `&origin=${ytOrigin}` : ''}&start=${startSec}&end=${endSec}`;
     slot.dataset.mounted = wantKey;
     slot.innerHTML = `<iframe class="sh-rl-yt-iframe" src="${ytSrc}" title="${_rlEsc(item.title)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    const newIfr = slot.querySelector('iframe');
+    if (newIfr) {
+        const sendListen = () => {
+            try {
+                if (newIfr.contentWindow) {
+                    newIfr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: String(idx), channel: 'widget' }), '*');
+                }
+            } catch (e) {}
+        };
+        newIfr.addEventListener('load', () => { sendListen(); setTimeout(sendListen, 600); }, { once: true });
+    }
     _reelsSegStartMs = Date.now();
     if (_reelsProgTimer) clearInterval(_reelsProgTimer);
     _reelsProgTimer = setInterval(_rlRenderProgressTick, 250);
@@ -29356,12 +29446,12 @@ function _rlSyncFitBtn() {
 function toggleReelsFitMode(ev) {
     if (ev) ev.stopPropagation();
     _reelsFitMode = (_reelsFitMode === 'fill') ? 'fit' : 'fill';
-    try { localStorage.setItem('sh_reels_fit_mode', _reelsFitMode); } catch (e) {}
+    try { localStorage.setItem('sh_reels_fit_v2', _reelsFitMode); } catch (e) {}
     document.querySelectorAll('.sh-rl-slide').forEach(sl => {
         sl.classList.toggle('is-fill', _reelsFitMode === 'fill');
     });
     _rlSyncFitBtn();
-    showToast(_reelsFitMode === 'fill' ? 'Zoom Fill' : 'Full-width 16:9');
+    showToast(_reelsFitMode === 'fill' ? 'Full-screen Cover' : 'Fit 16:9');
 }
 function toggleReelLike(slideIdx, ev) {
     if (ev) ev.stopPropagation();
@@ -29442,8 +29532,10 @@ function openMovieFromReel(slideIdx, ev) {
 function _buildReelSlideHtml(item, idx) {
     const title = _rlCleanMovieTitle(item.title || 'Movie Trailer');
     const thumb = _rlSafeUrl(item.poster || item.thumbnail) || `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/hqdefault.jpg`;
-    const frameThumb = `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/maxresdefault.jpg`;
+    const ytMaxThumb = `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/maxresdefault.jpg`;
     const fallbackThumb = `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/hqdefault.jpg`;
+    const frameThumb = (_reelsFitMode === 'fill' && _rlSafeUrl(item.poster || item.thumbnail)) ? thumb : ytMaxThumb;
+    const loadMode = idx < 2 ? 'eager' : 'lazy';
     const metaParts = [];
     if (item.badges) metaParts.push(item.badges.split(/[•|,]/)[0].trim());
     else if (item.card_tag) metaParts.push(item.card_tag);
@@ -29456,7 +29548,7 @@ function _buildReelSlideHtml(item, idx) {
         `<section class="sh-rl-slide${_reelsFitMode === 'fill' ? ' is-fill' : ''}" data-idx="${idx}" onclick="onReelStageTap(${idx})">` +
         `<img class="sh-rl-backdrop" src="${_rlEsc(thumb)}" alt="" loading="lazy" />` +
         `<div class="sh-rl-stage"><div class="sh-rl-frame">` +
-        `<img class="sh-rl-frame-thumb" src="${_rlEsc(frameThumb)}" onload="if(this.naturalWidth&&this.naturalWidth<200){this.onload=null;this.src='${_rlEsc(fallbackThumb)}';}" onerror="this.onerror=null;this.src='${_rlEsc(fallbackThumb)}';" alt="${_rlEsc(title)}" loading="lazy" />` +
+        `<img class="sh-rl-frame-thumb" src="${_rlEsc(frameThumb)}" onload="if(this.naturalWidth&&this.naturalWidth<200){this.onload=null;this.src='${_rlEsc(fallbackThumb)}';}" onerror="this.onerror=null;this.src='${_rlEsc(fallbackThumb)}';" alt="${_rlEsc(title)}" loading="${loadMode}" />` +
         `<div class="sh-rl-iframe-slot"></div>` +
         `</div></div>` +
         `<div class="sh-rl-vignette"></div>` +
@@ -29556,7 +29648,8 @@ async function _loadReelsBatch(flt, offset, append, opts) {
         const resp = await fetch(q, { cache: 'no-store' });
         const data = await resp.json();
         if (myTok !== _reelsReqToken) return;
-        const fresh = (data && Array.isArray(data.items)) ? data.items : [];
+        const rawFresh = (data && Array.isArray(data.items)) ? data.items : [];
+        const fresh = rawFresh.filter(x => x && x.youtube_id && !_reelsBadYtIds.has(String(x.youtube_id)));
         const unseenLeft = (data && typeof data.unseen_count === 'number') ? data.unseen_count : fresh.length;
         _reelsHasMore = Boolean(data && data.has_more);
         if (!append) {

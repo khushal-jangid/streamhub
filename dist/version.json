@@ -1,6 +1,6 @@
 {
-    "version": "54",
-    "apk_version": "54",
+    "version": "55",
+    "apk_version": "55",
     "exe_version": "17",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256": "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v54/streamhub_app.py",
-    "py_sha256": "b110fc60d645667cda04b8707cfecc3648d7ff7e5a0b95d9148fdcbf81672217",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v55/streamhub_app.py",
+    "py_sha256": "f5c191d46ffb4c7f984e2824fe62a1e017d1c947be4ef5272a18c807f548b1f3",
     "min_apk_version_code": 90,
-    "notes": "Fixed Reels mobile framing (full-width 16:9 trailer with blurred poster backdrop, landscape auto-fill, active Fit/Zoom toggle button, placeholder thumb fallback) and fresh unseen reels on every app reopen, pull-to-refresh, and refresh tap (tracks all viewed reels, rotating pages 2-4, zero duplicate/skipped pagination)."
+    "notes": "Full-screen edge-to-edge Reels Cover mode by default (no landscape box, vertical movie poster while loading, crisp 192dvh/108dvh 16:9 fill) and fixed YouTube Video Unavailable / Error 153 (added strict-origin referrer policy, backend playabilityStatus & playableInEmbed filtering, and live client-side onError auto-skip)."
 }
