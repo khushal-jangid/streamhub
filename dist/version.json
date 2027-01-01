@@ -1,15 +1,15 @@
 {
-    "version": "67",
-    "apk_version": "67",
-    "exe_version": "67",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v67/StreamHub.exe",
-    "sha256": "61379722ce7fd66aeb9bcfb2a4a7265abae1042fd022c089fc3a696dbd834487",
-    "size_bytes": 88429132,
+    "version": "68",
+    "apk_version": "68",
+    "exe_version": "68",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v68/StreamHub.exe",
+    "sha256": "864ead53c671ab707ad72848e85d2a0d939db745afe0cc44be1f6bca289161ed",
+    "size_bytes": 88430553,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v67/streamhub_app.py",
-    "py_sha256": "c4c08f38a751b83c35695c7ecade8fb732e981bfd0a188654f1ca069225bbc81",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v68/streamhub_app.py",
+    "py_sha256": "b62ab43797fa7ca816ee93359a837209d7332ef8abdacd51ce69466f0cf00b03",
     "min_apk_version_code": 90,
-    "notes": "Added VLC-style controls inside embedded Obsidian player: C (Crop/Fill/Zoom/Stretch), A (Aspect Ratio 16:9/16:10/4:3/21:9), F & double-click (Fullscreen), V (Subtitles toggle), Up/Down (Volume +/-5%), and live translucent OSD badge."
+    "notes": "Fixed slow Phone/PC offline downloads & missing live speed meter: gentler hedges (3,6), higher parallel connections (3-4 on PixelDrain .dev+.com, 6-8 on R2/GoFile/CDN), tolerant 429 fallback (>=2 hits), live speed_bps updates every 0.45s in sequential fallback, and Desktop Downloads speed readout."
 }

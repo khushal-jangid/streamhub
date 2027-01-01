@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "67"
+APP_VERSION = "68"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -31292,9 +31292,11 @@ function shDeskRenderDownloadsMain() {
         const p = Math.min(100, Math.round(Number(it.progress || (it.status === 'completed' ? 100 : 0))));
         const status = _shdEsc(String(it.status || 'queued').toUpperCase());
         const sz = _shdFmtBytes(it.downloaded_bytes || it.size_bytes || 0);
+        const spdVal = Number(it.speed_bps || 0);
+        const spdPart = (it.status === 'downloading') ? (spdVal > 0 ? ` &bull; <span style="color:#86efac;">${_shdFmtBytes(spdVal)}/s</span>` : ' &bull; Connecting…') : '';
         return `<div class="shd-dl-row">` +
             (it.thumbnail ? `<img src="${_shdEsc(it.thumbnail)}" style="width:52px;height:74px;border-radius:8px;object-fit:cover;">` : `<div style="width:52px;height:74px;border-radius:8px;background:#1a2234;"></div>`) +
-            `<div style="flex:1;min-width:0;"><b style="font-size:0.94rem;">${tit}</b><div style="font-size:0.75rem;color:#94a3b8;margin:4px 0;">${status} &bull; ${sz} &bull; ${_shdEsc(it.quality || 'HD')}</div><div class="shd-prog"><i style="width:${p}%"></i></div></div>` +
+            `<div style="flex:1;min-width:0;"><b style="font-size:0.94rem;">${tit}</b><div style="font-size:0.75rem;color:#94a3b8;margin:4px 0;">${status} &bull; ${sz}${spdPart} &bull; ${_shdEsc(it.quality || 'HD')}</div><div class="shd-prog"><i style="width:${p}%"></i></div></div>` +
             `<div style="display:flex;gap:8px;">` +
               (it.status === 'completed' ? `<button type="button" class="shd-btn shd-btn-blue" onclick="openObsidianPlayer({src:'/api/offline_stream?id=${encodeURIComponent(it.id||'')}',title:'${_shdEsc(tit).replace(/'/g,"\\'")}',quality:'${_shdEsc(it.quality||'OFFLINE')}',offline_id:'${id}',is_offline:true})">&#9654; Play</button>` : '') +
               `<button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskDlAction('${id}','delete')">Delete</button>` +
@@ -32011,7 +32013,7 @@ function shDeskRenderSettingsTab(tab) {
     const curTheme = cfg.theme || 'netflix';
     const curQ = String(dp.stream_quality || 'auto').toLowerCase();
     const curSync = _shDeskSyncState || {};
-    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v67 • Desktop</span>'}</div>`;
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v68 • Desktop</span>'}</div>`;
     const tog = (on, js) => `<button type="button" class="shd-tog ${on ? 'on' : ''}" onclick="${js}"></button>`;
 
     if (tab === 'overview') {
@@ -32035,7 +32037,7 @@ function shDeskRenderSettingsTab(tab) {
             `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
               `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v67</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v68</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
               `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
@@ -32179,7 +32181,7 @@ function shDeskRenderSettingsTab(tab) {
                 (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
               `</div>` +
               `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
-                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v67</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v68</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
                 `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskCloseSettings();openUpdateModal(true)">Install Update</button>` : ''}</div>` +
                 `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
               `</div>` +
@@ -39163,15 +39165,16 @@ def _run_offline_download_worker(dl_id):
             if pd_swaps:
                 verified_range_urls.extend(pd_swaps)
             only_pixeldrain = all('pixeldrain.' in u.lower() for u in verified_range_urls)
-            if total_bytes >= 256 * 1024 * 1024:
+            pd_hosts = len({urllib.parse.urlparse(u).netloc.lower() for u in verified_range_urls if 'pixeldrain.' in u.lower()})
+            if total_bytes >= 128 * 1024 * 1024:
                 chunk_size = 4 * 1024 * 1024
-                max_conns = 2 if only_pixeldrain else 6
+                max_conns = (4 if pd_hosts >= 2 else 3) if only_pixeldrain else 8
             elif total_bytes >= 16 * 1024 * 1024:
                 chunk_size = 2 * 1024 * 1024
-                max_conns = 2 if only_pixeldrain else 4
+                max_conns = (4 if pd_hosts >= 2 else 3) if only_pixeldrain else 6
             else:
                 chunk_size = 512 * 1024
-                max_conns = 2 if only_pixeldrain else 4
+                max_conns = 3 if only_pixeldrain else 4
             done_set = set()
             if os.path.isfile(seg_path):
                 try:
@@ -39207,7 +39210,8 @@ def _run_offline_download_worker(dl_id):
             inflight_bytes = {}  # {worker_id: int}
             worker_errors = []
             bad_urls = set()
-            rate_limited = [False]
+            rate_limited = [0]
+            seq_live = {"last_ts": time.time(), "last_bytes": completed_bytes_base, "ema": 0.0}
             n_workers = min(max_conns, max(1, len(pending_segs)))
 
             def _pick_seg_url(seg_idx, attempt, url_pool):
@@ -39228,7 +39232,7 @@ def _run_offline_download_worker(dl_id):
                     u_start = base_off + seg_off + written
                     u_end = base_off + seg_off + seg_len - 1
                     try:
-                        resp, st = open_upstream_range(u, range_hdr=f"bytes={u_start}-{u_end}", hedges=(1, 2, 4), timeout=20)
+                        resp, st = open_upstream_range(u, range_hdr=f"bytes={u_start}-{u_end}", hedges=(3, 6), timeout=20)
                         with resp:
                             if st != 206 and not (st == 200 and u_start == 0):
                                 raise RuntimeError(f"HTTP {st}")
@@ -39246,6 +39250,20 @@ def _run_offline_download_worker(dl_id):
                                     if wid is not None:
                                         with seg_lock:
                                             inflight_bytes[wid] = written
+                                    else:
+                                        now_s = time.time()
+                                        dt_s = now_s - seq_live["last_ts"]
+                                        if dt_s >= 0.45:
+                                            cur_b = min(total_bytes, sum(_seg_len(i) for i in done_set if 0 <= i < total_segs) + written)
+                                            inst_s = max(0, cur_b - seq_live["last_bytes"]) / max(0.05, dt_s)
+                                            seq_live["ema"] = inst_s if seq_live["ema"] <= 0 else (seq_live["ema"] * 0.5 + inst_s * 0.5)
+                                            seq_live["last_bytes"] = cur_b
+                                            seq_live["last_ts"] = now_s
+                                            _update_offline_entry(dl_id, {
+                                                "downloaded_bytes": cur_b,
+                                                "total_bytes": total_bytes,
+                                                "speed_bps": int(seq_live["ema"]),
+                                            })
                                 out_f.flush()
                         if written >= seg_len:
                             return True
@@ -39259,10 +39277,12 @@ def _run_offline_download_worker(dl_id):
                                 return False
                             continue
                         if he.code == 429:
-                            rate_limited[0] = True
+                            with seg_lock:
+                                rate_limited[0] += 1
+                                rl_hits = rate_limited[0]
                             worker_errors.append("HTTP 429")
-                            if max_attempts > 3 and wid is not None:
-                                # Stop parallel thrashing and let sequential single-socket pass finish
+                            if max_attempts > 3 and wid is not None and rl_hits >= 2:
+                                # Only drop to single-socket sequential pass after repeated 429s
                                 abort_evt.set()
                                 return False
                             abort_evt.wait(min(5.0, 0.9 * (attempt + 1)))
@@ -39345,8 +39365,11 @@ def _run_offline_download_worker(dl_id):
                 for u in ordered_urls:
                     if u not in seq_pool:
                         seq_pool.append(u)
-                if rate_limited[0]:
-                    seq_stop.wait(1.5)
+                if rate_limited[0] > 0:
+                    seq_stop.wait(1.2)
+                seq_live["last_ts"] = time.time()
+                seq_live["last_bytes"] = min(total_bytes, sum(_seg_len(i) for i in done_set if 0 <= i < total_segs))
+                seq_live["ema"] = max(0.0, speed_ema)
                 remaining_segs = [i for i in range(total_segs) if i not in done_set]
                 for seg_idx in remaining_segs:
                     if dl_id in _OFFLINE_DELETED_IDS or dl_id in _OFFLINE_PAUSED_IDS:
@@ -39359,7 +39382,7 @@ def _run_offline_download_worker(dl_id):
                     _update_offline_entry(dl_id, {
                         "downloaded_bytes": cur_done_bytes,
                         "total_bytes": total_bytes,
-                        "speed_bps": int(speed_ema),
+                        "speed_bps": int(seq_live["ema"] or speed_ema),
                     })
                     _save_offline_segs(seg_path, chunk_size, total_bytes, done_set)
 
