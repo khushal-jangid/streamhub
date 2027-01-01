@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "53"
+APP_VERSION = "54"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5154,6 +5154,7 @@ def get_home_hub(force_refresh=False):
 
 _REELS_CACHE_LOCK = threading.Lock()
 _REELS_CACHE = {}  # {filter_key: (ts, [reel_dict, ...])}
+_REELS_PAGE_CURSOR = {}  # {filter_key: int page 2..4}
 _YT_HOOKS_CACHE_LOCK = threading.Lock()
 _YT_HOOKS_CACHE = OrderedDict()  # {youtube_id: (ts, {"duration_sec": int, "hooks": list, "source": str})}
 _REEL_SKIP_KW = re.compile(r'\b(intro|logo|studio|title\s*card|disclaimer|credits?|outro|subscribe|end\s*screen|copyright|production)\b', re.I)
@@ -5377,20 +5378,34 @@ def _build_reel_hooks(youtube_id, slug="", remote_overrides=None, fetch_yt=True)
         return int(info.get("duration_sec") or 0), info.get("hooks") or _build_default_reel_hooks(0), str(info.get("source") or "default")
     return 0, _build_default_reel_hooks(0), "default"
 
-def _reel_candidates_for_filter(filter_key="for_you"):
+def _reel_candidates_for_filter(filter_key="for_you", include_page2=False, extra_page=2):
     fkey = str(filter_key or "for_you").strip().lower()
     if fkey not in _REEL_VALID_FILTERS:
         fkey = "for_you"
     hub = get_home_hub(force_refresh=False) or {}
+    pg = max(2, int(extra_page or 2))
     lists = []
     if fkey == "hindi":
         lists = [hub.get("bollywood") or [], hub.get("hindi_dubbed") or [], hub.get("south_hindi") or []]
+        if include_page2:
+            for cat in ("bollywood-movies", "hindi-dubbed"):
+                try:
+                    lists.append(get_latest_hdhub4u_movies(page=pg, category=cat, filter_links=False, max_items=24) or [])
+                except Exception:
+                    pass
     elif fkey == "trending":
         lists = [hub.get("latest") or [], hub.get("netflix") or [], hub.get("prime") or [], hub.get("hotstar") or []]
+        if include_page2:
+            try:
+                lists.append(get_latest_hdhub4u_movies(page=pg, category="", filter_links=False, max_items=28) or [])
+            except Exception:
+                pass
     elif fkey == "4k":
         k4 = []
         try:
             k4 = get_latest_4k_movies(page=1) or []
+            if include_page2:
+                k4 = list(k4) + (get_latest_4k_movies(page=pg) or [])
         except Exception:
             k4 = []
         hub_4k = [
@@ -5400,6 +5415,11 @@ def _reel_candidates_for_filter(filter_key="for_you"):
         lists = [hub_4k, k4, hub.get("latest") or []]
     else:
         lists = [hub.get("latest") or [], hub.get("bollywood") or [], hub.get("hollywood") or [], hub.get("south_hindi") or []]
+        if include_page2:
+            try:
+                lists.append(get_latest_hdhub4u_movies(page=pg, category="", filter_links=False, max_items=28) or [])
+            except Exception:
+                pass
 
     merged = []
     seen = set()
@@ -5460,25 +5480,41 @@ def _fetch_reel_item_from_candidate(item, remote_overrides=None):
         "hook_source": hook_src,
     }
 
-def get_reels_feed(filter_key="for_you", offset=0, limit=10, force_refresh=False):
-    """Returns vertical Reels trailer feed with smart hook timestamps, cached 10m per filter."""
+def get_reels_feed(filter_key="for_you", offset=0, limit=10, force_refresh=False, exclude_ids=None, shuffle=False):
+    """Returns vertical Reels trailer feed with unseen-first shuffle & fresh page-2 refresh."""
+    import random as _rnd
     fkey = str(filter_key or "for_you").strip().lower()
     if fkey not in _REEL_VALID_FILTERS:
         fkey = "for_you"
     off = max(0, int(offset or 0))
     lim = max(1, min(20, int(limit or 10)))
+    excl = {str(x).strip() for x in (exclude_ids or []) if str(x).strip()}
     now = time.time()
     cached_items = None
     if not force_refresh:
         with _REELS_CACHE_LOCK:
             hit = _REELS_CACHE.get(fkey)
-            if hit and (now - hit[0]) < 600:
-                cached_items = hit[1]
+            if hit and (now - hit[0]) < 300:
+                cached_items = list(hit[1])
     if cached_items is None:
-        _, candidates = _reel_candidates_for_filter(fkey)
+        extra_pg = 2
+        if force_refresh:
+            with _REELS_CACHE_LOCK:
+                cur_pg = int(_REELS_PAGE_CURSOR.get(fkey, 1) or 1)
+                extra_pg = 2 if cur_pg >= 4 else (cur_pg + 1)
+                _REELS_PAGE_CURSOR[fkey] = extra_pg
+        _, candidates = _reel_candidates_for_filter(fkey, include_page2=bool(force_refresh), extra_page=extra_pg)
         remote_cfg = _get_cached_or_default_remote_config()
         overrides = _parse_remote_reel_hooks_map((remote_cfg or {}).get("reel_hooks_json"))
-        pool = candidates[:36]
+        # Shuffle candidates slightly on refresh so rotating extra pages bring unseen movies into the pool
+        if force_refresh and len(candidates) > 6:
+            unseen_c = [it for it in candidates if _hdhub_slug_key(str((it or {}).get("permalink") or (it or {}).get("url") or "")) not in excl]
+            seen_c = [it for it in candidates if _hdhub_slug_key(str((it or {}).get("permalink") or (it or {}).get("url") or "")) in excl]
+            _rnd.shuffle(unseen_c)
+            _rnd.shuffle(seen_c)
+            pool = (unseen_c + seen_c)[:44]
+        else:
+            pool = candidates[:36]
         results = []
         if pool:
             with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
@@ -5490,23 +5526,34 @@ def get_reels_feed(filter_key="for_you", offset=0, limit=10, force_refresh=False
                         r = None
                     if r:
                         results.append(r)
-                    if len(results) >= 24:
+                    if len(results) >= 32:
                         break
-        # Preserve roughly feed order
         order_map = {str((it or {}).get("permalink") or (it or {}).get("url") or ""): i for i, it in enumerate(pool)}
         results.sort(key=lambda x: order_map.get(x.get("permalink", ""), 9999))
         cached_items = results
         if cached_items:
             with _REELS_CACHE_LOCK:
-                _REELS_CACHE[fkey] = (now, cached_items)
-    sliced = cached_items[off:off + lim]
+                _REELS_CACHE[fkey] = (now, list(cached_items))
+    if excl or shuffle:
+        unseen = [it for it in cached_items if str(it.get("id") or "") not in excl]
+        seen_list = [it for it in cached_items if str(it.get("id") or "") in excl]
+        if shuffle:
+            _rnd.shuffle(unseen)
+            _rnd.shuffle(seen_list)
+        ordered = unseen + seen_list if unseen else seen_list
+        unseen_count = len(unseen)
+    else:
+        ordered = cached_items
+        unseen_count = len(cached_items)
+    sliced = ordered[off:off + lim]
     return {
         "success": True,
         "filter": fkey,
         "items": sliced,
-        "total": len(cached_items),
+        "total": len(ordered),
+        "unseen_count": unseen_count,
         "offset": off,
-        "has_more": (off + len(sliced)) < len(cached_items),
+        "has_more": (off + len(sliced)) < len(ordered),
     }
 
 _OTT_SEEN_LOCK = threading.Lock()
@@ -14678,6 +14725,12 @@ html.sh-depth-active main.app-shell {
     place-items: center;
     cursor: pointer;
     padding: 0;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.sh-rl-icon-pill.active {
+    background: #ffffff;
+    color: #060911;
+    border-color: #ffffff;
 }
 .sh-rl-filters {
     display: flex;
@@ -14757,16 +14810,17 @@ html.sh-depth-active main.app-shell {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0;
+    padding: 90px 0 210px;
     touch-action: pan-y;
 }
 .sh-rl-frame {
     position: relative;
-    width: 100%;
-    height: 100%;
+    width: min(100%, 960px, calc(max(220px, 100dvh - 285px) * 16 / 9));
+    aspect-ratio: 16 / 9;
     overflow: hidden;
     background: #000;
     pointer-events: none;
+    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.72);
 }
 .sh-rl-frame-thumb {
     position: absolute;
@@ -14787,15 +14841,32 @@ html.sh-depth-active main.app-shell {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: max(100vw, 185dvh);
-    height: max(100dvh, 58vw);
-    min-width: 100%;
-    min-height: 100%;
+    width: 108%;
+    height: 108%;
     border: 0;
     display: block;
     background: #000;
     transform: translate(-50%, -50%);
     pointer-events: none;
+}
+.sh-rl-slide.is-fill .sh-rl-stage {
+    padding: 0;
+}
+.sh-rl-slide.is-fill .sh-rl-frame {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    aspect-ratio: auto;
+    box-shadow: none;
+}
+.sh-rl-slide.is-fill .sh-rl-iframe-slot iframe {
+    width: max(100vw, 185dvh);
+    height: max(100dvh, 58vw);
+    min-width: 100%;
+    min-height: 100%;
+}
+.sh-rl-spin {
+    animation: shRlSpin 0.75s linear infinite;
 }
 .sh-rl-prog-bar {
     position: absolute;
@@ -14812,13 +14883,6 @@ html.sh-depth-active main.app-shell {
     width: 0%;
     background: rgba(255, 255, 255, 0.92);
     transition: width 0.25s linear;
-}
-.sh-rl-vignette {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.04) 22%, rgba(0, 0, 0, 0.02) 52%, rgba(0, 0, 0, 0.72) 80%, rgba(0, 0, 0, 0.94) 100%);
-    pointer-events: none;
-    z-index: 3;
 }
 .sh-rl-heart-pop {
     position: absolute;
@@ -15001,9 +15065,15 @@ html.sh-depth-active main.app-shell {
     opacity: 0 !important;
 }
 @media (min-width: 768px) {
+    .sh-rl-frame { border-radius: 12px; }
+    .sh-rl-slide.is-fill .sh-rl-frame { border-radius: 0; }
     .sh-rl-rail { right: max(18px, calc(50% - 390px)); bottom: 118px; }
     .sh-rl-bottom { bottom: 26px; }
     .sh-rl-prog-bar { bottom: 0; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+    .sh-rl-stage { padding: 0; }
+    .sh-rl-frame { width: 100%; max-width: none; height: 100%; aspect-ratio: auto; box-shadow: none; border-radius: 0; }
 }
 
 </style>
@@ -17715,6 +17785,12 @@ html.sh-depth-active main.app-shell {
         <div class="sh-rl-top-row">
             <span class="sh-rl-brand">StreamHub Reels</span>
             <div class="sh-rl-top-btns">
+                <button type="button" class="sh-rl-icon-pill" id="btnReelsTopRefresh" onclick="refreshReelsFeed()" title="Fresh Reels" aria-label="Refresh Reels">
+                    <svg id="reelsTopRefreshSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+                <button type="button" class="sh-rl-icon-pill" id="btnReelsTopFit" onclick="toggleReelsFitMode(event)" title="Toggle Full-Width 16:9 / Zoom Fill" aria-label="Toggle video fit">
+                    <svg id="reelsTopFitSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                </button>
                 <button type="button" class="sh-rl-icon-pill" id="btnReelsTopMute" onclick="toggleReelsMute()" title="Toggle sound" aria-label="Toggle sound">
                     <svg id="reelsTopMuteSvg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
                 </button>
@@ -29206,6 +29282,7 @@ function _rlMountActiveIframe(idx, forceReload) {
     const item = _reelsItems[idx];
     if (!item || !item.youtube_id) return;
     _reelsActiveIdx = idx;
+    _rlMarkSeen(item.id);
     document.querySelectorAll('.sh-rl-iframe-slot').forEach(slot => {
         const pSlide = slot.closest('.sh-rl-slide');
         const sIdx = pSlide ? Number(pSlide.dataset.idx) : -1;
@@ -29261,6 +29338,21 @@ function toggleReelsMute() {
     }
     showToast(_reelsMuted ? 'Reels muted' : 'Sound on');
 }
+function _rlSyncFitBtn() {
+    const isFill = (_reelsFitMode === 'fill');
+    const btn = document.getElementById('btnReelsTopFit');
+    if (btn) {
+        btn.classList.toggle('active', isFill);
+        btn.title = isFill ? 'Switch to Full-Width 16:9' : 'Switch to Zoom Fill';
+        btn.setAttribute('aria-pressed', isFill ? 'true' : 'false');
+    }
+    const svg = document.getElementById('reelsTopFitSvg');
+    if (svg) {
+        svg.innerHTML = isFill
+            ? '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>'
+            : '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>';
+    }
+}
 function toggleReelsFitMode(ev) {
     if (ev) ev.stopPropagation();
     _reelsFitMode = (_reelsFitMode === 'fill') ? 'fit' : 'fill';
@@ -29268,9 +29360,8 @@ function toggleReelsFitMode(ev) {
     document.querySelectorAll('.sh-rl-slide').forEach(sl => {
         sl.classList.toggle('is-fill', _reelsFitMode === 'fill');
     });
-    document.querySelectorAll('.sh-rl-fit-lbl').forEach(l => {
-        l.textContent = (_reelsFitMode === 'fill') ? 'Fit 16:9' : 'Expand';
-    });
+    _rlSyncFitBtn();
+    showToast(_reelsFitMode === 'fill' ? 'Zoom Fill' : 'Full-width 16:9');
 }
 function toggleReelLike(slideIdx, ev) {
     if (ev) ev.stopPropagation();
@@ -29362,10 +29453,10 @@ function _buildReelSlideHtml(item, idx) {
     const liked = _rlIsLiked(item.id);
     const inList = isFavorited(item);
     return (
-        `<section class="sh-rl-slide" data-idx="${idx}" onclick="onReelStageTap(${idx})">` +
+        `<section class="sh-rl-slide${_reelsFitMode === 'fill' ? ' is-fill' : ''}" data-idx="${idx}" onclick="onReelStageTap(${idx})">` +
         `<img class="sh-rl-backdrop" src="${_rlEsc(thumb)}" alt="" loading="lazy" />` +
         `<div class="sh-rl-stage"><div class="sh-rl-frame">` +
-        `<img class="sh-rl-frame-thumb" src="${_rlEsc(frameThumb)}" onerror="this.onerror=null;this.src='${_rlEsc(fallbackThumb)}';" alt="${_rlEsc(title)}" loading="lazy" />` +
+        `<img class="sh-rl-frame-thumb" src="${_rlEsc(frameThumb)}" onload="if(this.naturalWidth&&this.naturalWidth<200){this.onload=null;this.src='${_rlEsc(fallbackThumb)}';}" onerror="this.onerror=null;this.src='${_rlEsc(fallbackThumb)}';" alt="${_rlEsc(title)}" loading="lazy" />` +
         `<div class="sh-rl-iframe-slot"></div>` +
         `</div></div>` +
         `<div class="sh-rl-vignette"></div>` +
@@ -29414,28 +29505,63 @@ function _rlAttachObserver() {
         }, 120);
     };
 }
-async function _loadReelsBatch(flt, offset, append) {
+let _reelsSessionBooted = false;
+let _reelsPullStartY = 0;
+let _reelsHiddenAt = 0;
+
+function _rlSeenIds() {
+    try {
+        const arr = JSON.parse(localStorage.getItem('sh_reels_seen') || '[]');
+        return Array.isArray(arr) ? arr.filter(Boolean).slice(0, 60) : [];
+    } catch (e) { return []; }
+}
+function _rlMarkSeen(id) {
+    const k = String(id || '').trim();
+    if (!k) return;
+    try {
+        const cur = _rlSeenIds().filter(x => x !== k);
+        cur.unshift(k);
+        localStorage.setItem('sh_reels_seen', JSON.stringify(cur.slice(0, 60)));
+    } catch (e) {}
+}
+function _rlSetRefreshSpin(spinning) {
+    const ico = document.getElementById('reelsTopRefreshSvg');
+    if (ico) ico.classList.toggle('sh-rl-spin', Boolean(spinning));
+}
+async function _loadReelsBatch(flt, offset, append, opts) {
     const scroller = document.getElementById('reelsFeedScroller');
     if (!scroller) return;
+    const o = opts || {};
+    const doRefresh = Boolean(o.refresh);
+    const doShuffle = Boolean(o.shuffle || doRefresh || offset === 0);
     const myTok = ++_reelsReqToken;
     _reelsLoading = true;
+    if (doRefresh) _rlSetRefreshSpin(true);
     if (!append) {
         _pauseReelsPlayback();
         _reelsItems = [];
         _reelsOffset = 0;
         _reelsActiveIdx = 0;
         scroller.scrollTop = 0;
-        scroller.innerHTML = '<div class="sh-rl-state-box"><div class="sh-rl-spinner"></div><div>Loading best hook scenes…</div></div>';
+        scroller.innerHTML = '<div class="sh-rl-state-box"><div class="sh-rl-spinner"></div><div>Loading fresh reels…</div></div>';
     }
     try {
-        const resp = await fetch(`/api/reels?filter=${encodeURIComponent(flt)}&offset=${offset}&limit=8`, { cache: 'no-store' });
+        const seen = _rlSeenIds();
+        const exclIds = append
+            ? Array.from(new Set(_reelsItems.map(x => String(x.id || '')).filter(Boolean).concat(seen))).slice(0, 120)
+            : seen.slice(0, 60);
+        const exclParam = exclIds.length ? `&exclude=${encodeURIComponent(exclIds.join(','))}` : '';
+        const reqOff = append ? 0 : offset;
+        const q = `/api/reels?filter=${encodeURIComponent(flt)}&offset=${reqOff}&limit=8${doRefresh ? '&refresh=1' : ''}${(!append && doShuffle) ? '&shuffle=1' : ''}${exclParam}&_t=${Date.now()}`;
+        const resp = await fetch(q, { cache: 'no-store' });
         const data = await resp.json();
         if (myTok !== _reelsReqToken) return;
         const fresh = (data && Array.isArray(data.items)) ? data.items : [];
+        const unseenLeft = (data && typeof data.unseen_count === 'number') ? data.unseen_count : fresh.length;
         _reelsHasMore = Boolean(data && data.has_more);
         if (!append) {
             if (!fresh.length) {
-                scroller.innerHTML = `<div class="sh-rl-state-box"><div>No trailer reels available right now.</div><button type="button" class="sh-rl-filter-pill active" onclick="_loadReelsBatch('${_rlEsc(flt)}', 0, false)">Retry</button></div>`;
+                scroller.innerHTML = `<div class="sh-rl-state-box"><div>No trailer reels available right now.</div><button type="button" class="sh-rl-filter-pill active" onclick="refreshReelsFeed()">Retry</button></div>`;
                 return;
             }
             _reelsItems = fresh;
@@ -29443,30 +29569,40 @@ async function _loadReelsBatch(flt, offset, append) {
             scroller.innerHTML = _reelsItems.map((it, i) => _buildReelSlideHtml(it, i)).join('');
             _rlAttachObserver();
             _rlMountActiveIframe(0, true);
-        } else if (fresh.length) {
+        } else {
             const startIdx = _reelsItems.length;
             const existingIds = new Set(_reelsItems.map(x => x.id));
-            const uniqueFresh = fresh.filter(x => !existingIds.has(x.id));
+            const uniqueFresh = fresh.filter(x => x && !existingIds.has(x.id));
             if (uniqueFresh.length) {
                 _reelsItems = _reelsItems.concat(uniqueFresh);
                 scroller.insertAdjacentHTML('beforeend', uniqueFresh.map((it, k) => _buildReelSlideHtml(it, startIdx + k)).join(''));
                 _rlAttachObserver();
+                _reelsOffset = _reelsItems.length;
+                if (unseenLeft <= uniqueFresh.length) _reelsHasMore = false;
+            } else {
+                _reelsHasMore = false;
             }
-            _reelsOffset = offset + fresh.length;
         }
     } catch (e) {
         if (myTok !== _reelsReqToken) return;
         if (!append) {
-            scroller.innerHTML = `<div class="sh-rl-state-box"><div>Could not load reels. Check connection.</div><button type="button" class="sh-rl-filter-pill active" onclick="_loadReelsBatch('${_rlEsc(flt)}', 0, false)">Retry</button></div>`;
+            scroller.innerHTML = `<div class="sh-rl-state-box"><div>Could not load reels. Check connection.</div><button type="button" class="sh-rl-filter-pill active" onclick="refreshReelsFeed()">Retry</button></div>`;
         }
     } finally {
-        if (myTok === _reelsReqToken) _reelsLoading = false;
+        if (myTok === _reelsReqToken) {
+            _reelsLoading = false;
+            _rlSetRefreshSpin(false);
+        }
     }
+}
+function refreshReelsFeed() {
+    showToast('Loading fresh reels...');
+    _loadReelsBatch(_reelsFilter, 0, false, { refresh: true, shuffle: true });
 }
 function selectReelsFilter(flt, btnEl) {
     _reelsFilter = flt || 'for_you';
     document.querySelectorAll('#reelsFilterBar .sh-rl-filter-pill').forEach(b => b.classList.toggle('active', b === btnEl));
-    _loadReelsBatch(_reelsFilter, 0, false);
+    _loadReelsBatch(_reelsFilter, 0, false, { refresh: false, shuffle: true });
 }
 function openReelsModal() {
     dismissIntro();
@@ -29476,9 +29612,13 @@ function openReelsModal() {
     if (!ov) return;
     _markModalOpened(ov, wasSub);
     setDockActive(document.getElementById('dockBtnReels'));
+    _rlSyncFitBtn();
     _syncFullPageView();
-    if (!_reelsItems.length) {
-        _loadReelsBatch(_reelsFilter, 0, false);
+    const staleReopen = Boolean(_reelsHiddenAt && (Date.now() - _reelsHiddenAt) > 600000);
+    if (!_reelsSessionBooted || !_reelsItems.length || staleReopen) {
+        _reelsSessionBooted = true;
+        _reelsHiddenAt = 0;
+        _loadReelsBatch(_reelsFilter, 0, false, { refresh: true, shuffle: true });
     } else {
         _rlMountActiveIframe(_reelsActiveIdx, false);
     }
@@ -29489,8 +29629,28 @@ function closeReelsModal() {
         _syncFullPageView();
     });
 }
+(function _bindReelsPullToRefresh() {
+    const sc = document.getElementById('reelsFeedScroller');
+    if (!sc) return;
+    sc.addEventListener('touchstart', (e) => {
+        _reelsPullStartY = (sc.scrollTop <= 2 && e.touches && e.touches[0]) ? e.touches[0].clientY : 0;
+    }, { passive: true });
+    sc.addEventListener('touchend', (e) => {
+        if (!_reelsPullStartY || sc.scrollTop > 4 || _reelsLoading) { _reelsPullStartY = 0; return; }
+        const endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : 0;
+        const delta = endY - _reelsPullStartY;
+        _reelsPullStartY = 0;
+        if (delta >= 75) refreshReelsFeed();
+    }, { passive: true });
+    sc.addEventListener('touchcancel', () => {
+        _reelsPullStartY = 0;
+    }, { passive: true });
+})();
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden) _pauseReelsPlayback();
+    if (document.hidden) {
+        _reelsHiddenAt = Date.now();
+        _pauseReelsPlayback();
+    }
 });
 </script>
 </body>
@@ -30738,6 +30898,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         if path == '/api/reels':
             flt = qp.get('filter', ['for_you'])[0]
             fresh = qp.get('refresh', ['0'])[0] == '1'
+            do_shuffle = qp.get('shuffle', ['0'])[0] == '1'
+            excl_raw = qp.get('exclude', [''])[0]
+            excl_list = [x.strip() for x in str(excl_raw or '').split(',') if x.strip()][:120]
             try:
                 off = int(qp.get('offset', ['0'])[0] or 0)
             except Exception:
@@ -30746,7 +30909,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 lim = int(qp.get('limit', ['10'])[0] or 10)
             except Exception:
                 lim = 10
-            self._json(get_reels_feed(filter_key=flt, offset=off, limit=lim, force_refresh=fresh))
+            self._json(get_reels_feed(filter_key=flt, offset=off, limit=lim, force_refresh=fresh, exclude_ids=excl_list, shuffle=do_shuffle))
             return
 
         # Latest HDHub4u Movies & Web Series API (with pagination & category support)

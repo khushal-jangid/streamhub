@@ -6173,17 +6173,51 @@ class ReelsFeedTests(unittest.TestCase):
             self.assertFalse(p2["has_more"])
             self.assertEqual(p2["items"][0]["youtube_id"], "def98765432")
 
+    def test_get_reels_feed_refresh_rotates_pages_and_prioritizes_unseen(self):
+        app._REELS_CACHE.clear()
+        app._REELS_PAGE_CURSOR.clear()
+        fake_hub = {
+            "latest": [
+                {"title": "Movie Seen (2026)", "permalink": "https://hdhub4u.test/movie-seen/", "thumbnail": "https://img/s.jpg"},
+            ],
+            "bollywood": [], "hollywood": [], "south_hindi": [],
+            "hindi_dubbed": [], "netflix": [], "prime": [], "hotstar": [],
+        }
+        pages_seen = []
+        def fake_extra(page=1, category="", filter_links=True, max_items=48):
+            pages_seen.append(page)
+            return [{"title": f"Fresh P{page} (2026)", "permalink": f"https://hdhub4u.test/fresh-p{page}/", "thumbnail": "https://img/f.jpg"}]
+        def fake_post(url, timeout=6, is_4k=False):
+            yt = "ytseen11111" if "movie-seen" in url else f"ytfresh{url[-2]}2222"
+            return f'<main><a href="https://youtu.be/{yt}">Trailer</a></main>', url
+
+        with mock.patch.object(app, "get_home_hub", return_value=fake_hub), \
+             mock.patch.object(app, "get_latest_hdhub4u_movies", side_effect=fake_extra), \
+             mock.patch.object(app, "_get_post_html_cached", side_effect=fake_post), \
+             mock.patch.object(app, "_extract_yt_trailer_info", return_value={"duration_sec": 120, "hooks": app._build_default_reel_hooks(120), "source": "duration"}):
+            r1 = app.get_reels_feed(filter_key="for_you", offset=0, limit=5, force_refresh=True, exclude_ids=["movie-seen"], shuffle=True)
+            self.assertEqual(r1["unseen_count"], 1)
+            self.assertEqual(r1["items"][0]["id"], "fresh-p2")
+            r2 = app.get_reels_feed(filter_key="for_you", offset=0, limit=5, force_refresh=True, exclude_ids=["movie-seen"], shuffle=True)
+            self.assertEqual(r2["items"][0]["id"], "fresh-p3")
+            self.assertEqual(pages_seen, [2, 3])
+
     def test_reels_ui_and_dock_layout(self):
         html = app.HTML_PAGE
         self.assertIn('id="reelsPageModal"', html)
         self.assertIn('id="reelsFeedScroller"', html)
         self.assertIn('id="btnTopSettings"', html)
         self.assertIn('id="dockSettingsDot"', html)
+        self.assertIn('id="btnReelsTopFit"', html)
+        self.assertIn('id="btnReelsTopRefresh"', html)
         self.assertIn('/api/reels', html)
         self.assertIn("openReelsModal", html)
         self.assertIn("closeReelsModal", html)
         self.assertIn("_rlCleanMovieTitle", html)
         self.assertIn("185dvh", html)
+        self.assertIn("_rlMarkSeen(item.id);", html)
+        self.assertIn("_rlSyncFitBtn", html)
+        self.assertEqual(html.count(".sh-rl-vignette {"), 1)
         self.assertNotIn('class="sh-rl-hook-badge"', html)
         self.assertNotIn('class="sh-rl-hook-chip', html)
         idx_remote = html.index('id="dockBtnRemote"')
