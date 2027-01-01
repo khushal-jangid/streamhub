@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "57"
+APP_VERSION = "58"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -6039,6 +6039,169 @@ def fetch_imdb_ratings_batch(items):
 
 _META_ENRICH_LOCK = threading.Lock()
 _META_ENRICH_CACHE = {}
+_CAST_PROFILES_LOCK = threading.Lock()
+_CAST_PROFILES_CACHE = {}
+
+def _normalize_person_key(name):
+    s = re.sub(r'[.\s]+', ' ', str(name or '').strip().lower()).strip()
+    return s
+
+def _wikimedia_thumb_url(raw_url):
+    u = str(raw_url or '').strip()
+    if not u:
+        return ''
+    if u.startswith('http://commons.wikimedia.org/'):
+        u = 'https://' + u[7:]
+    if 'commons.wikimedia.org/wiki/Special:FilePath/' in u and 'width=' not in u:
+        u += ('&' if '?' in u else '?') + 'width=220'
+    return u if u.startswith(('https://', 'http://')) else ''
+
+def _fetch_wiki_batch_photos(names):
+    """Fetches headshot thumbnail URLs for up to 15 people in one Wikipedia API request."""
+    clean_names = []
+    seen = set()
+    for n in (names or []):
+        s = str(n or '').strip()
+        if not s or len(s) < 2:
+            continue
+        k = _normalize_person_key(s)
+        if k in seen:
+            continue
+        seen.add(k)
+        clean_names.append(s)
+        if len(clean_names) >= 15:
+            break
+    if not clean_names:
+        return {}
+    out = {}
+    try:
+        qs = urllib.parse.quote('|'.join(clean_names))
+        url = (
+            f"https://en.wikipedia.org/w/api.php?action=query&titles={qs}"
+            "&prop=pageimages&piprop=thumbnail&pithumbsize=240&redirects=1&format=json"
+        )
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "StreamHubApp/1.0 (https://streamhub-vip.web.app)", "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            data = json.loads(resp.read().decode('utf-8', errors='replace'))
+        q = (data or {}).get('query') or {}
+        alias = {}
+        for item in (q.get('normalized') or []):
+            if item.get('from') and item.get('to'):
+                alias[item['to']] = item['from']
+        for item in (q.get('redirects') or []):
+            if item.get('from') and item.get('to'):
+                src_k = alias.get(item['from'], item['from'])
+                alias[item['to']] = src_k
+        for p in ((q.get('pages') or {}).values()):
+            src_img = str(((p.get('thumbnail') or {}).get('source')) or '').strip()
+            if not src_img:
+                continue
+            title = str(p.get('title') or '').strip()
+            for cand in (title, alias.get(title, '')):
+                ck = _normalize_person_key(cand)
+                if ck:
+                    out[ck] = src_img
+            # Also map any original requested name that normalized/redirected to this title
+            for r in (q.get('redirects') or []):
+                if r.get('to') == title and r.get('from'):
+                    out[_normalize_person_key(r['from'])] = src_img
+    except Exception:
+        pass
+    return out
+
+def _fetch_full_cast_profiles(imdb_id='', seed_names=None, limit=20):
+    """Returns full cast list with headshot photos & character names via Wikidata SPARQL + Wikipedia batch."""
+    tt = _extract_imdb_id(imdb_id)
+    seeds = _parse_cast_list(seed_names or [])
+    cache_k = tt or ('names:' + '|'.join(_normalize_person_key(x) for x in seeds[:6]))
+    now = time.time()
+    if cache_k and cache_k != 'names:':
+        with _CAST_PROFILES_LOCK:
+            hit = _CAST_PROFILES_CACHE.get(cache_k)
+            if hit and (now - hit[0]) < 86400:
+                return [dict(x) for x in hit[1]]
+
+    merged = {}
+    order = []
+
+    def _upsert(name, photo='', role='', is_seed=False):
+        nm = str(name or '').strip()
+        if not nm or re.match(r'^Q\d+$', nm):
+            return
+        k = _normalize_person_key(nm)
+        if not k:
+            return
+        ph = _wikimedia_thumb_url(photo)
+        rl = str(role or '').strip()
+        if re.match(r'^Q\d+$', rl):
+            rl = ''
+        if k not in merged:
+            merged[k] = {"name": nm, "photo": ph, "role": rl, "_seed": bool(is_seed)}
+            order.append(k)
+        else:
+            if ph and not merged[k]["photo"]:
+                merged[k]["photo"] = ph
+            if rl and not merged[k]["role"]:
+                merged[k]["role"] = rl
+            if is_seed:
+                merged[k]["_seed"] = True
+
+    for sn in seeds:
+        _upsert(sn, is_seed=True)
+
+    if tt:
+        try:
+            sparql = (
+                'SELECT ?actorLabel ?img ?charLabel WHERE {'
+                f' ?film wdt:P345 "{tt}" .'
+                ' ?film p:P161 ?stmt .'
+                ' ?stmt ps:P161 ?actor .'
+                ' OPTIONAL { ?actor wdt:P18 ?img . }'
+                ' OPTIONAL { ?stmt pq:P453 ?char . }'
+                ' SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }'
+                '} LIMIT 30'
+            )
+            url = "https://query.wikidata.org/sparql?format=json&query=" + urllib.parse.quote(sparql)
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "StreamHubApp/1.0 (https://streamhub-vip.web.app)", "Accept": "application/sparql-results+json"},
+            )
+            with urllib.request.urlopen(req, timeout=5.5) as resp:
+                data = json.loads(resp.read().decode('utf-8', errors='replace'))
+            for row in (((data or {}).get('results') or {}).get('bindings') or []):
+                actor_lbl = (row.get('actorLabel') or {}).get('value', '')
+                img_uri = (row.get('img') or {}).get('value', '')
+                char_lbl = (row.get('charLabel') or {}).get('value', '')
+                _upsert(actor_lbl, photo=img_uri, role=char_lbl, is_seed=False)
+        except Exception:
+            pass
+
+    # Prioritize top-billed leads first, then actors with photos, then remaining cast
+    ordered_keys = sorted(
+        order,
+        key=lambda k: (0 if merged[k]["_seed"] else 1, 0 if merged[k]["photo"] else 1, order.index(k)),
+    )[:max(1, int(limit or 20))]
+
+    missing = [merged[k]["name"] for k in ordered_keys if not merged[k]["photo"]][:15]
+    if missing:
+        wiki_photos = _fetch_wiki_batch_photos(missing)
+        for k in ordered_keys:
+            if not merged[k]["photo"] and k in wiki_photos:
+                merged[k]["photo"] = wiki_photos[k]
+
+    profiles = [
+        {"name": merged[k]["name"], "photo": merged[k]["photo"], "role": merged[k]["role"]}
+        for k in ordered_keys
+    ]
+    if profiles and cache_k and cache_k != 'names:':
+        with _CAST_PROFILES_LOCK:
+            _CAST_PROFILES_CACHE[cache_k] = (now, [dict(x) for x in profiles])
+            if len(_CAST_PROFILES_CACHE) > 500:
+                _CAST_PROFILES_CACHE.pop(next(iter(_CAST_PROFILES_CACHE)), None)
+    return profiles
 
 def _parse_cast_list(raw_cast):
     if isinstance(raw_cast, list):
@@ -6068,7 +6231,7 @@ def _enrich_meta_from_cinemeta(meta, title='', post_url='', is_series=False):
         m["cast_list"] = _parse_cast_list(m.get("cast"))
     imdb_rating = str(m.get("imdb_rating") or "").strip()
     has_num_rating = bool(re.search(r'\d+(?:\.\d+)?', imdb_rating))
-    if has_num_rating and m.get("imdb_id") and m.get("cast") and m.get("creator") and m.get("genres") and m.get("runtime") and m.get("storyline"):
+    if has_num_rating and m.get("imdb_id") and m.get("cast") and m.get("cast_profiles") and m.get("creator") and m.get("genres") and m.get("runtime") and m.get("storyline"):
         return m
 
     tt = _extract_imdb_id(m.get("imdb_id") or m.get("imdb_url") or "")
@@ -6155,6 +6318,12 @@ def _enrich_meta_from_cinemeta(meta, title='', post_url='', is_series=False):
             m["imdb_url"] = f"https://www.imdb.com/title/{tt}/"
     if not isinstance(m.get("cast_list"), list):
         m["cast_list"] = _parse_cast_list(m.get("cast"))
+    if not m.get("cast_profiles") and (m.get("imdb_id") or m.get("cast_list")):
+        profiles = _fetch_full_cast_profiles(imdb_id=m.get("imdb_id") or tt, seed_names=m.get("cast_list") or [], limit=20)
+        if profiles:
+            m["cast_profiles"] = profiles
+            m["cast_list"] = [p["name"] for p in profiles]
+            m["cast"] = ", ".join(m["cast_list"][:12])
     return m
 
 _SUB_LANG_NAMES = {
@@ -13667,21 +13836,70 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     padding-top: 10px;
     border-top: 1px solid rgba(255,255,255,0.09);
 }
-#movieDetailPageModal .sh-cast-chips {
+#movieDetailPageModal .sh-cast-strip {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 4px;
+    gap: 11px;
+    overflow-x: auto;
+    padding: 6px 2px 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
 }
-#movieDetailPageModal .sh-cast-chip {
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(255,255,255,0.09);
-    border: 1px solid rgba(255,255,255,0.12);
-    color: #e2e8f0;
+#movieDetailPageModal .sh-cast-strip::-webkit-scrollbar { display: none; }
+#movieDetailPageModal .sh-cast-card {
+    flex: 0 0 74px;
+    width: 74px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+}
+#movieDetailPageModal .sh-cast-avatar {
+    position: relative;
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: linear-gradient(145deg, #1e293b, #0f172a);
+    border: 1.5px solid rgba(255,255,255,0.16);
+    box-shadow: 0 6px 16px rgba(0,0,0,0.42);
+    display: grid;
+    place-items: center;
+    color: #cbd5e1;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    flex-shrink: 0;
+}
+#movieDetailPageModal .sh-cast-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 18%;
+    display: block;
+}
+#movieDetailPageModal .sh-cast-name {
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
+    color: #f8fafc;
     line-height: 1.2;
+    width: 100%;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+#movieDetailPageModal .sh-cast-role {
+    font-size: 10px;
+    font-weight: 500;
+    color: #94a3b8;
+    line-height: 1.15;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 #movieDetailPageModal .sh-detail-tabs {
     width: 100%; margin-top: 2px !important; display: flex; gap: 18px;
@@ -17570,8 +17788,8 @@ html.sh-depth-active main.app-shell {
                     <button type="button" class="sh-story-toggle" id="detailStoryToggle" onclick="toggleDetailStoryExpand()" style="display:none;">more</button>
                     <div class="sh-credits-grid" id="detailCreditsGrid">
                         <div>
-                            <div class="sh-cred-lbl">Starring</div>
-                            <div class="sh-cast-chips" id="detailCastText"><span class="sh-cred-val">Loading cast&hellip;</span></div>
+                            <div class="sh-cred-lbl" id="detailCastLbl">Full Cast</div>
+                            <div class="sh-cast-strip" id="detailCastText"><span class="sh-cred-val">Loading cast&hellip;</span></div>
                         </div>
                         <div id="detailCreatorRow">
                             <div class="sh-cred-lbl" id="detailCreatorLbl">Director</div>
@@ -21051,6 +21269,8 @@ html.sh-depth-active main.app-shell {
         if (storyBtn) storyBtn.style.display = 'none';
         const creatorLblEl = document.getElementById('detailCreatorLbl');
         if (creatorLblEl) creatorLblEl.textContent = isSerGuess ? 'Created by' : 'Director';
+        const castLblEl = document.getElementById('detailCastLbl');
+        if (castLblEl) castLblEl.textContent = 'Full Cast';
         if (castEl) castEl.innerHTML = '<span class="sh-cred-val">Loading cast&hellip;</span>';
         if (creatorEl) creatorEl.textContent = movie.source ? String(movie.source).toUpperCase() : '—';
         if (shotsEl) { shotsEl.style.display = 'none'; shotsEl.innerHTML = ''; }
@@ -21147,11 +21367,24 @@ html.sh-depth-active main.app-shell {
                 storyEl.textContent = 'Stream directly in HD & 4K with multi-audio tracks and subtitles.';
             }
             if (castEl) {
-                const castArr = Array.isArray(meta.cast_list) && meta.cast_list.length
-                    ? meta.cast_list
-                    : String(meta.cast || '').split(',').map(x => x.trim()).filter(Boolean);
-                if (castArr.length) {
-                    castEl.innerHTML = castArr.slice(0, 8).map(n => `<span class="sh-cast-chip">${esc(n)}</span>`).join('');
+                const profiles = Array.isArray(meta.cast_profiles) && meta.cast_profiles.length
+                    ? meta.cast_profiles
+                    : (Array.isArray(meta.cast_list) && meta.cast_list.length
+                        ? meta.cast_list
+                        : String(meta.cast || '').split(',').map(x => x.trim()).filter(Boolean)
+                      ).map(n => ({ name: n, photo: '', role: '' }));
+                if (castLblEl) castLblEl.textContent = profiles.length ? `Full Cast (${profiles.length})` : 'Full Cast';
+                if (profiles.length) {
+                    const _initials = (nm) => String(nm || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase() || '?';
+                    castEl.innerHTML = profiles.map(p => {
+                        const nm = String((p && p.name) || '').trim();
+                        if (!nm) return '';
+                        const ph = /^https?:\/\//i.test(String((p && p.photo) || '')) ? String(p.photo) : '';
+                        const rl = String((p && p.role) || '').trim();
+                        const init = esc(_initials(nm));
+                        const imgTag = ph ? `<img src="${esc(ph)}" alt="${esc(nm)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove();" />` : '';
+                        return `<div class="sh-cast-card"><div class="sh-cast-avatar"><span>${init}</span>${imgTag}</div><div class="sh-cast-name">${esc(nm)}</div>${rl ? `<div class="sh-cast-role">${esc(rl)}</div>` : ''}</div>`;
+                    }).join('');
                 } else {
                     castEl.innerHTML = '<span class="sh-cred-val">Not listed</span>';
                 }

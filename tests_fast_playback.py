@@ -6248,16 +6248,24 @@ class ReelsFeedTests(unittest.TestCase):
             }
         }
         with mock.patch.object(app, "_resolve_imdb_and_rating", return_value={"imdb_id": "tt5946852", "rating": 7.2}), \
-             mock.patch.object(app, "_cinemeta_fetch_json", return_value=fake_meta):
+             mock.patch.object(app, "_cinemeta_fetch_json", return_value=fake_meta), \
+             mock.patch.object(app, "_fetch_full_cast_profiles", return_value=[
+                 {"name": "N.T. Rama Rao Jr.", "photo": "https://commons.wikimedia.org/wiki/Special:FilePath/NTR.jpg?width=220", "role": "Anand"},
+                 {"name": "Mohanlal", "photo": "https://commons.wikimedia.org/wiki/Special:FilePath/Mohanlal.jpg?width=220", "role": "Satyam"},
+                 {"name": "Samantha Ruth Prabhu", "photo": "", "role": "Bujji"},
+             ]):
             out = app._enrich_meta_from_cinemeta({"year": "2016"}, title="Janatha Garage (2016) 1080p", post_url="https://hdhub4u.test/janatha-garage-2016/", is_series=False)
         self.assertEqual(out["imdb_rating"], "7.2")
         self.assertEqual(out["imdb_id"], "tt5946852")
         self.assertIn("Mohanlal", out["cast"])
         self.assertEqual(out["cast_list"], ["N.T. Rama Rao Jr.", "Mohanlal", "Samantha Ruth Prabhu"])
+        self.assertEqual(len(out["cast_profiles"]), 3)
+        self.assertEqual(out["cast_profiles"][0]["role"], "Anand")
         self.assertEqual(out["creator"], "Koratala Siva")
         self.assertEqual(out["genres"], "Action, Drama")
         self.assertEqual(out["runtime"], "165 min")
-        self.assertIn("sh-cast-chip", app.HTML_PAGE)
+        self.assertIn("sh-cast-strip", app.HTML_PAGE)
+        self.assertIn("sh-cast-avatar", app.HTML_PAGE)
         self.assertNotIn("#movieDetailPageModal .sh-credits-grid { display: none !important; }", app.HTML_PAGE)
 
     def test_reels_ui_and_dock_layout(self):

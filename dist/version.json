@@ -1,6 +1,6 @@
 {
-    "version": "57",
-    "apk_version": "57",
+    "version": "58",
+    "apk_version": "58",
     "exe_version": "17",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256": "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v57/streamhub_app.py",
-    "py_sha256": "bcca747dc27bfd2ca6fe7b99113c179a22225d0b9fc9a0c10f771d988ca3ad95",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v58/streamhub_app.py",
+    "py_sha256": "9e5846c912d069afb7bad13aabf4a3fa7c0e06e009f32366ccba8deb43488bad",
     "min_apk_version_code": 90,
-    "notes": "Every movie & series detail page now shows full Casting (actor pill chips), Director/Creator, IMDb star rating badge, Genres & Runtime \u2014 unhid the hidden credits grid and added automatic 24h-cached Cinemeta metadata enrichment across HDHub4u and 4KHDHub."
+    "notes": "Full Netflix/IMDb-style Cast strip on every movie & series detail page: circular actor headshot photos, full names, character roles, and total cast count \u2014 powered by Cinemeta + Wikidata SPARQL + Wikipedia batch photos (24h cached, monogram fallback)."
 }
