@@ -6273,6 +6273,24 @@ class ReelsFeedTests(unittest.TestCase):
         self.assertIn('id="detailCreditsGrid"', app.HTML_PAGE[d_idx:d_end])
         self.assertNotIn("#movieDetailPageModal .sh-credits-grid { display: none !important; }", app.HTML_PAGE)
 
+    def test_remote_free_trial_toggle_blocks_and_pauses_trial(self):
+        doc_off = {"fields": {"free_trial_enabled": {"booleanValue": False}}}
+        doc_on = {"fields": {"free_trial_enabled": {"booleanValue": True}}}
+        self.assertFalse(app._decode_remote_app_config_doc(doc_off)["free_trial_enabled"])
+        self.assertTrue(app._decode_remote_app_config_doc(doc_on)["free_trial_enabled"])
+        self.assertTrue(app._decode_remote_app_config_doc({"fields": {}})["free_trial_enabled"])
+        with mock.patch.object(app, "_is_eligible_for_auto_free_trial", return_value=True), \
+             mock.patch.object(app, "_is_free_trial_remotely_enabled", return_value=False):
+            prev_act = app._VIP_RUNTIME["active"]
+            try:
+                app._VIP_RUNTIME["active"] = False
+                res = app.ensure_free_trial_for_device()
+                self.assertTrue(res.get("trial_disabled"))
+                self.assertFalse(res.get("active"))
+            finally:
+                app._VIP_RUNTIME["active"] = prev_act
+                app._FREE_TRIAL_TERMINAL = False
+
     def test_reels_ui_and_dock_layout(self):
         html = app.HTML_PAGE
         self.assertIn('id="reelsPageModal"', html)

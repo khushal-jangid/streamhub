@@ -1,6 +1,6 @@
 {
-    "version": "59",
-    "apk_version": "59",
+    "version": "60",
+    "apk_version": "60",
     "exe_version": "17",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256": "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v59/streamhub_app.py",
-    "py_sha256": "9c3cfc1dac3ef014922a76f0802a30112064a5e27609da1bee9262ca9758a76c",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v60/streamhub_app.py",
+    "py_sha256": "933c4e823d7e66d6e3e75d6adc15c110b7a1a112a6c6f97d8b8e04e73612c446",
     "min_apk_version_code": 90,
-    "notes": "Moved Full Cast photo strip & Director into the Details tab, fixed horizontal page overflow on mobile (minmax(0, 1fr) + overflow-x: hidden + pan-x cast scroll lock), and deduplicated year badge pills."
+    "notes": "Added remote Free Trial ON/OFF control via Firestore app_config/streamhub (free_trial_enabled): when turned OFF from StreamHubVIPAdmin, new 7-day free trials are blocked and active free-trial sessions pause remotely (paid VIP keys unaffected)."
 }

@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "59"
+APP_VERSION = "60"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -27529,6 +27529,12 @@ html.sh-depth-active main.app-shell {
             tgBtn.textContent = btnLabel;
         }
 
+        const trialCard = document.getElementById('vipTrialRefCard');
+        if (trialCard) {
+            const trialAllowed = cfg.free_trial_enabled !== false;
+            trialCard.style.display = (!trialAllowed || (typeof vipState !== 'undefined' && vipState.active && !vipState.is_trial)) ? 'none' : 'block';
+        }
+
         const maintOv = document.getElementById('remoteMaintenanceOverlay');
         const maintOpen = Boolean(cfg.maintenance_enabled);
         if (maintOv) {
@@ -28218,7 +28224,8 @@ function renderV13SettingsUi(data) {
 
     renderVipOrderHistoryUi(data.order_history || []);
     const trialCard = document.getElementById('vipTrialRefCard');
-    if (trialCard) trialCard.style.display = (typeof vipState !== 'undefined' && vipState.active && !vipState.is_trial) ? 'none' : 'block';
+    const trialAllowedNow = !(typeof remoteAppConfigState === 'object' && remoteAppConfigState && remoteAppConfigState.free_trial_enabled === false);
+    if (trialCard) trialCard.style.display = (!trialAllowedNow || (typeof vipState !== 'undefined' && vipState.active && !vipState.is_trial)) ? 'none' : 'block';
     _syncV13NativePrefs();
     refreshDiagnosticsCacheUi();
 }
@@ -34717,6 +34724,7 @@ def _default_remote_app_config(source="fallback"):
     except Exception:
         cur_apk_code = 0
     return {
+        "free_trial_enabled": True,
         "maintenance_enabled": False,
         "maintenance_title": "Scheduled Maintenance",
         "maintenance_message": "",
@@ -34794,6 +34802,8 @@ def _decode_remote_app_config_doc(doc):
             pass
         return default_val
 
+    ft_raw = _rval(flds.get("free_trial_enabled"))
+    cfg["free_trial_enabled"] = True if ft_raw is None else bool(ft_raw)
     cfg["maintenance_enabled"] = bool(_rval(flds.get("maintenance_enabled")) or False)
     m_title = str(_rval(flds.get("maintenance_title")) or "").strip()[:120]
     cfg["maintenance_title"] = m_title or "Scheduled Maintenance"
@@ -34922,6 +34932,16 @@ def get_remote_app_config(force_refresh=False):
         _REMOTE_CFG_CACHE["data"] = dict(res)
         _REMOTE_CFG_CACHE["fetched_at"] = time.monotonic()
     return dict(res)
+
+def _is_free_trial_remotely_enabled(force_fetch=False):
+    global _FREE_TRIAL_TERMINAL
+    cfg = get_remote_app_config(force_refresh=False) if force_fetch else _get_cached_or_default_remote_config()
+    enabled = cfg.get("free_trial_enabled")
+    if enabled is None:
+        return True
+    if bool(enabled):
+        return True
+    return False
 
 def _vip_persist_session(code="", label="", duration_seconds=0, max_devices=1, allow_4k=None, allow_download=None, price_inr=None, device_id="", activated_epoch=0.0, expires_epoch=0.0, remaining_sec=0.0, reason="", is_trial=False):
     mono_now = time.monotonic()
@@ -35109,6 +35129,10 @@ def _vip_verify_remote_sync():
     if not id_tok:
         return
     if is_trial:
+        if not _is_free_trial_remotely_enabled(force_fetch=True):
+            _FREE_TRIAL_TERMINAL = True
+            _vip_persist_session(reason="Free trial is currently paused by admin — choose a VIP plan to continue")
+            return
         if not re.match(r'^[A-Za-z0-9_-]{8,128}$', dev_id):
             return
         t_url = f"{FIREBASE_FIRESTORE_BASE}/free_trials/{urllib.parse.quote(dev_id, safe='')}"
@@ -35829,6 +35853,12 @@ def ensure_free_trial_for_device():
         if not _is_eligible_for_auto_free_trial():
             _FREE_TRIAL_TERMINAL = True
             return {"success": True, "active": False, "eligible": False}
+        if not _is_free_trial_remotely_enabled(force_fetch=True):
+            _FREE_TRIAL_TERMINAL = True
+            with _VIP_LOCK:
+                if not _VIP_RUNTIME["active"]:
+                    _VIP_RUNTIME["last_reason"] = "Free trial is currently paused — choose a VIP plan to continue"
+            return {"success": True, "active": False, "trial_disabled": True, "error": "Free trial is currently paused"}
         dev_id = _get_vip_device_id()
         if not re.match(r'^[A-Za-z0-9_-]{8,128}$', dev_id):
             _FREE_TRIAL_LAST_ATTEMPT_MONO = time.monotonic()
