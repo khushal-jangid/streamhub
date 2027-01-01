@@ -1,6 +1,6 @@
 {
-    "version": "56",
-    "apk_version": "56",
+    "version": "57",
+    "apk_version": "57",
     "exe_version": "17",
     "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256": "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v56/streamhub_app.py",
-    "py_sha256": "e51fe056a9bf36e6820a15d0d3f9e76b20c97c5ac2f110a2315c97ff7b3d121a",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v57/streamhub_app.py",
+    "py_sha256": "bcca747dc27bfd2ca6fe7b99113c179a22225d0b9fc9a0c10f771d988ca3ad95",
     "min_apk_version_code": 90,
-    "notes": "Reels v56 upgrade: tap-to-pause/play with center pop icon (double-tap still likes), interactive scrub/seek bar, Auto-Next toggle pill, offline-ready Liked Reels tab, next-slide poster prefetch, and pinned hls.js@1.7.5."
+    "notes": "Every movie & series detail page now shows full Casting (actor pill chips), Director/Creator, IMDb star rating badge, Genres & Runtime \u2014 unhid the hidden credits grid and added automatic 24h-cached Cinemeta metadata enrichment across HDHub4u and 4KHDHub."
 }

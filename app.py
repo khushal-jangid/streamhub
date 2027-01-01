@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "56"
+APP_VERSION = "57"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -4657,7 +4657,7 @@ def parse_4khdhub_movie(post_url, decode_gm=True):
         if '-series-' in post_url.lower() or '-tv-' in post_url.lower() or 'id="episodes"' in html or 'id="complete-pack"' in html:
             series_res = _parse_4khdhub_series(post_url, html, decode_gm=decode_gm)
             if series_res.get("seasons") or series_res.get("packs"):
-                series_res["meta"] = meta
+                series_res["meta"] = _enrich_meta_from_cinemeta(meta, title=series_res.get("title", ""), post_url=post_url, is_series=True)
                 return series_res
 
         parsed_items = []
@@ -4723,6 +4723,10 @@ def parse_4khdhub_movie(post_url, decode_gm=True):
             return (tier, bonus)
 
         qualities.sort(key=_rank_4k_sort_key, reverse=True)
+        t4_m = re.search(r'<title[^>]*>(.*?)</title>', html, re.S | re.I)
+        t4_title = _clean_tag_text(t4_m.group(1)) if t4_m else ""
+        t4_title = re.sub(r'\s*[-–—|]\s*4KHDHub.*$', '', t4_title, flags=re.I).strip()
+        meta = _enrich_meta_from_cinemeta(meta, title=t4_title, post_url=post_url, is_series=False)
         res = {"success": True, "meta": meta, "qualities": qualities}
         if not qualities:
             res["error"] = "This 4K title has no active streaming link available"
@@ -6032,6 +6036,126 @@ def fetch_imdb_ratings_batch(items):
                 k, r = res
                 out[k] = {"imdb_id": r.get("imdb_id", ""), "rating": r.get("rating")}
     return out
+
+_META_ENRICH_LOCK = threading.Lock()
+_META_ENRICH_CACHE = {}
+
+def _parse_cast_list(raw_cast):
+    if isinstance(raw_cast, list):
+        return [str(x).strip() for x in raw_cast if str(x).strip()][:10]
+    s = str(raw_cast or "").strip()
+    if not s:
+        return []
+    parts = [re.sub(r'\s+', ' ', p).strip(" .|,;:") for p in re.split(r',|\s+and\s+|\s*/\s*', s)]
+    out = []
+    seen = set()
+    for p in parts:
+        if not p or len(p) < 2 or len(p) > 48:
+            continue
+        kl = p.lower()
+        if kl in seen:
+            continue
+        seen.add(kl)
+        out.append(p)
+        if len(out) >= 10:
+            break
+    return out
+
+def _enrich_meta_from_cinemeta(meta, title='', post_url='', is_series=False):
+    """Fills missing IMDb rating, ID/URL, cast, director/creator, genres, runtime & synopsis via free Cinemeta API."""
+    m = dict(meta or {})
+    if m.get("cast") and not m.get("cast_list"):
+        m["cast_list"] = _parse_cast_list(m.get("cast"))
+    imdb_rating = str(m.get("imdb_rating") or "").strip()
+    has_num_rating = bool(re.search(r'\d+(?:\.\d+)?', imdb_rating))
+    if has_num_rating and m.get("imdb_id") and m.get("cast") and m.get("creator") and m.get("genres") and m.get("runtime") and m.get("storyline"):
+        return m
+
+    tt = _extract_imdb_id(m.get("imdb_id") or m.get("imdb_url") or "")
+    slug_guess = _hdhub_slug_key(post_url).replace('-', ' ') if post_url else ""
+    raw_title = str(title or slug_guess or "").strip()
+    raw_title = re.sub(r'\b(season\s*\d+|web-?dl|webrip|bluray|hdr|ds4k|4k|2160p|1080p|720p|480p|hindi|dubbed|dual|multi|uncut)\b.*$', '', raw_title, flags=re.I).strip(" -|:")
+    clean_q = _clean_media_search_query(raw_title or slug_guess)
+    cache_k = tt or f"{'s' if is_series else 'm'}:{clean_q.lower()}:{str(m.get('year') or '')[:4]}"
+    now = time.time()
+    c_meta = None
+    if cache_k and cache_k != "m::" and cache_k != "s::":
+        with _META_ENRICH_LOCK:
+            hit = _META_ENRICH_CACHE.get(cache_k)
+            if hit and (now - hit[0]) < 86400:
+                c_meta = hit[1]
+    if c_meta is None and (tt or clean_q):
+        try:
+            if not tt and clean_q:
+                r_info = _resolve_imdb_and_rating(title=clean_q, year=str(m.get("year") or ""), is_series=is_series)
+                tt = _extract_imdb_id((r_info or {}).get("imdb_id") or "")
+                if not has_num_rating and (r_info or {}).get("rating") is not None:
+                    m["imdb_rating"] = f"{float(r_info['rating']):.1f}"
+                    has_num_rating = True
+            if tt:
+                kinds = ('series', 'movie') if is_series else ('movie', 'series')
+                for knd in kinds:
+                    try:
+                        data = _cinemeta_fetch_json(f"https://v3-cinemeta.strem.io/meta/{knd}/{tt}.json", timeout=3.5)
+                        cand = (data or {}).get("meta")
+                        if isinstance(cand, dict) and (cand.get("name") or cand.get("cast") or cand.get("imdbRating")):
+                            c_meta = cand
+                            break
+                    except Exception:
+                        continue
+            if c_meta is not None:
+                with _META_ENRICH_LOCK:
+                    _META_ENRICH_CACHE[cache_k] = (now, c_meta)
+                    if tt:
+                        _META_ENRICH_CACHE[tt] = (now, c_meta)
+                    if len(_META_ENRICH_CACHE) > 500:
+                        _META_ENRICH_CACHE.pop(next(iter(_META_ENRICH_CACHE)), None)
+        except Exception:
+            pass
+
+    if isinstance(c_meta, dict):
+        eff_tt = _extract_imdb_id(c_meta.get("imdb_id") or c_meta.get("id") or tt)
+        if eff_tt and not m.get("imdb_id"):
+            m["imdb_id"] = eff_tt
+        if eff_tt and not m.get("imdb_url"):
+            m["imdb_url"] = f"https://www.imdb.com/title/{eff_tt}/"
+        r_raw = str(c_meta.get("imdbRating") or "").strip()
+        if not has_num_rating and r_raw and re.search(r'\d', r_raw):
+            m["imdb_rating"] = r_raw
+        cast_vals = _parse_cast_list(c_meta.get("cast"))
+        if cast_vals and not m.get("cast"):
+            m["cast_list"] = cast_vals
+            m["cast"] = ", ".join(cast_vals[:8])
+        elif not m.get("cast_list"):
+            m["cast_list"] = _parse_cast_list(m.get("cast"))
+        if not m.get("creator"):
+            dir_vals = _parse_cast_list(c_meta.get("director"))
+            wri_vals = _parse_cast_list(c_meta.get("writer"))
+            picked = dir_vals[:3] if dir_vals else wri_vals[:2]
+            if picked:
+                m["creator"] = ", ".join(picked)
+        if not m.get("genres"):
+            g_raw = c_meta.get("genres") or c_meta.get("genre") or []
+            if isinstance(g_raw, list) and g_raw:
+                m["genres"] = ", ".join(str(x).strip() for x in g_raw[:4] if str(x).strip())
+        if not m.get("runtime") and c_meta.get("runtime"):
+            m["runtime"] = str(c_meta.get("runtime")).strip()
+        if not m.get("year"):
+            ym = re.search(r'(19\d{2}|20\d{2})', str(c_meta.get("releaseInfo") or c_meta.get("year") or ""))
+            if ym:
+                m["year"] = ym.group(1)
+        if not m.get("storyline") and c_meta.get("description"):
+            m["storyline"] = str(c_meta.get("description")).strip()[:340]
+        if not m.get("poster") and c_meta.get("poster"):
+            m["poster"] = str(c_meta.get("poster")).strip()
+    elif tt:
+        if not m.get("imdb_id"):
+            m["imdb_id"] = tt
+        if not m.get("imdb_url"):
+            m["imdb_url"] = f"https://www.imdb.com/title/{tt}/"
+    if not isinstance(m.get("cast_list"), list):
+        m["cast_list"] = _parse_cast_list(m.get("cast"))
+    return m
 
 _SUB_LANG_NAMES = {
     "eng": "English", "en": "English", "hin": "Hindi", "hi": "Hindi",
@@ -8122,7 +8246,7 @@ def parse_movie_details(post_url, decode_gm=True):
         if re.search(r'\bEPiSODE\s*\d+|hubdrive\.[^"\']+/packs/', body, re.I):
             series_res = _parse_hdhub4u_series_post(post_url, html, decode_gm=decode_gm)
             if series_res:
-                series_res["meta"] = meta
+                series_res["meta"] = _enrich_meta_from_cinemeta(meta, title=series_res.get("title", ""), post_url=post_url, is_series=True)
                 with _DETAILS_CACHE_LOCK:
                     target_cache[slug] = (time.time(), series_res)
                     while len(target_cache) > 400:
@@ -8206,6 +8330,7 @@ def parse_movie_details(post_url, decode_gm=True):
         if not page_title:
             h1_m = re.search(r'<h1[^>]*>(.*?)</h1>', body, re.S | re.I)
             page_title = _clean_tag_text(h1_m.group(1)) if h1_m else ""
+        meta = _enrich_meta_from_cinemeta(meta, title=page_title, post_url=post_url, is_series=False)
         res = {"success": True, "title": page_title, "meta": meta, "qualities": qualities}
         if not qualities:
             res["error"] = "No active streaming link available for this movie"
@@ -13534,7 +13659,30 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     font-size: 12.8px; color: #cbd5e1; line-height: 1.44; margin: 0;
 }
 #movieDetailPageModal .sh-detail-story.is-clamped { -webkit-line-clamp: 2; }
-#movieDetailPageModal .sh-credits-grid { display: none !important; }
+#movieDetailPageModal .sh-credits-grid {
+    display: grid !important;
+    grid-template-columns: 1fr;
+    gap: 9px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.09);
+}
+#movieDetailPageModal .sh-cast-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+#movieDetailPageModal .sh-cast-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.09);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #e2e8f0;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+}
 #movieDetailPageModal .sh-detail-tabs {
     width: 100%; margin-top: 2px !important; display: flex; gap: 18px;
     border-bottom: 1px solid rgba(255,255,255,0.12);
@@ -17420,13 +17568,13 @@ html.sh-depth-active main.app-shell {
                 <div class="sh-detail-info-card" id="detailInfoCard">
                     <p class="sh-detail-story is-clamped" id="detailPageStory">Loading story and release details...</p>
                     <button type="button" class="sh-story-toggle" id="detailStoryToggle" onclick="toggleDetailStoryExpand()" style="display:none;">more</button>
-                    <div class="sh-credits-grid">
+                    <div class="sh-credits-grid" id="detailCreditsGrid">
                         <div>
                             <div class="sh-cred-lbl">Starring</div>
-                            <div class="sh-cred-val" id="detailCastText">&mdash;</div>
+                            <div class="sh-cast-chips" id="detailCastText"><span class="sh-cred-val">Loading cast&hellip;</span></div>
                         </div>
-                        <div>
-                            <div class="sh-cred-lbl">Created by</div>
+                        <div id="detailCreatorRow">
+                            <div class="sh-cred-lbl" id="detailCreatorLbl">Director</div>
                             <div class="sh-cred-val" id="detailCreatorText">&mdash;</div>
                         </div>
                     </div>
@@ -20691,10 +20839,12 @@ html.sh-depth-active main.app-shell {
         const rows = [];
         rows.push(['Type', isSerDisplay ? 'Series' : 'Movie']);
         if (cleanVal(meta && meta.year)) rows.push(['Released', cleanVal(meta.year)]);
+        if (cleanVal(meta && meta.runtime)) rows.push(['Runtime', cleanVal(meta.runtime)]);
+        if (cleanVal(meta && meta.genres)) rows.push(['Genre', cleanVal(meta.genres)]);
         if (cleanVal(meta && meta.languages)) rows.push(['Audio', cleanVal(meta.languages)]);
-        if (cleanVal(meta && meta.imdb_rating)) rows.push(['IMDb', `${cleanVal(meta.imdb_rating)} / 10`]);
+        if (cleanVal(meta && meta.imdb_rating)) rows.push(['IMDb', `★ ${cleanVal(meta.imdb_rating)} / 10`]);
         if (cleanVal(meta && meta.cast)) rows.push(['Starring', cleanVal(meta.cast)]);
-        if (cleanVal(meta && meta.creator)) rows.push(['Created by', cleanVal(meta.creator)]);
+        if (cleanVal(meta && meta.creator)) rows.push([isSerDisplay ? 'Created by' : 'Director', cleanVal(meta.creator)]);
         if (cleanVal(movie && movie.source)) rows.push(['Source', cleanVal(movie.source).toUpperCase()]);
         rowsOut.innerHTML = rows.map(([k, v]) => `<div class="sh-d14-meta-row"><span class="sh-d14-meta-k">${esc(k)}</span><span class="sh-d14-meta-v">${esc(v)}</span></div>`).join('');
     }
@@ -20883,14 +21033,25 @@ html.sh-depth-active main.app-shell {
         };
         renderBadgePills([]);
 
-        if (imdbEl) imdbEl.style.display = 'none';
+        const cachedRating = (movie && movie.permalink && ratingsMap[movie.permalink]) ? ratingsMap[movie.permalink] : null;
+        if (imdbEl) {
+            if (cachedRating && cachedRating.rating != null && !isNaN(Number(cachedRating.rating))) {
+                imdbEl.textContent = '★ IMDb ' + Number(cachedRating.rating).toFixed(1);
+                imdbEl.href = cachedRating.imdb_id ? `https://www.imdb.com/title/${encodeURIComponent(cachedRating.imdb_id)}/` : '#';
+                imdbEl.style.display = 'inline-flex';
+            } else {
+                imdbEl.style.display = 'none';
+            }
+        }
         if (trCard) trCard.style.display = 'none';
         if (storyEl) {
             storyEl.textContent = 'Loading story and release details...';
             storyEl.classList.add('is-clamped');
         }
         if (storyBtn) storyBtn.style.display = 'none';
-        if (castEl) castEl.textContent = '—';
+        const creatorLblEl = document.getElementById('detailCreatorLbl');
+        if (creatorLblEl) creatorLblEl.textContent = isSerGuess ? 'Created by' : 'Director';
+        if (castEl) castEl.innerHTML = '<span class="sh-cred-val">Loading cast&hellip;</span>';
         if (creatorEl) creatorEl.textContent = movie.source ? String(movie.source).toUpperCase() : '—';
         if (shotsEl) { shotsEl.style.display = 'none'; shotsEl.innerHTML = ''; }
         if (qWrap) qWrap.style.display = 'none';
@@ -20953,13 +21114,20 @@ html.sh-depth-active main.app-shell {
             }
             const extraMetaPills = [];
             if (meta.year) extraMetaPills.push(meta.year);
+            if (meta.runtime) extraMetaPills.push(meta.runtime);
+            if (meta.genres) extraMetaPills.push(String(meta.genres).split(',').slice(0, 2).map(g => g.trim()).join(' • '));
             if (meta.languages) extraMetaPills.push(meta.languages);
             renderBadgePills(extraMetaPills);
 
             if (imdbEl && meta.imdb_rating) {
-                imdbEl.textContent = 'IMDb ' + meta.imdb_rating;
-                imdbEl.href = meta.imdb_url || '#';
+                const cleanR = String(meta.imdb_rating).replace(/\s*\/\s*10/i, '').trim();
+                imdbEl.textContent = '★ IMDb ' + cleanR;
+                imdbEl.href = meta.imdb_url || (meta.imdb_id ? `https://www.imdb.com/title/${encodeURIComponent(meta.imdb_id)}/` : '#');
                 imdbEl.style.display = 'inline-flex';
+                if (movie.permalink) {
+                    const numR = parseFloat(cleanR.replace(/[^0-9.]/g, ''));
+                    if (!isNaN(numR)) ratingsMap[movie.permalink] = { imdb_id: meta.imdb_id || activeImdbId, rating: numR };
+                }
             }
             if (meta.trailer_url) {
                 activeTrailerUrl = meta.trailer_url;
@@ -20978,7 +21146,17 @@ html.sh-depth-active main.app-shell {
             } else if (storyEl) {
                 storyEl.textContent = 'Stream directly in HD & 4K with multi-audio tracks and subtitles.';
             }
-            if (castEl) castEl.textContent = meta.cast || '—';
+            if (castEl) {
+                const castArr = Array.isArray(meta.cast_list) && meta.cast_list.length
+                    ? meta.cast_list
+                    : String(meta.cast || '').split(',').map(x => x.trim()).filter(Boolean);
+                if (castArr.length) {
+                    castEl.innerHTML = castArr.slice(0, 8).map(n => `<span class="sh-cast-chip">${esc(n)}</span>`).join('');
+                } else {
+                    castEl.innerHTML = '<span class="sh-cred-val">Not listed</span>';
+                }
+            }
+            if (creatorLblEl) creatorLblEl.textContent = isSerDisplay ? 'Created by' : 'Director';
             if (creatorEl) creatorEl.textContent = meta.creator || (meta.year ? `Released ${meta.year}` : '—');
             _renderDetailMetaTab(movie, meta, isSerDisplay);
 

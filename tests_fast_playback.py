@@ -6232,6 +6232,34 @@ class ReelsFeedTests(unittest.TestCase):
              mock.patch.object(app, "_extract_yt_trailer_info", return_value={"duration_sec": 0, "hooks": [], "source": "default", "embeddable": False}):
             self.assertIsNone(app._fetch_reel_item_from_candidate({"title": "Dead", "permalink": "https://hdhub4u.test/dead/"}))
 
+    def test_cinemeta_enriches_missing_cast_and_imdb_rating(self):
+        app._META_ENRICH_CACHE.clear()
+        fake_meta = {
+            "meta": {
+                "imdb_id": "tt5946852",
+                "name": "Janatha Garage",
+                "imdbRating": "7.2",
+                "cast": ["N.T. Rama Rao Jr.", "Mohanlal", "Samantha Ruth Prabhu"],
+                "director": ["Koratala Siva"],
+                "genres": ["Action", "Drama"],
+                "runtime": "165 min",
+                "releaseInfo": "2016",
+                "description": "An environmental activist meets a garage owner.",
+            }
+        }
+        with mock.patch.object(app, "_resolve_imdb_and_rating", return_value={"imdb_id": "tt5946852", "rating": 7.2}), \
+             mock.patch.object(app, "_cinemeta_fetch_json", return_value=fake_meta):
+            out = app._enrich_meta_from_cinemeta({"year": "2016"}, title="Janatha Garage (2016) 1080p", post_url="https://hdhub4u.test/janatha-garage-2016/", is_series=False)
+        self.assertEqual(out["imdb_rating"], "7.2")
+        self.assertEqual(out["imdb_id"], "tt5946852")
+        self.assertIn("Mohanlal", out["cast"])
+        self.assertEqual(out["cast_list"], ["N.T. Rama Rao Jr.", "Mohanlal", "Samantha Ruth Prabhu"])
+        self.assertEqual(out["creator"], "Koratala Siva")
+        self.assertEqual(out["genres"], "Action, Drama")
+        self.assertEqual(out["runtime"], "165 min")
+        self.assertIn("sh-cast-chip", app.HTML_PAGE)
+        self.assertNotIn("#movieDetailPageModal .sh-credits-grid { display: none !important; }", app.HTML_PAGE)
+
     def test_reels_ui_and_dock_layout(self):
         html = app.HTML_PAGE
         self.assertIn('id="reelsPageModal"', html)
