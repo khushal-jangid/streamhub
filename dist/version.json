@@ -1,15 +1,15 @@
 {
-    "version": "68",
-    "apk_version": "68",
-    "exe_version": "68",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v68/StreamHub.exe",
-    "sha256": "864ead53c671ab707ad72848e85d2a0d939db745afe0cc44be1f6bca289161ed",
-    "size_bytes": 88430553,
+    "version": "69",
+    "apk_version": "69",
+    "exe_version": "69",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v69/StreamHub.exe",
+    "sha256": "14f6abc6b9219bb7af0010f6e23e9fd6cde2cf2ba3a2b270509aefb72279484d",
+    "size_bytes": 88429119,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v68/streamhub_app.py",
-    "py_sha256": "b62ab43797fa7ca816ee93359a837209d7332ef8abdacd51ce69466f0cf00b03",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v69/streamhub_app.py",
+    "py_sha256": "0e5a2f40533bd224c876b539ff5e8e404759c212ca8efc49289db4519bd3a202",
     "min_apk_version_code": 90,
-    "notes": "Fixed slow Phone/PC offline downloads & missing live speed meter: gentler hedges (3,6), higher parallel connections (3-4 on PixelDrain .dev+.com, 6-8 on R2/GoFile/CDN), tolerant 429 fallback (>=2 hits), live speed_bps updates every 0.45s in sequential fallback, and Desktop Downloads speed readout."
+    "notes": "Fixed background download drops on Android: synchronously starts DownloadForegroundService when tapping Download (confirmStartDownload & Obsidian player) and re-pings every 20s while active instead of getting stuck on a stale wake-lock latch."
 }

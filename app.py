@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "68"
+APP_VERSION = "69"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -23295,10 +23295,19 @@ html.sh-depth-active main.app-shell {
         }
 
         const needsWake = activeCnt > 0;
+        const _nowFgMs = Date.now();
+        if (needsWake && (lastWakeLockActive !== true || (!document.hidden && _nowFgMs - (window._lastFgDlPingMs || 0) > 20000))) {
+            window._lastFgDlPingMs = _nowFgMs;
+            if (window.StreamHubAndroid && typeof window.StreamHubAndroid.notifyDownloadMonitor === 'function') {
+                try { window.StreamHubAndroid.notifyDownloadMonitor(); } catch (e) {}
+            } else if (window.StreamHubAndroid && typeof window.StreamHubAndroid.setDownloadWakeLock === 'function') {
+                try { window.StreamHubAndroid.setDownloadWakeLock(true); } catch (e) {}
+            }
+        }
         if (lastWakeLockActive !== needsWake) {
             lastWakeLockActive = needsWake;
-            if (window.StreamHubAndroid && typeof window.StreamHubAndroid.setDownloadWakeLock === 'function') {
-                try { window.StreamHubAndroid.setDownloadWakeLock(needsWake); } catch (e) {}
+            if (!needsWake && window.StreamHubAndroid && typeof window.StreamHubAndroid.setDownloadWakeLock === 'function') {
+                try { window.StreamHubAndroid.setDownloadWakeLock(false); } catch (e) {}
             }
         }
     }
@@ -25832,6 +25841,9 @@ html.sh-depth-active main.app-shell {
         const lblStart = document.getElementById('dlPickerCtaLabel');
         if (btn) btn.disabled = true;
         if (lblStart) lblStart.textContent = 'Starting download...';
+        if (window.StreamHubAndroid && typeof window.StreamHubAndroid.notifyDownloadMonitor === 'function') {
+            try { window.StreamHubAndroid.notifyDownloadMonitor(); } catch (e) {}
+        }
         try {
             const payload = {
                 title: dlPickerState.title,
@@ -31751,6 +31763,9 @@ async function obsDownloadCurrent() {
     const src = _obsMeta.rawUrl || activeStreamUrl || '';
     if (!src && !activeSourceLink) { showToast('No downloadable link available', 'err'); return; }
     showToast('Starting offline download…', 'ok');
+    if (window.StreamHubAndroid && typeof window.StreamHubAndroid.notifyDownloadMonitor === 'function') {
+        try { window.StreamHubAndroid.notifyDownloadMonitor(); } catch (e) {}
+    }
     try {
         const res = await fetch('/api/downloads/start', {
             method: 'POST', headers: {'Content-Type':'application/json'},
@@ -32013,7 +32028,7 @@ function shDeskRenderSettingsTab(tab) {
     const curTheme = cfg.theme || 'netflix';
     const curQ = String(dp.stream_quality || 'auto').toLowerCase();
     const curSync = _shDeskSyncState || {};
-    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v68 • Desktop</span>'}</div>`;
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v69 • Desktop</span>'}</div>`;
     const tog = (on, js) => `<button type="button" class="shd-tog ${on ? 'on' : ''}" onclick="${js}"></button>`;
 
     if (tab === 'overview') {
@@ -32037,7 +32052,7 @@ function shDeskRenderSettingsTab(tab) {
             `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
               `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v68</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v69</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
               `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
@@ -32181,7 +32196,7 @@ function shDeskRenderSettingsTab(tab) {
                 (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
               `</div>` +
               `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
-                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v68</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v69</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
                 `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskCloseSettings();openUpdateModal(true)">Install Update</button>` : ''}</div>` +
                 `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
               `</div>` +
