@@ -1,0 +1,43 @@
+name: StreamHub CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Compile Python sources
+        run: python -m py_compile app.py
+
+      - name: Validate HTML inline JS syntax
+        run: |
+          python -c "import re, app; blocks = re.findall(r'<script[^>]*>(.*?)</script>', app.HTML_PAGE, re.S); open('/tmp/sh_inline.js','w',encoding='utf-8').write('\n'.join(blocks)); print(f'Extracted {len(blocks)} script blocks')"
+          node --check /tmp/sh_inline.js
+
+      - name: Run fast unit & regression suite (72 tests)
+        run: |
+          python -m unittest \
+            tests_fast_playback.StrictVipLockAndEmailTests \
+            tests_fast_playback.AppleGlassUiTests \
+            tests_fast_playback.BugfixRegressionTests \
+            tests_fast_playback.ComingSoonTests \
+            tests_fast_playback.NetflixReelDetailTests \
+            tests_fast_playback.AppleHigPolishTests \
+            tests_fast_playback.ReelsFeedTests
