@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "66"
+APP_VERSION = "67"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -30972,7 +30972,14 @@ html.sh-desk-imax .shd-avatar-btn { background: linear-gradient(135deg,#f5b742,#
     overflow: hidden; user-select: none;
 }
 #shObsPlayer.open { display: block; }
-#shObsVideo { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; object-fit: contain; outline: none; }
+#shObsVideo { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; object-fit: contain; outline: none; transition: transform 0.16s ease; transform-origin: center center; }
+#obsOsd {
+    position: absolute; top: 76px; right: 28px; z-index: 16; display: none;
+    padding: 8px 16px; border-radius: 10px; background: rgba(11,15,24,0.9);
+    border: 1px solid rgba(255,255,255,0.18); color: #fde68a;
+    font-size: 0.92rem; font-weight: 800; pointer-events: none;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.65);
+}
 #shObsVideo::cue {
     background: rgba(5,7,11,0.72); color: #fefce8; font-size: 1.35rem; font-weight: 600;
     text-shadow: 0 2px 8px rgba(0,0,0,0.95);
@@ -31063,9 +31070,10 @@ html.sh-desk-imax .shd-avatar-btn { background: linear-gradient(135deg,#f5b742,#
 </style>
 
 <div id="shObsPlayer" role="dialog" aria-label="StreamHub Obsidian Cinema Player">
-  <video id="shObsVideo" autoplay playsinline crossorigin="anonymous">
+  <video id="shObsVideo" autoplay playsinline crossorigin="anonymous" ondblclick="obsToggleFs()">
     <track id="shObsSubTrack" kind="subtitles" srclang="en" label="StreamHub Sub" default>
   </video>
+  <div id="obsOsd"></div>
   <div class="obs-vig-top"></div>
   <div class="obs-vig-bot"></div>
 
@@ -31132,6 +31140,7 @@ html.sh-desk-imax .shd-avatar-btn { background: linear-gradient(135deg,#f5b742,#
       </div>
       <div style="display:flex;align-items:center;gap:8px;position:relative;">
         <button type="button" class="obs-chip" id="obsSpeedBtn" onclick="obsCycleSpeed()">1.0x</button>
+        <button type="button" class="obs-chip" id="obsCropBtn" onclick="obsCycleCrop()" title="Crop / Fill (C)">Crop</button>
         <button type="button" class="obs-chip on" id="obsAudioBtn" onclick="obsTogglePop('obsAudioPop')">Audio</button>
         <button type="button" class="obs-chip" id="obsSubBtn" onclick="obsTogglePop('obsSubPop')">CC</button>
         <button type="button" class="obs-chip" id="obsMirrorBtn" onclick="obsTogglePop('obsMirrorPop')">Mirrors</button>
@@ -31536,8 +31545,61 @@ let _obsLastSaveTs = 0;
 let _obsNextCancelled = false;
 let _obsSpeeds = [0.75, 1.0, 1.25, 1.5, 2.0];
 let _obsSpeedIdx = 1;
+let _obsCrops = [
+    { name: 'Default', fit: 'contain', scale: 'scale(1)' },
+    { name: 'Fill (No Bars)', fit: 'cover', scale: 'scale(1)' },
+    { name: 'Zoom 1.15x', fit: 'contain', scale: 'scale(1.15)' },
+    { name: 'Zoom 1.33x', fit: 'contain', scale: 'scale(1.33)' },
+    { name: 'Stretch', fit: 'fill', scale: 'scale(1)' },
+];
+let _obsCropIdx = 0;
+let _obsRatios = [
+    { name: 'Auto', scale: '' },
+    { name: '16:9', scale: 'scale(1.0, 1.0)' },
+    { name: '16:10', scale: 'scale(1.0, 1.11)' },
+    { name: '4:3', scale: 'scale(0.84, 1.0)' },
+    { name: '21:9 Cinema', scale: 'scale(1.32, 1.32)' },
+];
+let _obsRatioIdx = 0;
+let _obsOsdTimer = null;
 let _obsMeta = {};
 let _obsScrubBound = false;
+
+function obsFlashOsd(msg) {
+    const el = document.getElementById('obsOsd');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(_obsOsdTimer);
+    _obsOsdTimer = setTimeout(() => { el.style.display = 'none'; }, 1300);
+}
+function obsCycleCrop() {
+    const v = document.getElementById('shObsVideo');
+    _obsCropIdx = (_obsCropIdx + 1) % _obsCrops.length;
+    const c = _obsCrops[_obsCropIdx];
+    if (v) { v.style.objectFit = c.fit; v.style.transform = c.scale; }
+    const b = document.getElementById('obsCropBtn');
+    if (b) { b.textContent = _obsCropIdx === 0 ? 'Crop' : c.name.split(' ')[0]; b.classList.toggle('on', _obsCropIdx !== 0); }
+    obsFlashOsd('Crop: ' + c.name);
+    _obsWake();
+}
+function obsCycleRatio() {
+    const v = document.getElementById('shObsVideo');
+    _obsRatioIdx = (_obsRatioIdx + 1) % _obsRatios.length;
+    const r = _obsRatios[_obsRatioIdx];
+    if (v) {
+        if (_obsRatioIdx === 0) {
+            const c = _obsCrops[_obsCropIdx];
+            v.style.objectFit = c.fit;
+            v.style.transform = c.scale;
+        } else {
+            v.style.objectFit = 'contain';
+            v.style.transform = r.scale;
+        }
+    }
+    obsFlashOsd('Aspect Ratio: ' + r.name);
+    _obsWake();
+}
 
 function _obsFmt(sec) {
     const s = Math.max(0, Math.floor(Number(sec || 0)));
@@ -31862,10 +31924,15 @@ function openObsidianPlayer(opts) {
             if (!ov.classList.contains('open')) return;
             if (['INPUT','SELECT','TEXTAREA'].includes((e.target && e.target.tagName) || '')) return;
             if (e.key === ' ') { e.preventDefault(); obsTogglePlay(); }
-            else if (e.key === 'ArrowLeft') { e.preventDefault(); obsSkip(-10); }
-            else if (e.key === 'ArrowRight') { e.preventDefault(); obsSkip(10); }
-            else if (e.key.toLowerCase() === 'm') obsToggleMute();
-            else if (e.key.toLowerCase() === 'f') obsToggleFs();
+            else if (e.key === 'ArrowLeft') { e.preventDefault(); obsSkip(-10); obsFlashOsd('-10s'); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); obsSkip(10); obsFlashOsd('+10s'); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); const nv = Math.min(1, Number(v.volume || 0) + 0.05); obsSetVol(nv); document.getElementById('obsVol').value = nv; obsFlashOsd('Volume ' + Math.round(nv*100) + '%'); }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); const nv = Math.max(0, Number(v.volume || 0) - 0.05); obsSetVol(nv); document.getElementById('obsVol').value = nv; obsFlashOsd('Volume ' + Math.round(nv*100) + '%'); }
+            else if (e.key.toLowerCase() === 'c') obsCycleCrop();
+            else if (e.key.toLowerCase() === 'a') obsCycleRatio();
+            else if (e.key.toLowerCase() === 'v') { const on = v.textTracks && v.textTracks[0] && v.textTracks[0].mode === 'showing'; obsSetSubMode(on ? 'disabled' : 'showing'); obsFlashOsd('Subtitles ' + (on ? 'OFF' : 'ON')); }
+            else if (e.key.toLowerCase() === 'm') { obsToggleMute(); obsFlashOsd(v.muted ? 'Muted' : 'Unmuted'); }
+            else if (e.key.toLowerCase() === 'f') { obsToggleFs(); }
             else if (e.key === 'Escape' && !document.fullscreenElement) closeObsidianPlayer();
         });
     }
@@ -31944,7 +32011,7 @@ function shDeskRenderSettingsTab(tab) {
     const curTheme = cfg.theme || 'netflix';
     const curQ = String(dp.stream_quality || 'auto').toLowerCase();
     const curSync = _shDeskSyncState || {};
-    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v66 • Desktop</span>'}</div>`;
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v67 • Desktop</span>'}</div>`;
     const tog = (on, js) => `<button type="button" class="shd-tog ${on ? 'on' : ''}" onclick="${js}"></button>`;
 
     if (tab === 'overview') {
@@ -31968,7 +32035,7 @@ function shDeskRenderSettingsTab(tab) {
             `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
               `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v66</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v67</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
               `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
@@ -32112,7 +32179,7 @@ function shDeskRenderSettingsTab(tab) {
                 (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
               `</div>` +
               `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
-                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v66</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v67</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
                 `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskCloseSettings();openUpdateModal(true)">Install Update</button>` : ''}</div>` +
                 `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
               `</div>` +

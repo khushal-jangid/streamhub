@@ -1,15 +1,15 @@
 {
-    "version": "66",
-    "apk_version": "66",
-    "exe_version": "66",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v66/StreamHub.exe",
-    "sha256": "50e5de5f9d00b8c85e38fb9fbc7a4b94a45fc13877dbc0bdb1258e8419402cfc",
-    "size_bytes": 88429735,
+    "version": "67",
+    "apk_version": "67",
+    "exe_version": "67",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v67/StreamHub.exe",
+    "sha256": "61379722ce7fd66aeb9bcfb2a4a7265abae1042fd022c089fc3a696dbd834487",
+    "size_bytes": 88429132,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v66/streamhub_app.py",
-    "py_sha256": "ad8bdf70067d1c02dd86e23b272631afa73afdd80bb984711cc504050ce19a93",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v67/streamhub_app.py",
+    "py_sha256": "c4c08f38a751b83c35695c7ecade8fb732e981bfd0a188654f1ca069225bbc81",
     "min_apk_version_code": 90,
-    "notes": "Fixed Buzz/403 & GoFile 503 dead-mirror playback error: added automatic quality fallback (tries next working quality like 1080p HEVC when a 4K mirror is blocked/busy) and accurate GoFile 503 vs Buzz/403 error messages."
+    "notes": "Added VLC-style controls inside embedded Obsidian player: C (Crop/Fill/Zoom/Stretch), A (Aspect Ratio 16:9/16:10/4:3/21:9), F & double-click (Fullscreen), V (Subtitles toggle), Up/Down (Volume +/-5%), and live translucent OSD badge."
 }
