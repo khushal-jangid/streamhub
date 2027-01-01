@@ -6291,6 +6291,29 @@ class ReelsFeedTests(unittest.TestCase):
                 app._VIP_RUNTIME["active"] = prev_act
                 app._FREE_TRIAL_TERMINAL = False
 
+    def test_v61_desktop_ui_no_reels_and_cloud_watch_sync(self):
+        html = app.HTML_PAGE
+        self.assertIn('id="shDeskRoot"', html)
+        self.assertIn('id="shDeskSettings"', html)
+        self.assertIn("sh-desk-mode #dockBtnReels", html)
+        self.assertIn("shDeskSetHomeStyle", html)
+        self.assertIn("IMAX Split-Stage", html)
+        self.assertIn("Modern Bento", html)
+        self.assertIn("/api/watch_sync", html)
+        # Test deterministic sync key derivation & LWW merge
+        with mock.patch.object(app, "_load_app_config", return_value={"watch_sync": {"enabled": True, "sync_id": "Khushal@Mail.com", "sync_pin": "1234"}}):
+            k1, m1, _ = app._watch_sync_identity()
+            k2, m2, _ = app._watch_sync_identity()
+            self.assertEqual(m1, "custom_id")
+            self.assertEqual(k1, k2)
+            self.assertRegex(k1, r"^[a-f0-9]{64}$")
+        local_m = {"m1": {"key": "m1", "position_sec": 120, "updated_at": 100.0}, "m2": {"key": "m2", "position_sec": 50, "updated_at": 200.0}}
+        remote_m = {"m1": {"key": "m1", "position_sec": 640, "updated_at": 250.0}, "m3": {"key": "m3", "position_sec": 900, "updated_at": 150.0}}
+        merged = app._merge_watch_progress_maps(local_m, remote_m)
+        self.assertEqual(merged["m1"]["position_sec"], 640)
+        self.assertEqual(merged["m2"]["position_sec"], 50)
+        self.assertEqual(merged["m3"]["position_sec"], 900)
+
     def test_reels_ui_and_dock_layout(self):
         html = app.HTML_PAGE
         self.assertIn('id="reelsPageModal"', html)

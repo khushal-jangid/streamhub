@@ -155,6 +155,20 @@ service cloud.firestore {
     //   - created_at: timestamp (required, must equal request.time on create)
     //   - updated_at: timestamp (required, must equal request.time on create)
     //
+    // Collection: watch_sync
+    // Document ID: {syncKey} (lowercase hex hash matching ^[a-f0-9]{32,64}$)
+    // Fields (all required on create/update, exact schema enforced):
+    //   - sync_key: string (required, immutable via path match, must equal
+    //       syncKey and match ^[a-f0-9]{32,64}$)
+    //   - items_json: string (required, 2..65536 chars; compact JSON object
+    //       or array of up to 50 recent movie/episode resume entries; must NOT
+    //       contain PII or raw VIP keys)
+    //   - updated_at: timestamp (required, must equal request.time)
+    //   - updated_by_uid: string (required, must equal request.auth.uid; may
+    //       change across paired devices sharing the same syncKey)
+    //   - device_label: string (required, 1..40 chars, non-blank after trim,
+    //       e.g. "android" or "windows"; no PII)
+    //
     // Security & Access Model Notes:
     //   - Database: streamhub-vip / (default) Standard edition.
     //   - Auth: Firebase Anonymous Auth enabled (request.auth != null).
@@ -194,6 +208,14 @@ service cloud.firestore {
     //     `update`, and `delete` are denied to clients; only Admin SDK /
     //     Service Account (local StreamHubVIPAdmin) lists, updates status,
     //     and deletes reports.
+    //   - Watch progress sync: `watch_sync/{syncKey}` supports cross-device
+    //     resume sync (Phone <-> PC) keyed by an unguessable lowercase hex
+    //     hash (SHA-256 of VIP key or Sync ID + PIN, 32..64 hex chars).
+    //     Contains no PII or raw VIP keys. `list` and `delete` are denied;
+    //     authenticated callers possessing the exact `syncKey` may `get`,
+    //     `create`, or `update` with full schema, size, JSON-shape, and
+    //     server-time validation. `updated_by_uid` always equals the current
+    //     writer's `request.auth.uid`.
     //
     // ===============================================================
 
@@ -277,6 +299,14 @@ service cloud.firestore {
     function isValidReportId(reportId) {
       return reportId is string &&
              reportId.matches('^[A-Za-z0-9_-]{12,48}$');
+    }
+
+    // Validate a watch_sync document ID and sync_key (lowercase hex hash)
+    function isValidWatchSyncKey(syncKey) {
+      return syncKey is string &&
+             syncKey.size() >= 32 &&
+             syncKey.size() <= 64 &&
+             syncKey.matches('^[a-f0-9]{32,64}$');
     }
 
     // Validate a 10-digit buyer mobile number
@@ -664,6 +694,35 @@ service cloud.firestore {
              data.updated_at == request.time;
     }
 
+    // Validate full schema and bounds for a watch_sync create/update write
+    function isValidWatchSyncWrite(data, syncKey) {
+      let allowedFields = [
+        'sync_key',
+        'items_json',
+        'updated_at',
+        'updated_by_uid',
+        'device_label'
+      ];
+      return isValidWatchSyncKey(syncKey) &&
+             data.keys().hasAll(allowedFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.sync_key is string &&
+             data.sync_key == syncKey &&
+             isValidWatchSyncKey(data.sync_key) &&
+             data.items_json is string &&
+             data.items_json.size() >= 2 &&
+             data.items_json.size() <= 65536 &&
+             data.items_json.matches('^\\s*(\\{[\\s\\S]*\\}|\\[[\\s\\S]*\\])\\s*$') &&
+             data.updated_at is timestamp &&
+             data.updated_at == request.time &&
+             data.updated_by_uid is string &&
+             data.updated_by_uid == request.auth.uid &&
+             data.device_label is string &&
+             data.device_label.size() >= 1 &&
+             data.device_label.size() <= 40 &&
+             data.device_label.trim().size() >= 1;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -756,6 +815,21 @@ service cloud.firestore {
       // Only Admin SDK / Service Account (local StreamHubVIPAdmin) lists,
       // updates status, and deletes reports
       allow list, update, delete: if false;
+    }
+
+    match /watch_sync/{syncKey} {
+      // Never allow enumeration or deletion by clients
+      allow list, delete: if false;
+
+      // Authenticated clients holding an exact hashed syncKey may read the
+      // cross-device watch progress document (opaque sync_key and resume JSON only)
+      allow get: if isAuthenticated() && isValidWatchSyncKey(syncKey);
+
+      // Authenticated clients may create or overwrite a validated watch_sync
+      // document matching the path syncKey (updated_by_uid tracks the latest
+      // writer's auth UID across paired devices)
+      allow create, update: if isAuthenticated() &&
+                               isValidWatchSyncWrite(request.resource.data, syncKey);
     }
 
     // ===============================================================

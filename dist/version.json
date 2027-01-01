@@ -1,15 +1,15 @@
 {
-    "version": "60",
-    "apk_version": "60",
-    "exe_version": "60",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v60/StreamHub.exe",
-    "sha256": "360dd29b686e9883ddf46059d6074fb44cf1b404052efa1f6e9e235e1c429384",
-    "size_bytes": 88394023,
+    "version": "61",
+    "apk_version": "61",
+    "exe_version": "61",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v61/StreamHub.exe",
+    "sha256": "56839e1d495fb3fcc9a705b76372db76d3a788e9c272dc9fb9c254b43b5985e7",
+    "size_bytes": 88413368,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v60/streamhub_app.py",
-    "py_sha256": "933c4e823d7e66d6e3e75d6adc15c110b7a1a112a6c6f97d8b8e04e73612c446",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v61/streamhub_app.py",
+    "py_sha256": "dc033d75b896787d372ad11cd4ff9f988adcc838c3ad0ce6aa7b21a6e37979a9",
     "min_apk_version_code": 90,
-    "notes": "Added remote Free Trial ON/OFF control via Firestore app_config/streamhub (free_trial_enabled): when turned OFF from StreamHubVIPAdmin, new 7-day free trials are blocked and active free-trial sessions pause remotely (paid VIP keys unaffected)."
+    "notes": "Windows Desktop v61 redesign (Modern Bento OTT Dashboard + switchable IMAX Split-Stage Cinema, 10-tab Desktop Settings Workspace, Reels removed on desktop only), plus cross-device Cloud Watch Sync (Phone <-> PC resume via same VIP Key or Sync ID + PIN)."
 }

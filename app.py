@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "60"
+APP_VERSION = "61"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5894,7 +5894,236 @@ def save_playback_progress(payload):
         _PROGRESS_DATA_BY_PROFILE[pid] = saved
         if pid == "main":
             _PROGRESS_DATA = saved
+    if pid == "main":
+        try:
+            _schedule_watch_sync_push(immediate=bool(rec.get("completed") or payload.get("sync_now")))
+        except Exception:
+            pass
     return rec
+
+_WATCH_SYNC_LOCK = threading.Lock()
+_WATCH_SYNC_LAST_PUSH_MONO = 0.0
+_WATCH_SYNC_IN_FLIGHT = False
+_WATCH_SYNC_STATE = {"last_sync_at": 0.0, "last_status": "idle", "last_error": "", "last_count": 0}
+
+def _watch_sync_identity(cfg=None):
+    """Returns (sync_key_hex64, mode, display_id) for Phone<->PC watch progress sync."""
+    c = cfg if isinstance(cfg, dict) else (_load_app_config() or {})
+    ws = c.get("watch_sync") if isinstance(c.get("watch_sync"), dict) else {}
+    if ws.get("enabled") is False:
+        return "", "disabled", ""
+    sid = str(ws.get("sync_id") or "").strip().lower()
+    pin = str(ws.get("sync_pin") or "").strip()
+    if len(sid) >= 3 and re.match(r'^\d{4,8}$', pin):
+        raw = f"sh-ws-v1:id:{sid}:{pin}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest().lower(), "custom_id", sid
+    vip_code = ""
+    try:
+        with _VIP_LOCK:
+            if _VIP_RUNTIME.get("active") and not _VIP_RUNTIME.get("is_trial"):
+                vip_code = str(_VIP_RUNTIME.get("code") or "").strip().upper()
+    except Exception:
+        pass
+    if not vip_code:
+        sess = c.get("vip_session") if isinstance(c.get("vip_session"), dict) else {}
+        sc = str(sess.get("code") or "").strip().upper()
+        if sc and not sess.get("is_trial") and sc != FREE_TRIAL_CODE:
+            vip_code = sc
+    if len(vip_code) >= 6:
+        raw = f"sh-ws-v1:vip:{vip_code}"
+        masked = f"VIP ••••{vip_code[-4:]}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest().lower(), "vip_key", masked
+    return "", "unlinked", ""
+
+def _merge_watch_progress_maps(local_map, remote_map, max_items=50, max_chars=60000):
+    """Last-write-wins merge per movie/episode key, trimmed to fit Firestore 64KB field cap."""
+    merged = {}
+    for src in (local_map or {}, remote_map or {}):
+        if not isinstance(src, dict):
+            continue
+        for k, v in src.items():
+            if not isinstance(v, dict):
+                continue
+            key_s = str(v.get("key") or k or "").strip()
+            if not key_s:
+                continue
+            prev = merged.get(key_s)
+            ts_new = float(v.get("updated_at") or 0.0)
+            ts_old = float((prev or {}).get("updated_at") or -1.0)
+            if prev is None or ts_new >= ts_old:
+                merged[key_s] = dict(v, key=key_s)
+    ordered = sorted(merged.items(), key=lambda kv: float(kv[1].get("updated_at") or 0.0), reverse=True)[:max_items]
+    out = dict(ordered)
+    while len(out) > 1 and len(json.dumps(out, ensure_ascii=False)) > max_chars:
+        ordered.pop()
+        out = dict(ordered)
+    return out
+
+def get_watch_sync_status():
+    c = _load_app_config() or {}
+    ws = c.get("watch_sync") if isinstance(c.get("watch_sync"), dict) else {}
+    skey, mode, disp = _watch_sync_identity(c)
+    with _WATCH_SYNC_LOCK:
+        st = dict(_WATCH_SYNC_STATE)
+    return {
+        "success": True,
+        "enabled": ws.get("enabled") is not False,
+        "linked": bool(skey),
+        "mode": mode,
+        "display_id": disp,
+        "sync_id": str(ws.get("sync_id") or ""),
+        "has_pin": bool(re.match(r'^\d{4,8}$', str(ws.get("sync_pin") or ""))),
+        "key_preview": (skey[:8] + "…") if skey else "",
+        "device_label": "android" if _ON_ANDROID_RUNTIME else "windows",
+        "last_sync_at": st["last_sync_at"],
+        "last_status": st["last_status"],
+        "last_error": st["last_error"],
+        "last_count": st["last_count"],
+    }
+
+def save_watch_sync_prefs(body):
+    c = _load_app_config() or {}
+    ws = dict(c.get("watch_sync")) if isinstance(c.get("watch_sync"), dict) else {"enabled": True, "sync_id": "", "sync_pin": ""}
+    if body.get("clear"):
+        ws = {"enabled": True, "sync_id": "", "sync_pin": ""}
+    else:
+        if "enabled" in body:
+            ws["enabled"] = bool(body.get("enabled"))
+        if "sync_id" in body:
+            ws["sync_id"] = str(body.get("sync_id") or "").strip().lower()[:64]
+        if "sync_pin" in body:
+            pin_in = re.sub(r'\D+', '', str(body.get("sync_pin") or "").strip())[:8]
+            if pin_in and len(pin_in) < 4:
+                return {"success": False, "error": "Sync PIN must be 4–8 digits"}
+            if pin_in:
+                ws["sync_pin"] = pin_in
+        if ws.get("sync_id") and len(ws.get("sync_id")) < 3:
+            return {"success": False, "error": "Sync ID / Email must be at least 3 characters"}
+        if ws.get("sync_id") and not ws.get("sync_pin"):
+            return {"success": False, "error": "Enter a 4–8 digit Sync PIN for this Sync ID"}
+    _save_app_config({"watch_sync": ws})
+    return get_watch_sync_status()
+
+def sync_watch_progress_cloud(direction="both"):
+    """Bi-directional Phone <-> PC watch progress sync via Firestore watch_sync/{syncKey}."""
+    global _WATCH_SYNC_IN_FLIGHT, _WATCH_SYNC_LAST_PUSH_MONO, _PROGRESS_DATA
+    skey, mode, disp = _watch_sync_identity()
+    if not skey:
+        msg = "Enter a Sync ID + PIN or activate a VIP Key to sync Phone & PC"
+        with _WATCH_SYNC_LOCK:
+            _WATCH_SYNC_STATE.update({"last_status": "unlinked", "last_error": msg})
+        st = get_watch_sync_status()
+        st["synced"] = False
+        return st
+    with _WATCH_SYNC_LOCK:
+        if _WATCH_SYNC_IN_FLIGHT:
+            return {**get_watch_sync_status(), "synced": False, "busy": True}
+        _WATCH_SYNC_IN_FLIGHT = True
+    try:
+        id_tok, uid, auth_err = _firebase_ensure_token()
+        if not id_tok or not uid:
+            err = auth_err or "Firebase auth unavailable"
+            with _WATCH_SYNC_LOCK:
+                _WATCH_SYNC_STATE.update({"last_status": "offline", "last_error": err})
+            return {**get_watch_sync_status(), "synced": False, "error": err}
+
+        url = f"{FIREBASE_FIRESTORE_BASE}/watch_sync/{skey}"
+        get_st, get_data, _ = _firestore_request("GET", url, id_token=id_tok, timeout=6)
+        if get_st == 401:
+            id_tok, uid, _ = _firebase_ensure_token(force_refresh=True)
+            if id_tok:
+                get_st, get_data, _ = _firestore_request("GET", url, id_token=id_tok, timeout=6)
+
+        if get_st == 403:
+            err = "Publish updated firestore.rules in Firebase Console to enable Cloud Sync"
+            with _WATCH_SYNC_LOCK:
+                _WATCH_SYNC_STATE.update({"last_status": "rules_pending", "last_error": err})
+            return {**get_watch_sync_status(), "synced": False, "error": err}
+
+        remote_map = {}
+        if get_st == 200 and isinstance(get_data, dict):
+            flds = get_data.get("fields") or {}
+            raw_j = str(((flds.get("items_json") or {}).get("stringValue")) or "").strip()
+            if raw_j:
+                try:
+                    parsed = json.loads(raw_j)
+                    if isinstance(parsed, dict):
+                        remote_map = parsed
+                except Exception:
+                    remote_map = {}
+        elif get_st not in (404, 200):
+            err = ((get_data or {}).get("error") or {}).get("message") or f"HTTP {get_st}"
+            with _WATCH_SYNC_LOCK:
+                _WATCH_SYNC_STATE.update({"last_status": "error", "last_error": err})
+            return {**get_watch_sync_status(), "synced": False, "error": err}
+
+        local_map = dict(_read_progress_disk("main") or {})
+        merged = _merge_watch_progress_maps(local_map, remote_map)
+        if merged != local_map:
+            with _PROGRESS_LOCK:
+                saved = _write_progress_disk(merged, "main")
+                _PROGRESS_DATA_BY_PROFILE["main"] = saved
+                _PROGRESS_DATA = saved
+
+        if direction in ("push", "both") and merged and (merged != remote_map or get_st == 404):
+            items_json = json.dumps(merged, ensure_ascii=False, separators=(",", ":"))
+            doc_path = f"projects/{FIREBASE_PROJECT_ID}/databases/(default)/documents/watch_sync/{skey}"
+            commit_body = {
+                "writes": [{
+                    "update": {
+                        "name": doc_path,
+                        "fields": {
+                            "sync_key": {"stringValue": skey},
+                            "items_json": {"stringValue": items_json},
+                            "updated_by_uid": {"stringValue": uid},
+                            "device_label": {"stringValue": "android" if _ON_ANDROID_RUNTIME else "windows"},
+                            "updated_at": {"timestampValue": "1970-01-01T00:00:00Z"},
+                        },
+                    },
+                    "updateTransforms": [
+                        {"fieldPath": "updated_at", "setToServerValue": "REQUEST_TIME"},
+                    ],
+                }]
+            }
+            c_st, c_res, _ = _firestore_request("POST", f"{FIREBASE_FIRESTORE_BASE}:commit", payload=commit_body, id_token=id_tok, timeout=6)
+            if c_st == 403:
+                err = "Publish updated firestore.rules in Firebase Console to enable Cloud Sync"
+                with _WATCH_SYNC_LOCK:
+                    _WATCH_SYNC_STATE.update({"last_status": "rules_pending", "last_error": err})
+                return {**get_watch_sync_status(), "synced": False, "error": err}
+            if c_st != 200:
+                err = ((c_res or {}).get("error") or {}).get("message") or f"HTTP {c_st}"
+                with _WATCH_SYNC_LOCK:
+                    _WATCH_SYNC_STATE.update({"last_status": "error", "last_error": err})
+                return {**get_watch_sync_status(), "synced": False, "error": err}
+            _WATCH_SYNC_LAST_PUSH_MONO = time.monotonic()
+
+        with _WATCH_SYNC_LOCK:
+            _WATCH_SYNC_STATE.update({
+                "last_sync_at": time.time(),
+                "last_status": "synced",
+                "last_error": "",
+                "last_count": len(merged),
+            })
+        return {**get_watch_sync_status(), "synced": True, "items_count": len(merged)}
+    except Exception as e:
+        with _WATCH_SYNC_LOCK:
+            _WATCH_SYNC_STATE.update({"last_status": "error", "last_error": str(e)})
+        return {**get_watch_sync_status(), "synced": False, "error": str(e)}
+    finally:
+        with _WATCH_SYNC_LOCK:
+            _WATCH_SYNC_IN_FLIGHT = False
+
+def _schedule_watch_sync_push(immediate=False):
+    global _WATCH_SYNC_LAST_PUSH_MONO
+    skey, _, _ = _watch_sync_identity()
+    if not skey:
+        return
+    now_m = time.monotonic()
+    if not immediate and _WATCH_SYNC_LAST_PUSH_MONO > 0 and (now_m - _WATCH_SYNC_LAST_PUSH_MONO) < 12.0:
+        return
+    _WATCH_SYNC_LAST_PUSH_MONO = now_m
+    threading.Thread(target=sync_watch_progress_cloud, kwargs={"direction": "both"}, daemon=True).start()
 
 def delete_playback_progress(key=None, pid=None):
     global _PROGRESS_DATA
@@ -16690,6 +16919,22 @@ html.sh-depth-active main.app-shell {
                     </div>
                 </button>
             </div>
+
+            <section class="sh-v14-card" style="margin-top:2px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                    <span class="sh-v14-card-h">Cloud Watch Sync (Phone &#8596; PC)</span>
+                    <span id="mobSyncBadge" style="font-size:0.7rem;font-weight:700;color:#94a3b8;">Checking…</span>
+                </div>
+                <div style="font-size:0.75rem;color:#94a3b8;line-height:1.4;margin-bottom:9px;">Same VIP Key automatically syncs resume positions between Phone &amp; PC — or link with your own ID + PIN.</div>
+                <div style="display:grid;grid-template-columns:1fr 96px;gap:8px;margin-bottom:8px;">
+                    <input id="mobSyncId" type="text" placeholder="Sync ID / Email" style="width:100%;padding:9px 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0c0f16;color:#fff;font-size:0.8rem;" />
+                    <input id="mobSyncPin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" style="width:100%;padding:9px 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0c0f16;color:#fff;font-size:0.8rem;" />
+                </div>
+                <div style="display:flex;gap:8px;">
+                    <button type="button" class="sh-v14-cta-full" style="padding:9px 12px;font-size:0.78rem;" onclick="saveAndSyncMobileWatch()">Save &amp; Sync Now</button>
+                </div>
+                <div id="mobSyncMsg" style="font-size:0.72rem;color:#94a3b8;margin-top:6px;"></div>
+            </section>
 
             <div class="sh-v14-group" style="margin-top:2px;">
                 <button type="button" class="sh-v14-row" onclick="openSettingsSubPage('playbackPageModal')">
@@ -30437,6 +30682,575 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 </script>
+<!-- ═══ StreamHub v61 Desktop PC UI (Bento + IMAX Split-Stage + 10-Tab Settings, NO Reels) + Cloud Watch Sync ═══ -->
+<style id="shDeskStyles">
+html.sh-desk-mode #dockBtnReels,
+html.sh-desk-mode #reelsPageModal,
+html.sh-desk-mode nav.mobile-dock,
+html.sh-desk-mode header.topbar,
+html.sh-desk-mode main.app-shell { display: none !important; }
+html.sh-desk-mode body { background: #080a10 !important; overflow-x: hidden !important; }
+html.sh-desk-mode.sh-desk-imax body {
+    background: radial-gradient(700px 480px at 78% 30%, rgba(245,183,66,0.13), transparent 70%), #07080c !important;
+}
+#shDeskRoot { display: none; min-height: 100vh; color: #f8fafc; font-family: "Segoe UI", Inter, -apple-system, sans-serif; }
+html.sh-desk-mode #shDeskRoot { display: block; }
+#shDeskSettings { display: none; position: fixed; inset: 0; z-index: 108; background: #090b11; overflow: hidden; }
+#shDeskSettings.open { display: grid; grid-template-columns: 268px 1fr; }
+.shd-shell { max-width: 1520px; margin: 0 auto; padding: 18px 34px 48px; }
+.shd-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    padding-bottom: 16px; margin-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.shd-brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 1.08rem; letter-spacing: 0.4px; cursor: pointer; flex-shrink: 0; }
+html.sh-desk-imax .shd-brand { color: #f5b742; letter-spacing: 2.2px; }
+.shd-search {
+    flex: 1; max-width: 470px; display: flex; align-items: center; gap: 9px;
+    background: #12151f; border: 1px solid rgba(255,255,255,0.11); border-radius: 999px;
+    padding: 9px 16px; transition: border-color 0.16s ease;
+}
+.shd-search:focus-within { border-color: rgba(56,189,248,0.55); }
+.shd-search input { flex: 1; border: none; outline: none; background: transparent; color: #f8fafc; font-size: 0.88rem; }
+.shd-search input::placeholder { color: #64748b; }
+.shd-nav { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.shd-nav-btn {
+    border: 1px solid transparent; background: transparent; color: #cbd5e1;
+    padding: 8px 15px; border-radius: 9px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.shd-nav-btn:hover { color: #fff; background: rgba(255,255,255,0.06); }
+.shd-nav-btn.active { background: rgba(255,255,255,0.11); color: #fff; border-color: rgba(255,255,255,0.12); }
+html.sh-desk-imax .shd-nav-btn.active { background: transparent; color: #f5b742; border-color: transparent; border-bottom: 2px solid #f5b742; border-radius: 0; }
+.shd-gear {
+    width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.14);
+    background: #12151f; color: #e2e8f0; display: grid; place-items: center; cursor: pointer;
+}
+.shd-gear:hover { background: rgba(255,255,255,0.12); }
+.shd-bento { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; margin-bottom: 24px; }
+.shd-hero-bento {
+    position: relative; min-height: 410px; border-radius: 20px; overflow: hidden;
+    background: #12151f; border: 1px solid rgba(255,255,255,0.09);
+    display: flex; align-items: flex-end;
+}
+.shd-hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+.shd-hero-shade {
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(8,10,16,0.92) 0%, rgba(8,10,16,0.58) 48%, rgba(8,10,16,0.08) 100%),
+                linear-gradient(180deg, rgba(8,10,16,0.08) 40%, rgba(8,10,16,0.92) 100%);
+}
+.shd-hero-body { position: relative; z-index: 2; padding: 34px 36px; max-width: 560px; display: flex; flex-direction: column; gap: 11px; }
+.shd-hero-title { font-size: clamp(2rem, 3.2vw, 2.9rem); font-weight: 900; line-height: 1.05; letter-spacing: -0.6px; margin: 0; text-transform: uppercase; }
+.shd-hero-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.78rem; color: #cbd5e1; font-weight: 600; }
+.shd-hero-acts { display: flex; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+.shd-btn {
+    border: none; border-radius: 999px; padding: 10px 22px; font-size: 0.85rem; font-weight: 800;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+}
+.shd-btn-white { background: #fff; color: #060911; }
+.shd-btn-gold { background: #f5b742; color: #090a0d; }
+.shd-btn-red { background: #e50914; color: #fff; }
+.shd-btn-ghost { background: rgba(255,255,255,0.09); color: #f8fafc; border: 1px solid rgba(255,255,255,0.16); }
+.shd-side-stack { display: flex; flex-direction: column; gap: 14px; }
+.shd-tile {
+    background: #12151f; border: 1px solid rgba(255,255,255,0.09); border-radius: 18px;
+    padding: 18px 20px; display: flex; flex-direction: column; gap: 11px;
+}
+.shd-tile-h { font-size: 0.9rem; font-weight: 800; color: #f1f5f9; display: flex; justify-content: space-between; align-items: center; }
+.shd-cw-mini { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.shd-cw-prog { height: 4px; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; margin-top: 6px; }
+.shd-cw-prog i { display: block; height: 100%; background: #38bdf8; }
+.shd-genres { display: flex; flex-wrap: wrap; gap: 8px; }
+.shd-genre-pill {
+    padding: 6px 13px; border-radius: 999px; background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.13); color: #e2e8f0; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+}
+.shd-genre-pill:hover { background: rgba(255,255,255,0.14); }
+.shd-status-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; margin-right: 6px; }
+.shd-imax-split { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 40px; align-items: center; min-height: 440px; margin-bottom: 26px; }
+.shd-imax-kicker { font-size: 0.72rem; letter-spacing: 2.2px; color: #f5b742; font-weight: 800; text-transform: uppercase; }
+.shd-imax-title { font-family: Georgia, "Times New Roman", serif; font-size: clamp(2.6rem, 4.2vw, 3.8rem); line-height: 1.02; margin: 12px 0 14px; }
+.shd-imax-stage {
+    height: 425px; border-radius: 22px; overflow: hidden; border: 1px solid rgba(245,183,66,0.28);
+    box-shadow: 0 28px 70px rgba(0,0,0,0.68); background: #111520; position: relative;
+}
+.shd-imax-stage img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
+.shd-sec-head { display: flex; justify-content: space-between; align-items: center; margin: 20px 0 12px; }
+.shd-sec-head h3 { font-size: 1.05rem; font-weight: 800; margin: 0; }
+.shd-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 15px; }
+.shd-card {
+    background: #12151f; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px;
+    overflow: hidden; cursor: pointer; transition: transform 0.16s ease, border-color 0.16s ease;
+    position: relative;
+}
+.shd-card:hover { transform: translateY(-3px); border-color: rgba(255,255,255,0.24); }
+.shd-card img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; display: block; background: #161b29; }
+.shd-card-foot { padding: 8px 10px 10px; }
+.shd-card-t { font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shd-card-m { display: flex; justify-content: space-between; font-size: 0.75rem; color: #94a3b8; margin-top: 3px; }
+.shd-set-side {
+    background: #0d1018; border-right: 1px solid rgba(255,255,255,0.07);
+    padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+}
+.shd-set-back {
+    display: flex; align-items: center; gap: 8px; padding: 9px 12px; margin-bottom: 10px;
+    border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    color: #e2e8f0; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+}
+.shd-set-nav {
+    display: flex; align-items: center; gap: 10px; padding: 10px 13px; border-radius: 10px;
+    border: 1px solid transparent; background: transparent; color: #94a3b8;
+    font-size: 0.84rem; font-weight: 600; text-align: left; cursor: pointer; width: 100%;
+}
+.shd-set-nav:hover { color: #fff; background: rgba(255,255,255,0.05); }
+.shd-set-nav.active { background: rgba(229,9,20,0.14); color: #fff; border-color: rgba(229,9,20,0.34); }
+.shd-set-pane { padding: 30px 44px 48px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.shd-set-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; }
+.shd-set-head h1 { font-size: 1.75rem; font-weight: 800; margin: 0; }
+.shd-set-head p { font-size: 0.82rem; color: #94a3b8; margin: 4px 0 0; }
+.shd-scard { background: #111520; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.shd-scard-h { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #94a3b8; }
+.shd-srow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.055); }
+.shd-srow:last-child { border-bottom: none; padding-bottom: 0; }
+.shd-srow b { display: block; font-size: 0.88rem; }
+.shd-srow small { display: block; font-size: 0.74rem; color: #94a3b8; margin-top: 2px; }
+.shd-sg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.shd-sg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.shd-pill { padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.12); color: #e2e8f0; display: inline-flex; align-items: center; gap: 4px; }
+.shd-pill.gold { background: rgba(245,183,66,0.18); border-color: rgba(245,183,66,0.38); color: #fcd34d; }
+.shd-pill.green { background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.36); color: #86efac; }
+.shd-pill.red { background: rgba(229,9,20,0.2); border-color: rgba(229,9,20,0.45); color: #fca5a5; }
+.shd-seg { display: flex; gap: 5px; background: #0b0e16; border: 1px solid rgba(255,255,255,0.1); padding: 4px; border-radius: 10px; flex-wrap: wrap; }
+.shd-seg button { border: none; background: transparent; color: #94a3b8; padding: 6px 12px; border-radius: 7px; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
+.shd-seg button.active { background: #e50914; color: #fff; }
+.shd-inp { background: #0b0e16; border: 1px solid rgba(255,255,255,0.14); color: #f8fafc; border-radius: 10px; padding: 9px 12px; font-size: 0.82rem; width: 100%; }
+.shd-prog { height: 8px; border-radius: 999px; background: #1d2433; overflow: hidden; }
+.shd-prog i { display: block; height: 100%; background: linear-gradient(90deg, #e50914, #f59e0b); }
+.shd-tog { width: 44px; height: 24px; border-radius: 999px; background: #273043; border: none; position: relative; cursor: pointer; flex-shrink: 0; }
+.shd-tog::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #cbd5e1; top: 3px; left: 3px; transition: left 0.16s ease; }
+.shd-tog.on { background: #e50914; }
+.shd-tog.on::after { left: 23px; background: #fff; }
+@media (max-width: 1180px) { .shd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .shd-bento { grid-template-columns: 1fr; } .shd-imax-split { grid-template-columns: 1fr; } }
+</style>
+
+<div id="shDeskRoot" aria-label="StreamHub Desktop">
+  <div class="shd-shell">
+    <div class="shd-top">
+      <div class="shd-brand" onclick="shDeskSetTab('home')">
+        <svg width="20" height="22" viewBox="0 0 120 140"><path d="M98 18 L44 18 C25 18 18 30 18 46 C18 63 29 72 51 77 L69 81 C82 84 85 89 85 95 C85 103 77 107 62 107 L19 107 L19 125 L76 125 C97 125 104 111 104 94 C104 75 91 66 68 61 L50 57 C38 54 35 49 35 43 C35 36 42 33 56 33 L98 33 Z" fill="currentColor"/></svg>
+        <span id="shDeskBrandTxt">StreamHub</span>
+      </div>
+      <div class="shd-search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="shDeskSearchInp" type="text" placeholder="Search movies, series, cast…" onkeydown="if(event.key==='Enter') shDeskRunSearch(this.value)" />
+      </div>
+      <nav class="shd-nav" aria-label="Desktop Navigation">
+        <button type="button" class="shd-nav-btn active" data-dtab="home" onclick="shDeskSetTab('home')">Home</button>
+        <button type="button" class="shd-nav-btn" data-dtab="movies" onclick="shDeskSetTab('movies')">Movies</button>
+        <button type="button" class="shd-nav-btn" data-dtab="series" onclick="shDeskSetTab('series')">Web Series</button>
+        <button type="button" class="shd-nav-btn" data-dtab="4k" onclick="shDeskSetTab('4k')">4K Vault</button>
+        <button type="button" class="shd-nav-btn" data-dtab="downloads" onclick="openDownloadsModal()">Downloads</button>
+        <button type="button" class="shd-gear" onclick="shDeskOpenSettings('overview')" title="Settings" aria-label="Settings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </nav>
+    </div>
+    <div id="shDeskContent"><div style="padding:80px;text-align:center;color:#94a3b8;">Loading StreamHub Desktop…</div></div>
+  </div>
+</div>
+
+<div id="shDeskSettings" role="dialog" aria-label="StreamHub Desktop Settings">
+  <aside class="shd-set-side">
+    <button type="button" class="shd-set-back" onclick="shDeskCloseSettings()">&larr; Back to Home</button>
+    <div style="font-size:0.72rem;letter-spacing:0.9px;text-transform:uppercase;color:#64748b;padding:6px 12px;font-weight:700;">Settings</div>
+    <button type="button" class="shd-set-nav active" data-stab="overview" onclick="shDeskRenderSettingsTab('overview')">Overview</button>
+    <button type="button" class="shd-set-nav" data-stab="playback" onclick="shDeskRenderSettingsTab('playback')">Playback &amp; Quality</button>
+    <button type="button" class="shd-set-nav" data-stab="audio" onclick="shDeskRenderSettingsTab('audio')">Audio &amp; Subtitles</button>
+    <button type="button" class="shd-set-nav" data-stab="downloads" onclick="shDeskRenderSettingsTab('downloads')">Downloads &amp; Storage</button>
+    <button type="button" class="shd-set-nav" data-stab="profiles" onclick="shDeskRenderSettingsTab('profiles')">Profiles, PIN &amp; Sync</button>
+    <button type="button" class="shd-set-nav" data-stab="vip" onclick="shDeskRenderSettingsTab('vip')">VIP &amp; Billing</button>
+    <button type="button" class="shd-set-nav" data-stab="alerts" onclick="shDeskRenderSettingsTab('alerts')">Alerts &amp; TV Cast</button>
+    <button type="button" class="shd-set-nav" data-stab="themes" onclick="shDeskRenderSettingsTab('themes')">Appearance</button>
+    <button type="button" class="shd-set-nav" data-stab="debrid" onclick="shDeskRenderSettingsTab('debrid')">Debrid Cloud</button>
+    <button type="button" class="shd-set-nav" data-stab="doctor" onclick="shDeskRenderSettingsTab('doctor')">Doctor &amp; Updates</button>
+    <div style="flex:1;"></div>
+    <div style="padding:11px 12px;border-radius:11px;background:#121723;border:1px solid rgba(255,255,255,0.08);font-size:0.75rem;color:#94a3b8;">
+      <b style="color:#fff;">Windows Desktop Build</b><div style="margin-top:2px;">v61 &bull; libVLC &bull; No Reels</div>
+    </div>
+  </aside>
+  <main class="shd-set-pane" id="shDeskSetPane"></main>
+</div>
+
+<script>
+// ── StreamHub v61 Desktop Mode + Cross-Device Cloud Watch Sync ──
+let _shDeskTab = 'home';
+let _shDeskHomeStyle = 'bento';
+try {
+    const hs = localStorage.getItem('sh_desk_home_style');
+    if (hs === 'bento' || hs === 'imax') _shDeskHomeStyle = hs;
+} catch (e) {}
+let _shDeskHub = null;
+let _shDeskProgress = {};
+let _shDeskSyncState = { linked: false, mode: 'unlinked', display_id: '', last_status: 'idle', last_error: '' };
+let _shDeskItems = [];
+
+function _isDesktopShellEligible() {
+    try {
+        if (typeof isAndroidApp === 'function' && isAndroidApp()) return false;
+    } catch (e) {}
+    return window.innerWidth >= 900;
+}
+function _syncDesktopShellClass() {
+    const on = _isDesktopShellEligible();
+    document.documentElement.classList.toggle('sh-desk-mode', on);
+    document.documentElement.classList.toggle('sh-desk-imax', on && _shDeskHomeStyle === 'imax');
+    const bt = document.getElementById('shDeskBrandTxt');
+    if (bt) bt.textContent = (_shDeskHomeStyle === 'imax') ? 'STREAMHUB' : 'StreamHub';
+    return on;
+}
+function _shdEsc(s) {
+    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function _shdFmtSec(sec) {
+    const s = Math.max(0, Math.floor(Number(sec || 0)));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m}:${String(r).padStart(2,'0')}`;
+}
+function shDeskSetHomeStyle(style) {
+    _shDeskHomeStyle = (style === 'imax') ? 'imax' : 'bento';
+    try { localStorage.setItem('sh_desk_home_style', _shDeskHomeStyle); } catch (e) {}
+    _syncDesktopShellClass();
+    shDeskRenderView();
+    if (document.getElementById('shDeskSettings')?.classList.contains('open')) shDeskRenderSettingsTab('themes');
+    showToast(_shDeskHomeStyle === 'imax' ? 'IMAX Split-Stage active' : 'Modern Bento active', 'ok');
+}
+function shDeskOpenItem(idx) {
+    const it = _shDeskItems[idx];
+    if (it) openMovieDetailPage(it);
+}
+function shDeskResumeProgress(key) {
+    const p = _shDeskProgress[key];
+    if (!p) return;
+    openMovieDetailPage({ title: p.title || 'Resume', permalink: p.permalink || key, thumbnail: p.thumbnail || '' });
+}
+function shDeskSetTab(tab) {
+    _shDeskTab = tab || 'home';
+    document.querySelectorAll('#shDeskRoot .shd-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.dtab === _shDeskTab));
+    shDeskRenderView();
+}
+function _shdCardGridHtml(list, limit) {
+    const arr = (list || []).slice(0, limit || 18);
+    if (!arr.length) return '<div style="color:#94a3b8;padding:24px 0;">No titles found.</div>';
+    return '<div class="shd-grid">' + arr.map(it => {
+        const i = _shDeskItems.length;
+        _shDeskItems.push(it);
+        const title = _shdEsc(cleanDisplayTitle(it.title || 'Untitled'));
+        const img = _shdEsc(it.thumbnail || '');
+        const tag = _shdEsc(it.card_tag || (it.is_series ? 'SERIES' : 'HD'));
+        const rt = (ratingsMap && it.permalink && ratingsMap[it.permalink] && ratingsMap[it.permalink].rating)
+            ? `★ ${Number(ratingsMap[it.permalink].rating).toFixed(1)}` : tag;
+        return `<div class="shd-card" onclick="shDeskOpenItem(${i})"><img src="${img}" alt="${title}" loading="lazy"><div class="shd-card-foot"><div class="shd-card-t">${title}</div><div class="shd-card-m"><span>${tag}</span><span style="color:#fcd34d;font-weight:700;">${_shdEsc(rt)}</span></div></div></div>`;
+    }).join('') + '</div>';
+}
+function shDeskRenderView() {
+    if (!_isDesktopShellEligible()) return;
+    const host = document.getElementById('shDeskContent');
+    if (!host) return;
+    if (!_shDeskHub) {
+        host.innerHTML = '<div style="padding:70px;text-align:center;color:#94a3b8;">Loading catalog…</div>';
+        return;
+    }
+    _shDeskItems = [];
+    const latest = _shDeskHub.latest || [];
+    const k4 = latest.filter(x => /4k|2160p|uhd|ds4k/i.test(`${x.title||''} ${x.badges||''} ${x.card_tag||''}`));
+    const series = _shDeskHub.web_series || [];
+    if (_shDeskTab === 'movies') {
+        host.innerHTML = `<div class="shd-sec-head"><h3>Popular Movies</h3><span class="shd-pill">${(_shDeskHub.bollywood||[]).length + (_shDeskHub.hollywood||[]).length} Titles</span></div>` +
+            _shdCardGridHtml((_shDeskHub.bollywood||[]).concat(_shDeskHub.hollywood||[], _shDeskHub.south_hindi||[]), 24);
+        return;
+    }
+    if (_shDeskTab === 'series') {
+        host.innerHTML = `<div class="shd-sec-head"><h3>Top Web Series</h3><span class="shd-pill">${series.length} Shows</span></div>` + _shdCardGridHtml(series, 24);
+        return;
+    }
+    if (_shDeskTab === '4k') {
+        host.innerHTML = `<div class="shd-sec-head"><h3>4K UHD Vault</h3><span class="shd-pill gold">HDR • 2160p</span></div>` + _shdCardGridHtml(k4.length ? k4 : latest, 24);
+        return;
+    }
+    const hero = (k4[0] || latest[0] || {});
+    const heroIdx = _shDeskItems.length;
+    _shDeskItems.push(hero);
+    const heroTitle = _shdEsc(cleanDisplayTitle(hero.title || 'StreamHub Cinema'));
+    const heroImg = _shdEsc(hero.thumbnail || '');
+    const cwArr = Object.values(_shDeskProgress || {}).filter(x => x && x.title && Number(x.pct || 0) > 0 && Number(x.pct || 0) < 98).sort((a,b) => Number(b.updated_at||0) - Number(a.updated_at||0));
+    const cwTop = cwArr[0] || null;
+    const syncBadge = _shDeskSyncState.linked
+        ? `<span class="shd-pill green">● Sync ON (${_shdEsc(_shDeskSyncState.display_id || 'Linked')})</span>`
+        : `<span class="shd-pill">Sync Off</span>`;
+
+    if (_shDeskHomeStyle === 'imax') {
+        host.innerHTML =
+            `<div class="shd-imax-split">` +
+              `<div>` +
+                `<div class="shd-imax-kicker">Director's Spotlight &bull; 4K Dolby Vision</div>` +
+                `<h1 class="shd-imax-title">${heroTitle}</h1>` +
+                `<div class="shd-hero-meta" style="margin-bottom:16px;"><span class="shd-pill gold">${_shdEsc(hero.card_tag || '4K HDR')}</span><span>${_shdEsc(hero.badges || 'HD / 4K Multi-Audio')}</span>${syncBadge}</div>` +
+                `<p style="color:#cbd5e1;font-size:0.94rem;line-height:1.6;max-width:520px;margin:0 0 20px;">Stream directly in ultra-sharp 4K HDR with cross-device resume sync between Phone &amp; Windows PC.</p>` +
+                `<div class="shd-hero-acts"><button type="button" class="shd-btn shd-btn-gold" onclick="shDeskOpenItem(${heroIdx})">&#9654; Play Movie</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSetHomeStyle('bento')">Switch to Bento</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Cloud Sync</button></div>` +
+              `</div>` +
+              `<div class="shd-imax-stage">${heroImg ? `<img src="${heroImg}" alt="${heroTitle}">` : ''}</div>` +
+            `</div>` +
+            `<div class="shd-sec-head"><h3>Top Picks Tonight</h3><span style="font-size:0.78rem;color:#f5b742;cursor:pointer;" onclick="shDeskSetTab('4k')">Curated in 4K &rsaquo;</span></div>` +
+            _shdCardGridHtml(latest, 12);
+        return;
+    }
+
+    const cwHtml = cwTop
+        ? `<div class="shd-cw-mini" onclick="shDeskResumeProgress('${_shdEsc(cwTop.key)}')"><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:0.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_shdEsc(cwTop.title)}</div><div style="font-size:0.74rem;color:#94a3b8;margin-top:2px;">Paused at ${_shdFmtSec(cwTop.position_sec)}${cwTop.ep_label ? ' • ' + _shdEsc(cwTop.ep_label) : ''}</div><div class="shd-cw-prog"><i style="width:${Math.min(100, Number(cwTop.pct||0))}%"></i></div></div><button type="button" class="shd-btn shd-btn-white" style="padding:7px 14px;font-size:0.76rem;">&#9654; Resume</button></div>`
+        : `<div style="font-size:0.8rem;color:#94a3b8;">Start any movie on Phone or PC — resume right where you paused.</div>`;
+
+    host.innerHTML =
+        `<div class="shd-bento">` +
+          `<div class="shd-hero-bento">${heroImg ? `<img class="shd-hero-bg" src="${heroImg}" alt="${heroTitle}">` : ''}<div class="shd-hero-shade"></div>` +
+            `<div class="shd-hero-body">` +
+              `<div class="shd-hero-meta"><span class="shd-pill gold">${_shdEsc(hero.card_tag || '4K HDR')}</span><span>${_shdEsc(hero.badges || 'Multi-Audio')}</span>${syncBadge}</div>` +
+              `<h1 class="shd-hero-title">${heroTitle}</h1>` +
+              `<div class="shd-hero-acts"><button type="button" class="shd-btn shd-btn-white" onclick="shDeskOpenItem(${heroIdx})">&#9654; Play Now</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSetHomeStyle('imax')">IMAX View</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('profiles')">Sync ID</button></div>` +
+            `</div>` +
+          `</div>` +
+          `<div class="shd-side-stack">` +
+            `<div class="shd-tile"><div class="shd-tile-h"><span>Continue Watching</span><span style="font-size:0.72rem;color:#7dd3fc;cursor:pointer;" onclick="shDeskSyncNow(true)">↻ Sync</span></div>${cwHtml}</div>` +
+            `<div class="shd-tile"><div class="shd-tile-h">Quick Genres</div><div class="shd-genres">` +
+              ['Action','Thriller','Sci-Fi','Hindi','South','4K'].map(g => `<button type="button" class="shd-genre-pill" onclick="shDeskRunSearch('${g}')">${g}</button>`).join('') +
+            `</div></div>` +
+            `<div class="shd-tile"><div class="shd-tile-h"><span>Network &amp; Engine</span>${syncBadge}</div><div style="font-size:0.8rem;color:#cbd5e1;"><span class="shd-status-dot"></span>libVLC Ready &bull; 4K OK &bull; Desktop v61</div></div>` +
+          `</div>` +
+        `</div>` +
+        `<div class="shd-sec-head"><h3>Fresh 4K Releases</h3><span style="font-size:0.78rem;color:#7dd3fc;cursor:pointer;" onclick="shDeskSetTab('4k')">See All &rsaquo;</span></div>` +
+        _shdCardGridHtml((k4.length >= 6 ? k4 : latest), 12) +
+        `<div class="shd-sec-head"><h3>Top Web Series</h3><span style="font-size:0.78rem;color:#7dd3fc;cursor:pointer;" onclick="shDeskSetTab('series')">See All &rsaquo;</span></div>` +
+        _shdCardGridHtml(series, 6);
+}
+async function shDeskRunSearch(q) {
+    const query = String(q || '').trim();
+    if (!query) { shDeskSetTab('home'); return; }
+    const host = document.getElementById('shDeskContent');
+    if (!host) return;
+    host.innerHTML = `<div style="padding:50px;text-align:center;color:#94a3b8;">Searching "${_shdEsc(query)}"…</div>`;
+    try {
+        const r = await fetch('/api/search?q=' + encodeURIComponent(query));
+        const d = await r.json();
+        _shDeskItems = [];
+        const rows = (d && Array.isArray(d.results)) ? d.results : [];
+        host.innerHTML = `<div class="shd-sec-head"><h3>Search: ${_shdEsc(query)} (${rows.length})</h3><button type="button" class="shd-btn shd-btn-ghost" style="padding:6px 14px;font-size:0.76rem;" onclick="shDeskSetTab('home')">Clear</button></div>` + _shdCardGridHtml(rows, 24);
+    } catch (e) {
+        host.innerHTML = `<div style="padding:50px;text-align:center;color:#fca5a5;">Search failed.</div>`;
+    }
+}
+async function shDeskLoadData(pullCloud) {
+    if (!_isDesktopShellEligible()) return;
+    try {
+        const [hubR, progR, syncR] = await Promise.all([
+            fetch('/api/home_hub').then(r => r.json()).catch(() => null),
+            fetch('/api/progress').then(r => r.json()).catch(() => null),
+            fetch('/api/watch_sync' + (pullCloud ? '?pull=1' : '')).then(r => r.json()).catch(() => null),
+        ]);
+        if (hubR) _shDeskHub = hubR;
+        if (progR && progR.items) _shDeskProgress = progR.items;
+        if (syncR) _shDeskSyncState = syncR;
+        shDeskRenderView();
+        if (pullCloud) {
+            const p2 = await fetch('/api/progress').then(r => r.json()).catch(() => null);
+            if (p2 && p2.items) { _shDeskProgress = p2.items; shDeskRenderView(); }
+        }
+    } catch (e) {}
+}
+async function shDeskSyncNow(showToastMsg) {
+    try {
+        const r = await fetch('/api/watch_sync', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ action: 'sync' }) });
+        const d = await r.json();
+        _shDeskSyncState = d || _shDeskSyncState;
+        const p2 = await fetch('/api/progress').then(x => x.json()).catch(() => null);
+        if (p2 && p2.items) _shDeskProgress = p2.items;
+        shDeskRenderView();
+        _renderMobSyncUi(d);
+        if (showToastMsg) showToast(d && d.synced ? `Synced ${d.items_count || 0} movies!` : (d.error || 'Sync not linked'), d && d.synced ? 'ok' : 'err');
+        return d;
+    } catch (e) {
+        if (showToastMsg) showToast('Sync failed', 'err');
+    }
+}
+function _renderMobSyncUi(d) {
+    if (!d) return;
+    const b = document.getElementById('mobSyncBadge');
+    const idIn = document.getElementById('mobSyncId');
+    const m = document.getElementById('mobSyncMsg');
+    if (b) {
+        b.textContent = d.linked ? (d.last_status === 'synced' ? `Synced (${d.display_id})` : `Linked (${d.display_id})`) : 'Not Linked';
+        b.style.color = d.linked ? '#86efac' : '#94a3b8';
+    }
+    if (idIn && !idIn.value && d.sync_id) idIn.value = d.sync_id;
+    if (m && d.last_error) m.textContent = d.last_error;
+}
+async function saveAndSyncMobileWatch() {
+    const idVal = (document.getElementById('mobSyncId')?.value || '').trim();
+    const pinVal = (document.getElementById('mobSyncPin')?.value || '').trim();
+    const msg = document.getElementById('mobSyncMsg');
+    if (msg) msg.textContent = 'Syncing…';
+    const r = await fetch('/api/watch_sync', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ action: idVal ? 'save' : 'sync', sync_id: idVal, sync_pin: pinVal, enabled: true }) });
+    const d = await r.json();
+    _shDeskSyncState = d;
+    _renderMobSyncUi(d);
+    if (msg) msg.textContent = d.synced ? `Synced ${d.items_count || 0} resume entries!` : (d.error || d.last_error || 'Saved');
+    showToast(d.synced ? 'Watch Sync updated!' : (d.error || 'Saved'), d.synced ? 'ok' : 'err');
+}
+async function shDeskSaveSyncFromSettings() {
+    const idVal = (document.getElementById('shdSyncId')?.value || '').trim();
+    const pinVal = (document.getElementById('shdSyncPin')?.value || '').trim();
+    const r = await fetch('/api/watch_sync', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ action: 'save', sync_id: idVal, sync_pin: pinVal, enabled: true }) });
+    const d = await r.json();
+    _shDeskSyncState = d;
+    shDeskRenderSettingsTab('profiles');
+    showToast(d.synced ? `Synced ${d.items_count || 0} items!` : (d.error || 'Saved'), d.synced ? 'ok' : 'err');
+}
+function shDeskOpenSettings(tab) {
+    const ov = document.getElementById('shDeskSettings');
+    if (!ov) return;
+    ov.classList.add('open');
+    shDeskRenderSettingsTab(tab || 'overview');
+}
+function shDeskCloseSettings() {
+    const ov = document.getElementById('shDeskSettings');
+    if (ov) ov.classList.remove('open');
+    shDeskRenderView();
+}
+async function shDeskSavePref(patch) {
+    try {
+        await fetch('/api/settings', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(patch) });
+        if (typeof userSettingsState === 'object' && userSettingsState) Object.assign(userSettingsState, patch);
+        showToast('Saved', 'ok');
+    } catch (e) { showToast('Save failed', 'err'); }
+}
+function shDeskRenderSettingsTab(tab) {
+    const pane = document.getElementById('shDeskSetPane');
+    if (!pane) return;
+    document.querySelectorAll('#shDeskSettings .shd-set-nav').forEach(b => b.classList.toggle('active', b.dataset.stab === tab));
+    const vipOn = (typeof vipState === 'object' && vipState && vipState.active);
+    const vipTitle = vipOn ? (vipState.is_trial ? '7-Day Free Trial • HD' : (vipState.label || 'VIP Active')) : 'No Active VIP';
+    const curTheme = (typeof userSettingsState === 'object' && userSettingsState && userSettingsState.theme) || 'netflix';
+    const curQ = ((userSettingsState && userSettingsState.download_prefs && userSettingsState.download_prefs.stream_quality) || 'auto').toLowerCase();
+    const curSync = _shDeskSyncState || {};
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v61 • Desktop</span>'}</div>`;
+
+    if (tab === 'overview') {
+        pane.innerHTML = hdr('Settings', 'Manage playback, downloads, profiles, Cloud Watch Sync, VIP billing & diagnostics.') +
+            `<div class="shd-sg2">` +
+              `<div class="shd-scard" style="flex-direction:row;align-items:center;gap:14px;"><div style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#e50914,#991b1b);display:grid;place-items:center;font-weight:900;font-size:1.3rem;">K</div><div style="flex:1;"><b style="font-size:1.05rem;">Main Profile</b><div style="font-size:0.78rem;color:#94a3b8;">Desktop &bull; Auto-HD &bull; Hindi / English</div></div><button class="shd-btn shd-btn-ghost" onclick="shDeskRenderSettingsTab('profiles')">Manage &rsaquo;</button></div>` +
+              `<div class="shd-scard" style="background:linear-gradient(135deg,rgba(245,183,66,0.16),#111520);border-color:rgba(245,183,66,0.34);flex-direction:row;align-items:center;justify-content:space-between;"><div><span class="shd-pill gold">${vipOn ? 'VIP ACTIVE' : 'UPGRADE'}</span><div style="font-weight:800;font-size:1rem;margin-top:6px;">${_shdEsc(vipTitle)}</div></div><button class="shd-btn shd-btn-gold" onclick="shDeskRenderSettingsTab('vip')">View Plan</button></div>` +
+            `</div>` +
+            `<div class="shd-sg3">` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskRenderSettingsTab('playback')"><div class="shd-scard-h">Playback &amp; Quality</div><b>${_shdEsc(curQ.toUpperCase())} &bull; libVLC</b><small style="color:#94a3b8;">HW decode &amp; auto-next</small></div>` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskRenderSettingsTab('profiles')"><div class="shd-scard-h">Cloud Watch Sync</div><b>${curSync.linked ? _shdEsc(curSync.display_id) : 'Not Linked'}</b><small style="color:#94a3b8;">Phone &#8596; PC exact resume</small></div>` +
+              `<div class="shd-scard" style="cursor:pointer;" onclick="shDeskRenderSettingsTab('themes')"><div class="shd-scard-h">Home Layout</div><b>${_shDeskHomeStyle === 'imax' ? 'IMAX Split-Stage' : 'Modern Bento'}</b><small style="color:#94a3b8;">Theme: ${_shdEsc(curTheme)}</small></div>` +
+            `</div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Quick Actions</div>` +
+              `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
+              `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Remove ring buffer &amp; stale thumbnails</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>showToast('Cache cleared','ok'))">Clear Now</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>StreamHub Desktop v61</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openUpdateModal(true)">Check Updates</button></div>` +
+            `</div>`;
+    } else if (tab === 'playback') {
+        const qs = ['auto','4k','1080p','720p','480p'].map(q => `<button type="button" class="${curQ===q?'active':''}" onclick="shDeskSavePref({download_prefs:{stream_quality:'${q}'}}).then(()=>shDeskRenderSettingsTab('playback'))">${q==='4k'?'4K UHD':q.toUpperCase()}</button>`).join('');
+        pane.innerHTML = hdr('Playback &amp; Quality', 'Control video engine, streaming resolution, hardware decoding, and buffering.') +
+            `<div class="shd-scard"><div class="shd-scard-h">Streaming Resolution</div>` +
+              `<div class="shd-srow"><div><b>Default Stream Quality</b><small>Used when starting movies &amp; web series</small></div><div class="shd-seg">${qs}</div></div>` +
+              `<div class="shd-srow"><div><b>Preferred Player Engine</b><small>Embedded libVLC supports MKV, HEVC 4K &amp; dual audio</small></div><span class="shd-pill green">Embedded libVLC</span></div>` +
+              `<div class="shd-srow"><div><b>Hardware Acceleration (D3D11)</b><small>Smooth 4K HDR playback on Windows</small></div><button type="button" class="shd-tog on" onclick="this.classList.toggle('on')"></button></div>` +
+            `</div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Behavior</div>` +
+              `<div class="shd-srow"><div><b>Auto-Play Next Episode</b><small>Queue next episode automatically</small></div><button type="button" class="shd-tog on" onclick="this.classList.toggle('on')"></button></div>` +
+              `<div class="shd-srow"><div><b>Parallel Mirror Fallback</b><small>Auto-switch worker/CDN on 403 or stall</small></div><button type="button" class="shd-tog on" onclick="this.classList.toggle('on')"></button></div>` +
+            `</div>`;
+    } else if (tab === 'audio') {
+        pane.innerHTML = hdr('Audio &amp; Subtitles', 'Preferred audio language, auto-load subtitles, and live preview.') +
+            `<div class="shd-sg2">` +
+              `<div class="shd-scard"><div class="shd-scard-h">Audio Track</div><div class="shd-srow"><div><b>Preferred Audio</b></div><div class="shd-seg"><button class="active">Hindi</button><button>English</button><button>Auto</button></div></div><div class="shd-srow"><div><b>Volume Boost</b></div><div class="shd-seg"><button>100%</button><button class="active">125%</button><button>150%</button></div></div></div>` +
+              `<div class="shd-scard"><div class="shd-scard-h">Subtitles</div><div class="shd-srow"><div><b>Auto-Load OpenSubtitles</b></div><button type="button" class="shd-tog on" onclick="this.classList.toggle('on')"></button></div><div class="shd-srow"><div><b>Text Color</b></div><div class="shd-seg"><button>White</button><button class="active">Yellow</button><button>Cyan</button></div></div></div>` +
+            `</div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Live Subtitle Preview</div><div style="height:180px;border-radius:14px;background:radial-gradient(circle at 60% 30%,#1e293b,#05080f);display:flex;align-items:flex-end;justify-content:center;padding:24px;"><span style="background:rgba(0,0,0,0.68);padding:8px 20px;border-radius:8px;color:#fde047;font-size:1.25rem;font-weight:700;">“We have ninety seconds before orbit decays.”</span></div></div>`;
+    } else if (tab === 'downloads') {
+        pane.innerHTML = hdr('Downloads &amp; Storage', 'Manage offline folder, quota, download quality, and ring cache.') +
+            `<div class="shd-scard"><div class="shd-scard-h">Storage Quota</div><div class="shd-prog" style="height:11px;"><i style="width:38%;"></i></div><div class="shd-srow"><div><b>Manage Offline Downloads</b><small>Open full downloads queue &amp; saved movies</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();openDownloadsModal()">Open Downloads</button></div><div class="shd-srow"><div><b>Clear Temporary Ring Cache</b><small>Free disk space without removing movies</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>showToast('Cache cleared','ok'))">Clear Cache</button></div></div>`;
+    } else if (tab === 'profiles') {
+        pane.innerHTML = hdr('Profiles, PIN &amp; Cloud Watch Sync', 'Pause a movie on your Phone and resume at the exact second on your Windows PC.') +
+            `<div class="shd-scard" style="border-color:rgba(56,189,248,0.35);">` +
+              `<div style="display:flex;justify-content:space-between;align-items:center;"><div class="shd-scard-h">Phone &#8596; PC Cloud Watch Sync</div><span class="shd-pill ${curSync.linked?'green':''}">${curSync.linked ? '● Linked: ' + _shdEsc(curSync.display_id) : 'Not Linked'}</span></div>` +
+              `<div style="font-size:0.8rem;color:#cbd5e1;line-height:1.45;">If you sign in with the <b>same VIP Key</b> on Phone &amp; PC, sync happens automatically! Or enter the same <b>Sync ID / Email + 4-digit PIN</b> on both devices:</div>` +
+              `<div class="shd-sg2"><input id="shdSyncId" class="shd-inp" type="text" placeholder="Sync ID / Email (e.g. khushal@gmail.com)" value="${_shdEsc(curSync.sync_id || '')}" /><input id="shdSyncPin" class="shd-inp" type="password" inputmode="numeric" maxlength="8" placeholder="4–8 digit Sync PIN" /></div>` +
+              `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button type="button" class="shd-btn shd-btn-white" onclick="shDeskSaveSyncFromSettings()">Save &amp; Sync Now</button><button type="button" class="shd-btn shd-btn-ghost" onclick="shDeskSyncNow(true)">↻ Pull / Push Now</button><button type="button" class="shd-btn shd-btn-red" onclick="fetch('/api/watch_sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clear'})}).then(r=>r.json()).then(d=>{_shDeskSyncState=d;shDeskRenderSettingsTab('profiles');})">Unlink Custom ID</button></div>` +
+              `${curSync.last_error ? `<div style="font-size:0.75rem;color:#fca5a5;">${_shdEsc(curSync.last_error)}</div>` : (curSync.last_count ? `<div style="font-size:0.75rem;color:#86efac;">${curSync.last_count} resume entries synced</div>` : '')}` +
+            `</div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Profiles &amp; Parental Lock</div><div class="shd-srow"><div><b>Manage Profiles, Kids Mode &amp; PIN</b><small>Opens profile selector &amp; maturity lock</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openSettingsSubPage('profilePageModal')">Open Profiles</button></div></div>`;
+    } else if (tab === 'vip') {
+        pane.innerHTML = hdr('VIP Plans &amp; Billing', 'Manage VIP Access Key, device seats, renewals & UPI orders.', '<span class="shd-pill gold">Remote Pricing • UPI Ready</span>') +
+            `<div class="shd-sg2"><div class="shd-scard"><div class="shd-scard-h">Current Status</div><b style="font-size:1.3rem;">${_shdEsc(vipTitle)}</b><div style="margin-top:8px;"><button class="shd-btn shd-btn-gold" onclick="shDeskCloseSettings();openVipUnlockModal()">Manage / Activate Key</button></div></div><div class="shd-scard"><div class="shd-scard-h">Order History</div><small style="color:#94a3b8;">View approved keys, receipts &amp; restore device</small><div style="margin-top:8px;"><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openVipAccessOrdersPage()">View Orders &amp; Restore</button></div></div></div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Available Plans (1-Device Base)</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;">` +
+              [['15 Days','₹29','HD'],['1 Month','₹49','HD + DL'],['3 Months','₹119','HD + DL'],['6 Months','₹199','4K + DL'],['1 Year','₹349','4K + DL']].map(([l,p,t]) => `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid ${l==='6 Months'?'#f5b742':'rgba(255,255,255,0.08)'};text-align:center;"><b>${l}</b><div style="font-size:1.3rem;font-weight:900;margin:4px 0;">${p}</div><small style="color:#94a3b8;">${t}</small></div>`).join('') +
+            `</div></div>`;
+    } else if (tab === 'alerts') {
+        pane.innerHTML = hdr('Alerts &amp; Smart TV Cast', 'Configure OTT notifications and pair Smart TV / Phone remote over Wi-Fi.') +
+            `<div class="shd-sg2"><div class="shd-scard"><div class="shd-scard-h">Notifications</div><div class="shd-srow"><div><b>OTT Release &amp; Expiry Alerts</b></div><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openSettingsSubPage('alertsPageModal')">Configure</button></div></div><div class="shd-scard"><div class="shd-scard-h">Smart TV / LAN Remote</div><div class="shd-srow"><div><b>Cast Full App to TV Browser</b><small>Zero data, same Wi-Fi</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();openTvCastModal()">Open TV Cast</button></div></div></div>`;
+    } else if (tab === 'themes') {
+        const themes = [['netflix','Cinema Red','#e50914','#09070b'],['glass','Midnight Glass','#38bdf8','#060b16'],['amoled','AMOLED Black','#f8fafc','#000'],['prime','Prime Blue','#00a8e1','#060b14'],['gold','Royal Gold','#f5b742','#0a0907']];
+        pane.innerHTML = hdr('App Appearance', 'Choose Desktop Home Layout (Bento or IMAX Split-Stage) and color theme.') +
+            `<div class="shd-scard"><div class="shd-scard-h">Desktop Home Layout</div><div class="shd-sg2">` +
+              `<button type="button" class="shd-scard" style="cursor:pointer;text-align:left;border-color:${_shDeskHomeStyle==='bento'?'#38bdf8':'rgba(255,255,255,0.1)'};" onclick="shDeskSetHomeStyle('bento')"><b>Modern Bento Dashboard</b><small style="color:#94a3b8;">Hero + Continue Watching + Genres + Live Status</small></button>` +
+              `<button type="button" class="shd-scard" style="cursor:pointer;text-align:left;border-color:${_shDeskHomeStyle==='imax'?'#f5b742':'rgba(255,255,255,0.1)'};" onclick="shDeskSetHomeStyle('imax')"><b>IMAX Split-Stage Cinema</b><small style="color:#94a3b8;">Warm gold serif hero + tall framed poster</small></button>` +
+            `</div></div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Color Themes</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;">` +
+              themes.map(([k,n,acc,bg]) => `<button type="button" onclick="applyAppTheme('${k}');shDeskRenderSettingsTab('themes')" style="padding:10px;border-radius:12px;border:${curTheme===k?'2px solid '+acc:'1px solid rgba(255,255,255,0.1)'};background:#0d1018;color:#fff;cursor:pointer;text-align:left;"><div style="height:64px;border-radius:8px;background:${bg};margin-bottom:8px;border:1px solid rgba(255,255,255,0.08);"><div style="width:24px;height:6px;margin:10px;border-radius:99px;background:${acc};"></div></div><b style="font-size:0.78rem;">${n}</b></button>`).join('') +
+            `</div></div>`;
+    } else if (tab === 'debrid') {
+        pane.innerHTML = hdr('Debrid Cloud', 'Connect Real-Debrid, AllDebrid, Premiumize or TorBox for cached 4K remux boost.') +
+            `<div class="shd-scard"><div class="shd-srow"><div><b>Debrid Cloud Settings</b><small>Manage API key, test speed &amp; fallback rules</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();openSettingsSubPage('debridPageModal')">Open Debrid</button></div></div>`;
+    } else if (tab === 'doctor') {
+        pane.innerHTML = hdr('Doctor, Updates &amp; Roadmap', 'Run diagnostics, verify Desktop v61, and inspect upcoming features.') +
+            `<div class="shd-sg2"><div class="shd-scard"><div class="shd-scard-h">App Doctor</div><div class="shd-srow"><div><b>Health Scan &amp; Backup</b><small>libVLC, Network, Cache &amp; Permissions</small></div><button class="shd-btn shd-btn-white" onclick="shDeskCloseSettings();openDoctorModal()">Open Doctor</button></div></div><div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div><div class="shd-srow"><div><b>StreamHub Desktop v61</b><small>SHA-256 verified Windows build</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskCloseSettings();openUpdateModal(true)">Check Updates</button></div></div></div>` +
+            `<div class="shd-scard"><div class="shd-scard-h">Roadmap Status</div><div class="shd-sg3"><div class="shd-scard" style="background:#0d1018;"><span class="shd-pill green">LIVE v61</span><b>Cloud Watch Sync</b><small style="color:#94a3b8;">Phone &#8596; PC resume active</small></div><div class="shd-scard" style="background:#0d1018;"><span class="shd-pill gold">NEXT</span><b>Actor Filmography</b><small style="color:#94a3b8;">Tap cast to browse movies</small></div><div class="shd-scard" style="background:#0d1018;"><span class="shd-pill">PLANNED</span><b>Custom Playlists</b><small style="color:#94a3b8;">Folders &amp; share links</small></div></div></div>`;
+    }
+}
+(function _bootDesktopV61AndSync() {
+    _syncDesktopShellClass();
+    window.addEventListener('resize', () => {
+        const wasOn = document.documentElement.classList.contains('sh-desk-mode');
+        const nowOn = _syncDesktopShellClass();
+        if (nowOn && !wasOn) shDeskLoadData(false);
+    });
+    const origOpenSet = window.openSettingsModal;
+    if (typeof origOpenSet === 'function') {
+        window.openSettingsModal = function() {
+            if (_isDesktopShellEligible()) { shDeskOpenSettings('overview'); return; }
+            return origOpenSet.apply(this, arguments);
+        };
+    }
+    const origOpenProf = window.openSettingsSubPage;
+    if (typeof origOpenProf === 'function') {
+        window.openSettingsSubPage = function(id) {
+            if (id === 'profilePageModal') {
+                fetch('/api/watch_sync').then(r => r.json()).then(_renderMobSyncUi).catch(() => {});
+            }
+            return origOpenProf.apply(this, arguments);
+        };
+    }
+    setTimeout(() => {
+        fetch('/api/watch_sync?pull=1').then(r => r.json()).then(d => {
+            _shDeskSyncState = d || _shDeskSyncState;
+            _renderMobSyncUi(d);
+            if (_isDesktopShellEligible()) shDeskLoadData(false);
+        }).catch(() => {
+            if (_isDesktopShellEligible()) shDeskLoadData(false);
+        });
+    }, 650);
+})();
+</script>
 </body>
 </html>"""
 
@@ -31769,6 +32583,14 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._json({"success": True, "items": items})
             return
 
+        # Cross-Device Cloud Watch Sync Status API (Phone <-> PC)
+        if path == '/api/watch_sync':
+            if qp.get('pull', ['0'])[0] == '1':
+                self._json(sync_watch_progress_cloud(direction="both"))
+            else:
+                self._json(get_watch_sync_status())
+            return
+
         # Online Subtitle Search API (OpenSubtitles-V3 + Cinemeta IMDb resolver)
         if path == '/api/subtitles/search':
             q = qp.get('q', [''])[0]
@@ -32434,6 +33256,25 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                     rec = save_playback_progress(body)
                     note_offline_watch_progress(body, rec)
                     self._json({"success": True, "item": rec})
+            except Exception as e:
+                self._json({"success": False, "error": str(e)}, status=500)
+            return
+
+        # Cross-Device Cloud Watch Sync Save / Trigger API (Phone <-> PC)
+        if self.path == '/api/watch_sync':
+            try:
+                body = json.loads(raw_body.decode('utf-8') or '{}')
+                act = str(body.get('action') or 'sync').strip().lower()
+                if act in ('save', 'clear'):
+                    res = save_watch_sync_prefs({"clear": True} if act == 'clear' else body)
+                    if not res.get('success'):
+                        self._json(res, status=400)
+                        return
+                    if act == 'save' and res.get('linked'):
+                        res = sync_watch_progress_cloud(direction="both")
+                    self._json(res)
+                else:
+                    self._json(sync_watch_progress_cloud(direction="both"))
             except Exception as e:
                 self._json({"success": False, "error": str(e)}, status=500)
             return
