@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "52"
+APP_VERSION = "53"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -14753,21 +14753,20 @@ html.sh-depth-active main.app-shell {
     position: absolute;
     inset: 0;
     z-index: 2;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 94px 12px 270px;
+    padding: 0;
+    touch-action: pan-y;
 }
 .sh-rl-frame {
     position: relative;
     width: 100%;
-    max-width: 720px;
-    aspect-ratio: 16 / 9;
-    border-radius: 18px;
+    height: 100%;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.2);
     background: #000;
-    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.65);
+    pointer-events: none;
 }
 .sh-rl-frame-thumb {
     position: absolute;
@@ -14781,105 +14780,45 @@ html.sh-depth-active main.app-shell {
     position: absolute;
     inset: 0;
     z-index: 2;
+    overflow: hidden;
+    pointer-events: none;
 }
 .sh-rl-iframe-slot iframe {
-    width: 100%;
-    height: 100%;
-    border: 0;
-    display: block;
-    background: #000;
-}
-.sh-rl-slide.is-fill .sh-rl-stage {
-    padding: 0;
-}
-.sh-rl-slide.is-fill .sh-rl-frame {
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    aspect-ratio: auto;
-    border-radius: 0;
-    border: none;
-    box-shadow: none;
-}
-.sh-rl-slide.is-fill .sh-rl-iframe-slot iframe {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: max(100%, 177.78vh);
-    height: max(100%, 56.25vw);
+    width: max(100vw, 185dvh);
+    height: max(100dvh, 58vw);
+    min-width: 100%;
+    min-height: 100%;
+    border: 0;
+    display: block;
+    background: #000;
     transform: translate(-50%, -50%);
-}
-.sh-rl-hook-badge {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    z-index: 5;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: rgba(6, 10, 20, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    color: #fff;
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.35px;
-    text-transform: uppercase;
     pointer-events: none;
-}
-.sh-rl-slide.is-fill .sh-rl-hook-badge {
-    top: calc(96px + env(safe-area-inset-top));
-    left: 14px;
-}
-.sh-rl-hook-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #38bdf8;
-    box-shadow: 0 0 8px #38bdf8;
-    flex-shrink: 0;
 }
 .sh-rl-prog-bar {
     position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 10px;
-    z-index: 6;
-    height: 3.5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.25);
-    cursor: pointer;
-}
-.sh-rl-slide.is-fill .sh-rl-prog-bar {
-    display: none;
+    left: 0;
+    right: 0;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    z-index: 11;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.22);
+    pointer-events: none;
 }
 .sh-rl-prog-fill {
     height: 100%;
     width: 0%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #e2e8f0, #38bdf8);
+    background: rgba(255, 255, 255, 0.92);
     transition: width 0.25s linear;
 }
-.sh-rl-prog-tick {
+.sh-rl-vignette {
     position: absolute;
-    top: 50%;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    background: rgba(255, 255, 255, 0.72);
-    border: 1.5px solid #05080f;
-    padding: 0;
-    cursor: pointer;
-}
-.sh-rl-prog-tick.active {
-    background: #38bdf8;
-    width: 10px;
-    height: 10px;
-    box-shadow: 0 0 8px #38bdf8;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.04) 22%, rgba(0, 0, 0, 0.02) 52%, rgba(0, 0, 0, 0.72) 80%, rgba(0, 0, 0, 0.94) 100%);
+    pointer-events: none;
+    z-index: 3;
 }
 .sh-rl-heart-pop {
     position: absolute;
@@ -14903,80 +14842,75 @@ html.sh-depth-active main.app-shell {
 }
 .sh-rl-rail {
     position: absolute;
-    right: 12px;
-    bottom: calc(166px + env(safe-area-inset-bottom));
-    z-index: 10;
+    right: 10px;
+    bottom: calc(158px + env(safe-area-inset-bottom));
+    z-index: 12;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 13px;
+    gap: 16px;
 }
 .sh-rl-rail-btn {
     border: none;
     background: transparent;
-    color: #f8fafc;
+    color: #ffffff;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 3px;
     cursor: pointer;
-    padding: 2px;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+    padding: 0;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
 }
 .sh-rl-rail-icon {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
-    background: rgba(12, 18, 32, 0.56);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: transparent;
+    border: none;
     display: grid;
     place-items: center;
-    transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+    transition: transform 0.14s ease, color 0.14s ease;
 }
-.sh-rl-rail-btn:active .sh-rl-rail-icon { transform: scale(0.9); }
+.sh-rl-rail-btn:active .sh-rl-rail-icon { transform: scale(0.86); }
 .sh-rl-rail-btn.active .sh-rl-rail-icon {
-    background: rgba(56, 189, 248, 0.24);
-    border-color: rgba(56, 189, 248, 0.65);
     color: #38bdf8;
 }
 .sh-rl-rail-btn.liked .sh-rl-rail-icon {
-    background: rgba(244, 63, 94, 0.22);
-    border-color: rgba(244, 63, 94, 0.6);
-    color: #fb7185;
+    color: #ff2d55;
 }
 .sh-rl-rail-lbl {
-    font-size: 0.62rem;
+    font-size: 0.64rem;
     font-weight: 700;
-    color: #e2e8f0;
+    color: #f8fafc;
     letter-spacing: 0.1px;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 .sh-rl-bottom {
     position: absolute;
     left: 14px;
     right: 14px;
     bottom: calc(82px + env(safe-area-inset-bottom));
-    z-index: 9;
+    z-index: 10;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     max-width: 680px;
     margin: 0 auto;
+    pointer-events: auto;
 }
 .sh-rl-meta-pill {
     align-self: flex-start;
-    max-width: calc(100% - 58px);
-    padding: 4px 10px;
+    max-width: calc(100% - 62px);
+    padding: 3px 9px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.16);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    color: #f1f5f9;
+    color: #fff;
     font-size: 0.64rem;
     font-weight: 800;
-    letter-spacing: 0.35px;
+    letter-spacing: 0.3px;
     text-transform: uppercase;
     white-space: nowrap;
     overflow: hidden;
@@ -14984,12 +14918,12 @@ html.sh-depth-active main.app-shell {
 }
 .sh-rl-title {
     margin: 0;
-    padding-right: 54px;
-    font-size: 1.24rem;
-    line-height: 1.2;
+    padding-right: 60px;
+    font-size: 1.32rem;
+    line-height: 1.18;
     font-weight: 900;
     color: #fff;
-    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -14997,68 +14931,14 @@ html.sh-depth-active main.app-shell {
 }
 .sh-rl-story {
     margin: 0;
-    padding-right: 58px;
-    font-size: 0.76rem;
+    padding-right: 62px;
+    font-size: 0.78rem;
     line-height: 1.35;
-    color: rgba(226, 232, 240, 0.86);
+    color: rgba(241, 245, 249, 0.88);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-}
-.sh-rl-hooks {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding-right: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-.sh-rl-hooks::-webkit-scrollbar { display: none; }
-.sh-rl-hook-chip {
-    flex: 1 0 0;
-    min-width: 92px;
-    max-width: 155px;
-    text-align: left;
-    padding: 7px 10px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(14, 20, 34, 0.74);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    color: #e2e8f0;
-    cursor: pointer;
-    position: relative;
-    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
-}
-.sh-rl-hook-chip.active {
-    border-color: #38bdf8;
-    background: rgba(12, 34, 58, 0.84);
-    box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
-}
-.sh-rl-hook-time {
-    display: block;
-    font-size: 0.72rem;
-    font-weight: 800;
-    color: #fff;
-}
-.sh-rl-hook-name {
-    display: block;
-    font-size: 0.66rem;
-    color: rgba(203, 213, 225, 0.9);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-top: 1px;
-}
-.sh-rl-hook-chip.active .sh-rl-hook-dot-mini {
-    position: absolute;
-    top: 7px;
-    right: 7px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #38bdf8;
-    box-shadow: 0 0 6px #38bdf8;
 }
 .sh-rl-cta-row {
     display: flex;
@@ -15123,7 +15003,7 @@ html.sh-depth-active main.app-shell {
 @media (min-width: 768px) {
     .sh-rl-rail { right: max(18px, calc(50% - 390px)); bottom: 118px; }
     .sh-rl-bottom { bottom: 26px; }
-    .sh-rl-stage { padding-bottom: 230px; }
+    .sh-rl-prog-bar { bottom: 0; }
 }
 
 </style>
@@ -29246,6 +29126,14 @@ function _rlEsc(v) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 }
+function _rlCleanMovieTitle(raw) {
+    let t = String(cleanDisplayTitle(raw || 'Movie Trailer') || '').trim();
+    t = t.replace(/\[[^\]]*\]/g, ' ');
+    t = t.replace(/\b(?:WEB-?DL|WEBRip|BluRay|BDRip|HDRip|DVDRip|HDTC|HDCAM|HQ|UNCUT|EXTENDED|REMASTERED|NF|AMZN|DSNP|HS|4K|UHD|2160p|1080p|720p|480p|360p|DS4K|HDR10\+?|HDR|DV|Dolby\s*Vision|Dual\s*Audio|Multi\s*Audio|ESub|MSub|x264|x265|HEVC|AVC|AAC|DDP?5\.1|DD5\.1|Atmos|Hindi\s*Dubbed)\b/gi, ' ');
+    t = t.replace(/\(\s*(Hindi|English|Tamil|Telugu|Dual|Multi)[^)]*\)/gi, ' ');
+    t = t.replace(/\s{2,}/g, ' ').replace(/[-–:|&,.\s]+$/, '').trim();
+    return t || cleanDisplayTitle(raw || 'Movie Trailer');
+}
 function _rlSafeUrl(u) {
     const s = String(u || '').trim();
     return /^https?:\/\//i.test(s) ? s : '';
@@ -29264,8 +29152,8 @@ function _rlIsLiked(id) {
 }
 function _rlMuteSvg(muted) {
     return muted
-        ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
-        : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+        ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+        : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
 }
 function _rlSyncMuteIcons() {
     const topSvg = document.getElementById('btnReelsTopMute');
@@ -29275,7 +29163,7 @@ function _rlSyncMuteIcons() {
         const ico = btn.querySelector('.sh-rl-rail-icon');
         const lbl = btn.querySelector('.sh-rl-rail-lbl');
         if (ico) ico.innerHTML = _rlMuteSvg(_reelsMuted);
-        if (lbl) lbl.textContent = _reelsMuted ? 'Audio' : 'On';
+        if (lbl) lbl.textContent = _reelsMuted ? 'Muted' : 'Sound';
     });
 }
 function _rlSendYtCmd(iframe, func, args) {
@@ -29348,20 +29236,8 @@ function _rlMountActiveIframe(idx, forceReload) {
     }
 }
 function _rlSyncHookUi(slideIdx, hookIdx) {
-    const item = _reelsItems[slideIdx];
     const slide = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"]`);
-    if (!item || !slide) return;
-    const hooks = item.hooks || [];
-    const hook = hooks[hookIdx] || hooks[0];
-    if (!hook) return;
-    const badge = slide.querySelector('.sh-rl-hook-badge-txt');
-    if (badge) badge.textContent = `${String(hook.label || 'BEST SCENE').toUpperCase()}  ${hook.time_lbl || '0:00'}`;
-    slide.querySelectorAll('.sh-rl-hook-chip').forEach((chip, ci) => {
-        chip.classList.toggle('active', ci === hookIdx);
-    });
-    slide.querySelectorAll('.sh-rl-prog-tick').forEach((tk, ti) => {
-        tk.classList.toggle('active', ti === hookIdx);
-    });
+    if (!slide) return;
     const fill = slide.querySelector('.sh-rl-prog-fill');
     if (fill) fill.style.width = '0%';
 }
@@ -29440,12 +29316,12 @@ function toggleReelFav(slideIdx, ev) {
     if (btn) {
         btn.classList.toggle('active', saved);
         const lbl = btn.querySelector('.sh-rl-rail-lbl');
-        if (lbl) lbl.textContent = saved ? 'In List' : 'My List';
+        if (lbl) lbl.textContent = saved ? 'Saved' : 'My List';
         const ico = btn.querySelector('.sh-rl-rail-icon');
         if (ico) {
             ico.innerHTML = saved
-                ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
-                : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+                ? '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+                : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
         }
     }
 }
@@ -29473,56 +29349,39 @@ function openMovieFromReel(slideIdx, ev) {
     openMovieDetailPage(item);
 }
 function _buildReelSlideHtml(item, idx) {
-    const title = cleanDisplayTitle(item.title || 'Movie Trailer');
+    const title = _rlCleanMovieTitle(item.title || 'Movie Trailer');
     const thumb = _rlSafeUrl(item.poster || item.thumbnail) || `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/hqdefault.jpg`;
-    const frameThumb = `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/hqdefault.jpg`;
+    const frameThumb = `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/maxresdefault.jpg`;
+    const fallbackThumb = `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/hqdefault.jpg`;
     const metaParts = [];
     if (item.badges) metaParts.push(item.badges.split(/[•|,]/)[0].trim());
     else if (item.card_tag) metaParts.push(item.card_tag);
     if (item.languages) metaParts.push(item.languages);
     if (item.imdb_rating) metaParts.push(`IMDb ${item.imdb_rating}`);
-    const metaTxt = metaParts.filter(Boolean).slice(0, 3).join('  •  ') || (item.is_series ? 'WEB SERIES  •  TRAILER' : 'HD TRAILER');
-    const hooks = (item.hooks && item.hooks.length) ? item.hooks : [{ label: 'Best Scene', start: 42, end: 80, time_lbl: '0:42', is_best: true }];
-    const activeHookIdx = Number(_reelsHookIdxMap[item.id] ?? item.default_hook_idx ?? 0);
-    const activeHook = hooks[activeHookIdx] || hooks[0];
-    const durBase = Math.max(Number(item.duration_sec || 0), Number(activeHook.end || 120), 120);
+    const metaTxt = metaParts.filter(Boolean).slice(0, 3).join('  •  ') || (item.is_series ? 'WEB SERIES' : 'TRAILER');
     const liked = _rlIsLiked(item.id);
     const inList = isFavorited(item);
-    const chipsHtml = hooks.map((hk, hi) => (
-        `<button type="button" class="sh-rl-hook-chip${hi === activeHookIdx ? ' active' : ''}" onclick="selectReelHook(${idx}, ${hi}, event)">` +
-        `<span class="sh-rl-hook-dot-mini"></span>` +
-        `<span class="sh-rl-hook-time">${_rlEsc(hk.time_lbl || '0:00')}</span>` +
-        `<span class="sh-rl-hook-name">${_rlEsc(hk.label || 'Scene')}</span>` +
-        `</button>`
-    )).join('');
-    const ticksHtml = hooks.map((hk, hi) => {
-        const pct = Math.max(4, Math.min(96, Math.round((Number(hk.start || 0) / durBase) * 100)));
-        return `<button type="button" class="sh-rl-prog-tick${hi === activeHookIdx ? ' active' : ''}" style="left:${pct}%;" onclick="selectReelHook(${idx}, ${hi}, event)" aria-label="Jump to ${_rlEsc(hk.label)}"></button>`;
-    }).join('');
     return (
-        `<section class="sh-rl-slide${_reelsFitMode === 'fill' ? ' is-fill' : ''}" data-idx="${idx}" onclick="onReelStageTap(${idx})">` +
+        `<section class="sh-rl-slide" data-idx="${idx}" onclick="onReelStageTap(${idx})">` +
         `<img class="sh-rl-backdrop" src="${_rlEsc(thumb)}" alt="" loading="lazy" />` +
         `<div class="sh-rl-stage"><div class="sh-rl-frame">` +
-        `<img class="sh-rl-frame-thumb" src="${_rlEsc(frameThumb)}" alt="${_rlEsc(title)}" loading="lazy" />` +
+        `<img class="sh-rl-frame-thumb" src="${_rlEsc(frameThumb)}" onerror="this.onerror=null;this.src='${_rlEsc(fallbackThumb)}';" alt="${_rlEsc(title)}" loading="lazy" />` +
         `<div class="sh-rl-iframe-slot"></div>` +
-        `<div class="sh-rl-hook-badge"><span class="sh-rl-hook-dot"></span><span class="sh-rl-hook-badge-txt">${_rlEsc(String(activeHook.label || 'BEST SCENE').toUpperCase())}  ${_rlEsc(activeHook.time_lbl || '0:42')}</span></div>` +
-        `<div class="sh-rl-prog-bar"><div class="sh-rl-prog-fill"></div>${ticksHtml}</div>` +
         `</div></div>` +
         `<div class="sh-rl-vignette"></div>` +
-        `<div class="sh-rl-heart-pop"><svg width="86" height="86" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></div>` +
+        `<div class="sh-rl-prog-bar"><div class="sh-rl-prog-fill"></div></div>` +
+        `<div class="sh-rl-heart-pop"><svg width="92" height="92" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></div>` +
         `<div class="sh-rl-rail">` +
-        `<button type="button" class="sh-rl-rail-btn sh-rl-like-btn${liked ? ' liked' : ''}" onclick="toggleReelLike(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="sh-rl-rail-lbl">Like</span></button>` +
-        `<button type="button" class="sh-rl-rail-btn sh-rl-list-btn${inList ? ' active' : ''}" onclick="toggleReelFav(${idx}, event)"><span class="sh-rl-rail-icon">${inList ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>'}</span><span class="sh-rl-rail-lbl">${inList ? 'In List' : 'My List'}</span></button>` +
-        `<button type="button" class="sh-rl-rail-btn" onclick="shareReelMovie(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></span><span class="sh-rl-rail-lbl">Share</span></button>` +
-        `<button type="button" class="sh-rl-rail-btn sh-rl-mute-btn${!_reelsMuted ? ' active' : ''}" onclick="toggleReelsMute(); event.stopPropagation();"><span class="sh-rl-rail-icon">${_rlMuteSvg(_reelsMuted)}</span><span class="sh-rl-rail-lbl">${_reelsMuted ? 'Audio' : 'On'}</span></button>` +
-        `<button type="button" class="sh-rl-rail-btn" onclick="toggleReelsFitMode(event)"><span class="sh-rl-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span><span class="sh-rl-rail-lbl sh-rl-fit-lbl">${_reelsFitMode === 'fill' ? 'Fit 16:9' : 'Expand'}</span></button>` +
-        `<button type="button" class="sh-rl-rail-btn" onclick="openMovieFromReel(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><span class="sh-rl-rail-lbl">Info</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn sh-rl-like-btn${liked ? ' liked' : ''}" onclick="toggleReelLike(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="sh-rl-rail-lbl">Like</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn sh-rl-list-btn${inList ? ' active' : ''}" onclick="toggleReelFav(${idx}, event)"><span class="sh-rl-rail-icon">${inList ? '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>'}</span><span class="sh-rl-rail-lbl">${inList ? 'Saved' : 'My List'}</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn" onclick="shareReelMovie(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></span><span class="sh-rl-rail-lbl">Share</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn sh-rl-mute-btn${!_reelsMuted ? ' active' : ''}" onclick="toggleReelsMute(); event.stopPropagation();"><span class="sh-rl-rail-icon">${_rlMuteSvg(_reelsMuted)}</span><span class="sh-rl-rail-lbl">${_reelsMuted ? 'Muted' : 'Sound'}</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn" onclick="openMovieFromReel(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><span class="sh-rl-rail-lbl">Info</span></button>` +
         `</div>` +
         `<div class="sh-rl-bottom">` +
         `<span class="sh-rl-meta-pill">${_rlEsc(metaTxt)}</span>` +
         `<h3 class="sh-rl-title">${_rlEsc(title)}</h3>` +
         (item.storyline ? `<p class="sh-rl-story">${_rlEsc(item.storyline)}</p>` : '') +
-        `<div class="sh-rl-hooks">${chipsHtml}</div>` +
         `<div class="sh-rl-cta-row">` +
         `<button type="button" class="sh-rl-watch-btn" onclick="openMovieFromReel(${idx}, event)"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>Watch Full Movie</button>` +
         `<button type="button" class="sh-rl-dl-btn" onclick="openMovieFromReel(${idx}, event)" aria-label="Download or Qualities" title="Download & Qualities"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>` +

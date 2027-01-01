@@ -1,6 +1,6 @@
 {
-    "version":  "52",
-    "apk_version":  "52",
+    "version":  "53",
+    "apk_version":  "53",
     "exe_version":  "17",
     "download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v17/StreamHub.exe",
     "sha256":  "a6ea443403bfc18794cd7c8d8d5bfcd58625d2f908e8125295b0c6c30f999139",
@@ -8,8 +8,8 @@
     "apk_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256":  "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes":  41541695,
-    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v52/streamhub_app.py",
-    "py_sha256":  "a151b94da17d1aa47e5c80d9684dac725751fbda84444bab1a9b81023f90fa17",
+    "py_download_url":  "https://github.com/khushal-jangid/streamhub/releases/download/v53/streamhub_app.py",
+    "py_sha256":  "3565633aab0cee7b94c97a10c8b5d1fe0a90d72f6272b98ebbffdae0a8c51056",
     "min_apk_version_code":  90,
-    "notes":  "New StreamHub Reels tab! Swipe vertically through movie \u0026 series trailers with smart YouTube Best Scene / Most-Replayed hooks (no boring logo intros), clickable scene chips \u0026 progress markers, Fit 16:9 / Full Zoom toggle, Like (double-tap), My List, Share, and 1-tap Watch Full Movie. Settings icon moved to top-right header. (Fast ~2 MB OTA on top of v44 APK.)"
+    "notes":  "Instagram-style full-screen Reels UI! Trailers now fill the entire edge-to-edge screen (auto-cropping YouTube overlays), removed Best Scene/Opening/Highlight chips \u0026 badge, cleaned release junk from titles (e.g. Motor City (2026)), minimal borderless right action rail with zero overlap, and smooth swipe-anywhere scrolling."
 }
