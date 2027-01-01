@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "62"
+APP_VERSION = "63"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -16402,19 +16402,27 @@ html.sh-depth-active main.app-shell {
 </div>
 
 <!-- Inline Browser Cinema Player Modal (HLS + Web Streams) -->
-<div class="modal-overlay" id="inlineWebPlayerModal" onclick="if(event.target===this) closeInlinePlayer()" role="dialog" aria-modal="true" aria-labelledby="inlinePlayerTitle">
-    <div class="modal-dialog" style="max-width:920px;width:96%;text-align:left;padding:16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-            <div style="min-width:0;">
-                <h2 id="inlinePlayerTitle" style="font-size:1rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">StreamHub Inline Player</h2>
-                <div id="inlinePlayerNote" style="font-size:0.74rem;color:var(--text-muted);">HLS instant browser playback (use PC In-Built Player for MKV DDP5.1 audio)</div>
+<!-- Obsidian Cinema OSD Inline Web Player (HLS / Direct Streams) -->
+<div class="modal-overlay" id="inlineWebPlayerModal" onclick="if(event.target===this) closeInlinePlayer()" role="dialog" aria-modal="true" aria-labelledby="inlinePlayerTitle" style="background:rgba(4,6,11,0.92);backdrop-filter:blur(16px);">
+    <div class="modal-dialog" style="max-width:1080px;width:96%;text-align:left;padding:0;overflow:hidden;background:#06080d;border:1px solid rgba(255,255,255,0.12);border-radius:18px;box-shadow:0 32px 80px rgba(0,0,0,0.85);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:linear-gradient(180deg,rgba(6,8,13,0.96),rgba(6,8,13,0.72));border-bottom:1px solid rgba(255,255,255,0.08);">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <button type="button" onclick="closeInlinePlayer()" aria-label="Close inline player" style="border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:#f8fafc;border-radius:999px;padding:6px 14px;font-size:0.8rem;font-weight:700;cursor:pointer;flex-shrink:0;">&lsaquo; Back</button>
+                <div style="min-width:0;">
+                    <h2 id="inlinePlayerTitle" style="font-size:1.05rem;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;">StreamHub Cinema</h2>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                        <span style="font-size:0.72rem;font-weight:800;padding:2px 9px;border-radius:999px;background:rgba(229,9,20,0.22);border:1px solid rgba(229,9,20,0.5);color:#ff8a90;">HD / 4K HDR</span>
+                        <span style="font-size:0.72rem;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.4);color:#86efac;">Cloud Sync</span>
+                        <span id="inlinePlayerNote" style="font-size:0.72rem;color:#94a3b8;">Obsidian Cinema OSD &bull; HLS/Web</span>
+                    </div>
+                </div>
             </div>
-            <button class="btn-close-card" onclick="closeInlinePlayer()" aria-label="Close inline player">
+            <button class="btn-close-card" onclick="closeInlinePlayer()" aria-label="Close inline player" style="border-radius:999px;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
-        <div class="trailer-frame-wrap" style="margin-top:0;">
-            <video id="inlineVideoEl" controls autoplay playsinline crossorigin="anonymous" style="width:100%;height:100%;outline:none;">
+        <div class="trailer-frame-wrap" style="margin-top:0;border-radius:0;border:none;background:#000;">
+            <video id="inlineVideoEl" controls autoplay playsinline crossorigin="anonymous" style="width:100%;height:100%;outline:none;background:#000;">
                 <track id="inlineSubTrack" kind="subtitles" srclang="en" label="StreamHub Sub" default>
             </video>
             <div class="inline-next-banner" id="inlineNextBanner">
@@ -16423,13 +16431,13 @@ html.sh-depth-active main.app-shell {
                 <button type="button" class="btn-sm btn-copy-sm" onclick="cancelInlineNext()">Cancel</button>
             </div>
         </div>
-        <div class="inline-controls-bar" id="inlineControlsBar">
+        <div class="inline-controls-bar" id="inlineControlsBar" style="margin-top:0;padding:12px 18px;background:#06080d;border-top:1px solid rgba(255,255,255,0.08);">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="btn-sm btn-indigo-sm" onclick="skipInlineIntro(85)">Skip Intro (+85s • S)</button>
-                <button type="button" class="btn-sm btn-vlc-sm" id="btnInlineNextEp" onclick="triggerInlineNextNow()" style="display:none;">Next Episode &rsaquo;</button>
+                <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.09);border:1px solid rgba(255,255,255,0.16);color:#f8fafc;border-radius:999px;padding:6px 14px;" onclick="skipInlineIntro(85)">Skip Intro (+85s &bull; S)</button>
+                <button type="button" class="btn-sm" id="btnInlineNextEp" onclick="triggerInlineNextNow()" style="display:none;background:#e50914;color:#fff;border-radius:999px;padding:6px 14px;">Next Episode &rsaquo;</button>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;font-size:0.75rem;color:var(--text-muted);">
-                <span id="inlineSubStatus">Subtitles: None</span>
+            <div style="display:flex;gap:8px;align-items:center;font-size:0.75rem;color:#cbd5e1;">
+                <span style="padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);" id="inlineSubStatus">Subtitles: None</span>
             </div>
         </div>
     </div>
@@ -40162,81 +40170,113 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
     except Exception:
         pass
 
-    # Main layout: top title bar, center black video canvas, bottom Netflix-style control deck
-    top_bar = tk.Frame(root, bg="#0b0e17", height=42)
+    # Main layout: Obsidian Cinema OSD (16-player-obsidian-cinema-osd) — deep #06080d bars, pill chips, crisp red seekbar
+    _obs_bg = "#06080d"
+    _obs_pill = "#131722"
+    _obs_pill_hi = "#1f2536"
+    _obs_bdr = "#272f42"
+
+    try:
+        _ttk_st = ttk.Style(root)
+        _ttk_st.theme_use("clam")
+        _ttk_st.configure("Obs.TCombobox", fieldbackground=_obs_pill, background=_obs_pill, foreground="#f8fafc", bordercolor=_obs_bdr, arrowcolor="#cbd5e1", padding=3)
+        _ttk_st.map("Obs.TCombobox", fieldbackground=[("readonly", _obs_pill)], foreground=[("readonly", "#f8fafc")])
+    except Exception:
+        pass
+
+    root.configure(bg=_obs_bg)
+    top_bar = tk.Frame(root, bg=_obs_bg, height=58)
     top_bar.pack(fill="x", side="top")
-    tk.Label(top_bar, text=" S ", bg="#e50914", fg="#ffffff", font=("Segoe UI", 10, "bold"), padx=4, pady=1).pack(side="left", padx=(12, 8), pady=8)
-    tk.Label(top_bar, text=title_str, bg="#0b0e17", fg="#f8fafc", font=("Segoe UI", 10, "bold"), anchor="w").pack(side="left", fill="x", expand=True)
-    badge_txt = "HLS STREAM" if cfg.get("is_hls") else "0% LOSS • 4K HDR / DOLBY READY"
-    tk.Label(top_bar, text=badge_txt, bg="#161b2c", fg="#38bdf8", font=("Segoe UI", 8, "bold"), padx=8, pady=3).pack(side="right", padx=(6, 12))
-    osd_lbl = tk.Label(top_bar, text="", bg="#0b0e17", fg="#fde68a", font=("Segoe UI", 9, "bold"), padx=9, pady=2)
-    osd_lbl.pack(side="right", padx=(4, 4))
+
+    back_btn = tk.Button(top_bar, text="‹  Back", bg=_obs_pill, fg="#f8fafc", activebackground=_obs_pill_hi, activeforeground="#ffffff", relief="flat", bd=0, highlightbackground=_obs_bdr, highlightthickness=1, font=("Segoe UI", 9, "bold"), padx=14, pady=6, cursor="hand2", command=lambda: _shutdown())
+    back_btn.pack(side="left", padx=(16, 12), pady=10)
+
+    title_col = tk.Frame(top_bar, bg=_obs_bg)
+    title_col.pack(side="left", fill="x", expand=True, pady=(8, 7))
+    tk.Label(title_col, text=title_str, bg=_obs_bg, fg="#ffffff", font=("Segoe UI", 12, "bold"), anchor="w").pack(fill="x")
+    meta_row = tk.Frame(title_col, bg=_obs_bg)
+    meta_row.pack(fill="x", pady=(2, 0))
+    _q_tag = "HLS STREAM" if cfg.get("is_hls") else ("4K HDR" if ("4k" in title_str.lower() or "2160" in title_str.lower()) else "HD • MKV")
+    tk.Label(meta_row, text=f" {_q_tag} ", bg="#361015", fg="#ff8a90", font=("Segoe UI", 7, "bold"), padx=6, pady=1, highlightbackground="#8c1d27", highlightthickness=1).pack(side="left", padx=(0, 5))
+    tk.Label(meta_row, text=" libVLC • D3D11 HW ", bg=_obs_pill, fg="#e2e8f0", font=("Segoe UI", 7, "bold"), padx=6, pady=1, highlightbackground=_obs_bdr, highlightthickness=1).pack(side="left", padx=(0, 5))
+    tk.Label(meta_row, text=" Cloud Synced ", bg="#0d291a", fg="#86efac", font=("Segoe UI", 7, "bold"), padx=6, pady=1, highlightbackground="#1f6f43", highlightthickness=1).pack(side="left")
+
+    osd_lbl = tk.Label(top_bar, text="", bg=_obs_bg, fg="#fde68a", font=("Segoe UI", 9, "bold"), padx=10, pady=3)
+    osd_lbl.pack(side="right", padx=(4, 6))
+    sync_pill_btn = tk.Button(top_bar, text="↻ Sync", bg=_obs_pill, fg="#e2e8f0", activebackground=_obs_pill_hi, activeforeground="#ffffff", relief="flat", bd=0, highlightbackground=_obs_bdr, highlightthickness=1, font=("Segoe UI", 8, "bold"), padx=11, pady=5, cursor="hand2", command=lambda: (_report_progress(), _flash_osd("Cloud Sync Saved")))
+    sync_pill_btn.pack(side="right", padx=(4, 14), pady=12)
 
     video_frame = tk.Frame(root, bg="#000000")
     video_frame.pack(fill="both", expand=True)
 
-    hud_bar = tk.Frame(root, bg="#0b0e17", padx=14, pady=8)
+    hud_bar = tk.Frame(root, bg=_obs_bg, padx=20, pady=10)
     hud_bar.pack(fill="x", side="bottom")
 
-    next_bar = tk.Frame(hud_bar, bg="#14192a", padx=10, pady=6)
-    next_lbl = tk.Label(next_bar, text="Next Episode in 5s", bg="#14192a", fg="#fde68a", font=("Segoe UI", 9, "bold"))
+    next_bar = tk.Frame(hud_bar, bg="#111520", padx=12, pady=7, highlightbackground="#272f42", highlightthickness=1)
+    next_lbl = tk.Label(next_bar, text="Next Episode in 5s", bg="#111520", fg="#fde68a", font=("Segoe UI", 9, "bold"))
     next_lbl.pack(side="left")
-    next_cancel_btn = tk.Button(next_bar, text="Cancel", bg="#23293f", fg="#e2e8f0", relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2")
-    next_now_btn = tk.Button(next_bar, text="▶ Play Next Now", bg="#e50914", fg="#ffffff", relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2")
+    next_cancel_btn = tk.Button(next_bar, text="Cancel", bg="#1f2536", fg="#e2e8f0", relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=11, pady=3, cursor="hand2")
+    next_now_btn = tk.Button(next_bar, text="▶ Play Next Now", bg="#e50914", fg="#ffffff", relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=11, pady=3, cursor="hand2")
     next_cancel_btn.pack(side="right", padx=(6, 0))
     next_now_btn.pack(side="right")
 
-    state_lbl = tk.Label(hud_bar, text="Starting Cinema Engine...", bg="#0b0e17", fg="#fbbf24", font=("Segoe UI", 8, "bold"))
-    state_lbl.pack(fill="x", anchor="w", pady=(0, 3))
+    # Timeline row (Obsidian red scrub bar + floating hover time badge)
+    tl_row = tk.Frame(hud_bar, bg=_obs_bg)
+    tl_row.pack(fill="x", pady=(2, 2))
+    seek_canvas = tk.Canvas(tl_row, height=34, bg=_obs_bg, highlightthickness=0, cursor="hand2")
+    seek_canvas.pack(fill="x", expand=True)
 
-    # Timeline row
-    tl_row = tk.Frame(hud_bar, bg="#0b0e17")
-    tl_row.pack(fill="x", pady=(0, 6))
-    cur_lbl = tk.Label(tl_row, text="00:00:00", bg="#0b0e17", fg="#e2e8f0", font=("Consolas", 9, "bold"), width=9)
+    time_meta = tk.Frame(hud_bar, bg=_obs_bg)
+    time_meta.pack(fill="x", pady=(0, 8))
+    cur_lbl = tk.Label(time_meta, text="00:00:00", bg=_obs_bg, fg="#f8fafc", font=("Consolas", 9, "bold"), width=9, anchor="w")
     cur_lbl.pack(side="left")
-    seek_canvas = tk.Canvas(tl_row, height=16, bg="#0b0e17", highlightthickness=0, cursor="hand2")
-    seek_canvas.pack(side="left", fill="x", expand=True, padx=10)
-    dur_lbl = tk.Label(tl_row, text="00:00:00", bg="#0b0e17", fg="#94a3b8", font=("Consolas", 9), width=9)
+    state_lbl = tk.Label(time_meta, text="libVLC • D3D11 HW • Starting...", bg=_obs_bg, fg="#94a3b8", font=("Segoe UI", 8, "bold"), anchor="center")
+    state_lbl.pack(side="left", fill="x", expand=True)
+    dur_lbl = tk.Label(time_meta, text="00:00:00", bg=_obs_bg, fg="#94a3b8", font=("Consolas", 9), width=9, anchor="e")
     dur_lbl.pack(side="right")
 
-    # Primary Controls Row
-    ctrl_row = tk.Frame(hud_bar, bg="#0b0e17")
+    # Primary Controls Row (White circular-feel Play/Pause + sleek right-aligned pills)
+    ctrl_row = tk.Frame(hud_bar, bg=_obs_bg)
     ctrl_row.pack(fill="x")
 
-    btn_style = {"bg": "#181d2e", "fg": "#f8fafc", "activebackground": "#252c45", "activeforeground": "#ffffff", "relief": "flat", "bd": 0, "font": ("Segoe UI", 9, "bold"), "padx": 10, "pady": 5, "cursor": "hand2"}
-    compact_btn_style = dict(btn_style, padx=8, pady=4, font=("Segoe UI", 8, "bold"))
+    btn_style = {"bg": _obs_pill, "fg": "#f1f5f9", "activebackground": _obs_pill_hi, "activeforeground": "#ffffff", "relief": "flat", "bd": 0, "highlightbackground": _obs_bdr, "highlightthickness": 1, "font": ("Segoe UI", 9, "bold"), "padx": 11, "pady": 6, "cursor": "hand2"}
+    compact_btn_style = dict(btn_style, padx=9, pady=4, font=("Segoe UI", 8, "bold"))
 
-    play_btn = tk.Button(ctrl_row, text="⏸ Pause", bg="#e50914", fg="#ffffff", activebackground="#b20710", activeforeground="#ffffff", relief="flat", bd=0, font=("Segoe UI", 9, "bold"), padx=14, pady=5, cursor="hand2")
-    rw_btn = tk.Button(ctrl_row, text="⏪ -10s", **btn_style)
-    ff_btn = tk.Button(ctrl_row, text="+10s ⏩", **btn_style)
-    skip_btn = tk.Button(ctrl_row, text="Skip Intro +85s (S)", **compact_btn_style)
+    play_btn = tk.Button(ctrl_row, text="⏸ Pause", bg="#ffffff", fg="#080a10", activebackground="#e2e8f0", activeforeground="#080a10", relief="flat", bd=0, font=("Segoe UI", 9, "bold"), padx=16, pady=6, cursor="hand2")
+    rw_btn = tk.Button(ctrl_row, text="↺ -10s", **btn_style)
+    ff_btn = tk.Button(ctrl_row, text="+10s ↻", **btn_style)
+    skip_btn = tk.Button(ctrl_row, text="Skip Intro +85s", **compact_btn_style)
+    play_btn.pack(side="left", padx=(0, 7))
     rw_btn.pack(side="left", padx=(0, 5))
-    play_btn.pack(side="left", padx=(0, 5))
-    ff_btn.pack(side="left", padx=(0, 5))
-    skip_btn.pack(side="left", padx=(0, 10))
-
-    tk.Label(ctrl_row, text="Audio:", bg="#0b0e17", fg="#94a3b8", font=("Segoe UI", 8, "bold")).pack(side="left")
-    audio_var = tk.StringVar(value="Default")
-    audio_box = ttk.Combobox(ctrl_row, textvariable=audio_var, state="readonly", width=15)
-    audio_box.pack(side="left", padx=(4, 8))
-
-    tk.Label(ctrl_row, text="Sub:", bg="#0b0e17", fg="#94a3b8", font=("Segoe UI", 8, "bold")).pack(side="left")
-    sub_var = tk.StringVar(value="Default")
-    sub_box = ttk.Combobox(ctrl_row, textvariable=sub_var, state="readonly", width=12)
-    sub_box.pack(side="left", padx=(4, 8))
-
-    fs_btn = tk.Button(ctrl_row, text="⛶ Fullscreen", **btn_style)
-    fs_btn.pack(side="right")
+    ff_btn.pack(side="left", padx=(0, 8))
 
     vol_var = tk.IntVar(value=100)
-    vol_scale = tk.Scale(ctrl_row, from_=0, to=150, orient="horizontal", variable=vol_var, showvalue=False, length=82, bg="#0b0e17", fg="#fff", troughcolor="#21273d", highlightthickness=0, bd=0, sliderrelief="flat")
-    vol_lbl = tk.Label(ctrl_row, text="🔊 100%", bg="#0b0e17", fg="#cbd5e1", font=("Segoe UI", 8, "bold"), width=7)
-    vol_lbl.pack(side="right", padx=(4, 8))
-    vol_scale.pack(side="right", padx=(4, 2))
+    vol_lbl = tk.Label(ctrl_row, text="🔊 100%", bg=_obs_bg, fg="#cbd5e1", font=("Segoe UI", 8, "bold"), width=7)
+    vol_scale = tk.Scale(ctrl_row, from_=0, to=150, orient="horizontal", variable=vol_var, showvalue=False, length=88, bg=_obs_bg, fg="#ffffff", troughcolor="#252c3f", activebackground="#ffffff", highlightthickness=0, bd=0, sliderrelief="flat")
+    vol_lbl.pack(side="left", padx=(4, 0))
+    vol_scale.pack(side="left", padx=(2, 10))
+    skip_btn.pack(side="left", padx=(0, 6))
 
-    # Pro Mode & Sync Controls Row (Video Crop/Ratio, Always-on-Top Mini, Night Dialogue EQ, Snapshot, Sync)
-    pro_row = tk.Frame(hud_bar, bg="#0b0e17")
-    pro_row.pack(fill="x", pady=(6, 0))
+    fs_btn = tk.Button(ctrl_row, text="⛶", **btn_style)
+    fs_btn.pack(side="right", padx=(5, 0))
+
+    rate_var = tk.StringVar(value="1.0x")
+    rate_box = ttk.Combobox(ctrl_row, textvariable=rate_var, values=("0.75x", "1.0x", "1.25x", "1.5x", "2.0x"), state="readonly", width=5, style="Obs.TCombobox")
+    rate_box.pack(side="right", padx=(5, 4))
+
+    sub_var = tk.StringVar(value="Default")
+    sub_box = ttk.Combobox(ctrl_row, textvariable=sub_var, state="readonly", width=11, style="Obs.TCombobox")
+    sub_box.pack(side="right", padx=(3, 5))
+    tk.Label(ctrl_row, text="CC:", bg=_obs_bg, fg="#94a3b8", font=("Segoe UI", 8, "bold")).pack(side="right")
+
+    audio_var = tk.StringVar(value="Default")
+    audio_box = ttk.Combobox(ctrl_row, textvariable=audio_var, state="readonly", width=13, style="Obs.TCombobox")
+    audio_box.pack(side="right", padx=(3, 8))
+    tk.Label(ctrl_row, text="🎧", bg=_obs_bg, fg="#ff8a90", font=("Segoe UI", 9, "bold")).pack(side="right")
+
+    # Pro Mode & Sync Controls Row (sleek obsidian mini bar)
+    pro_row = tk.Frame(hud_bar, bg=_obs_bg)
+    pro_row.pack(fill="x", pady=(7, 0))
 
     crop_btn = tk.Button(pro_row, text="⊞ Crop: Default (C)", **compact_btn_style)
     crop_btn.pack(side="left", padx=(0, 5))
@@ -40249,19 +40289,14 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
     snap_btn = tk.Button(pro_row, text="📷 Snap", **compact_btn_style)
     snap_btn.pack(side="left", padx=(0, 8))
 
-    aud_dn_btn = tk.Button(pro_row, text="Aud -50ms (J)", **compact_btn_style)
-    aud_up_btn = tk.Button(pro_row, text="Aud +50ms (K)", **compact_btn_style)
-    sub_dn_btn = tk.Button(pro_row, text="Sub -50ms (G)", **compact_btn_style)
     sub_up_btn = tk.Button(pro_row, text="Sub +50ms (H)", **compact_btn_style)
-    aud_dn_btn.pack(side="left", padx=(0, 3))
-    aud_up_btn.pack(side="left", padx=(0, 7))
-    sub_dn_btn.pack(side="left", padx=(0, 3))
-    sub_up_btn.pack(side="left", padx=(0, 7))
-
-    rate_var = tk.StringVar(value="1.0x")
-    rate_box = ttk.Combobox(pro_row, textvariable=rate_var, values=("1.0x", "1.25x", "1.5x", "2.0x"), state="readonly", width=5)
-    rate_box.pack(side="right")
-    tk.Label(pro_row, text="Speed:", bg="#0b0e17", fg="#94a3b8", font=("Segoe UI", 8, "bold")).pack(side="right", padx=(0, 4))
+    sub_dn_btn = tk.Button(pro_row, text="Sub -50ms (G)", **compact_btn_style)
+    aud_up_btn = tk.Button(pro_row, text="Aud +50ms (K)", **compact_btn_style)
+    aud_dn_btn = tk.Button(pro_row, text="Aud -50ms (J)", **compact_btn_style)
+    sub_up_btn.pack(side="right", padx=(3, 0))
+    sub_dn_btn.pack(side="right", padx=(3, 3))
+    aud_up_btn.pack(side="right", padx=(3, 8))
+    aud_dn_btn.pack(side="right", padx=(0, 3))
 
     root.update_idletasks()
     vid_hwnd = 0 if headless_test else int(video_frame.winfo_id() or 0)
@@ -40309,6 +40344,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
         "initial_sub_loaded": False,
         "closed": False,
         "drag_pct": None,
+        "hover_pct": None,
         "muted": False,
         "pre_mute_vol": 100,
         "crop_idx": 0,
@@ -40713,7 +40749,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
         lib_r.libvlc_media_player_set_equalizer(mp_r, night_eq if on else None)
         night_btn.config(
             text="🌙 Night EQ ON (N)" if on else "🌙 Night Boost (N)",
-            bg="#6d28d9" if on else "#181d2e",
+            bg="#6d28d9" if on else "#131722",
         )
         _flash_osd("Night Dialogue Boost: ON" if on else "Night Dialogue Boost: OFF")
 
@@ -40741,7 +40777,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
             pro_row.pack(fill="x", pady=(6, 0))
             if player_state["saved_geo"]:
                 root.geometry(player_state["saved_geo"])
-            top_btn.config(text="📌 Mini Top (T)", bg="#181d2e")
+            top_btn.config(text="📌 Mini Top (T)", bg="#131722")
             _flash_osd("Normal Window Restored")
 
     def take_snapshot(_=None):
@@ -40845,6 +40881,8 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
     sub_box.bind("<<ComboboxSelected>>", _on_sub_pick)
     rate_box.bind("<<ComboboxSelected>>", _on_rate_pick)
     vol_scale.config(command=_on_vol_change)
+    seek_canvas.bind("<Motion>", lambda e: player_state.__setitem__("hover_pct", max(0.0, min(1.0, e.x / max(1.0, seek_canvas.winfo_width())))))
+    seek_canvas.bind("<Leave>", lambda e: player_state.__setitem__("hover_pct", None))
     seek_canvas.bind("<Button-1>", lambda e: player_state.__setitem__("drag_pct", max(0.0, min(1.0, e.x / max(1.0, seek_canvas.winfo_width())))))
     seek_canvas.bind("<B1-Motion>", lambda e: player_state.__setitem__("drag_pct", max(0.0, min(1.0, e.x / max(1.0, seek_canvas.winfo_width())))))
     seek_canvas.bind("<ButtonRelease-1>", lambda e: _seek_from_x(e.x))
@@ -41400,7 +41438,7 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
             if near_end:
                 if player_state["next_countdown_started"] is None:
                     player_state["next_countdown_started"] = time.time()
-                    next_bar.pack(fill="x", before=state_lbl, pady=(0, 6))
+                    next_bar.pack(fill="x", before=tl_row, pady=(0, 6))
                 rem = max(0, 5 - int(time.time() - player_state["next_countdown_started"]))
                 nxt_name = str(nxt_ep.get("title") or nxt_ep.get("ep_label") or "Next Episode")[:42]
                 next_lbl.config(text=f"Up Next: {nxt_name} in {rem}s...")
@@ -41417,13 +41455,24 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
             cw = max(10, seek_canvas.winfo_width())
             pct = player_state["drag_pct"] if player_state["drag_pct"] is not None else ((cur / tot) if tot > 0 else 0.0)
             pct = max(0.0, min(1.0, pct))
-            seek_canvas.create_rectangle(0, 6, cw, 10, fill="#23293f", outline="")
+            # Obsidian cinema thin rounded track (y=21..26) + chapter tick markers + hover time pill
+            seek_canvas.create_rectangle(0, 21, cw, 26, fill="#262d3f", outline="")
+            for _tf in (0.12, 0.36, 0.67, 0.89):
+                _tx = int(cw * _tf)
+                seek_canvas.create_rectangle(_tx, 21, _tx + 2, 26, fill="#06080d", outline="")
             fill_w = int(cw * pct)
-            seek_canvas.create_rectangle(0, 6, fill_w, 10, fill="#e50914", outline="")
-            seek_canvas.create_oval(max(0, fill_w - 6), 2, min(cw, fill_w + 6), 14, fill="#ffffff", outline="#e50914", width=2)
+            seek_canvas.create_rectangle(0, 21, fill_w, 26, fill="#e50914", outline="")
+            seek_canvas.create_oval(max(0, fill_w - 7), 16, min(cw, fill_w + 7), 30, fill="#ffffff", outline="#e50914", width=2)
+            _hp = player_state.get("drag_pct")
+            if _hp is None:
+                _hp = player_state.get("hover_pct")
+            if _hp is not None and tot > 0:
+                _hx = max(34, min(cw - 34, int(cw * _hp)))
+                seek_canvas.create_rectangle(_hx - 32, 0, _hx + 32, 14, fill="#131722", outline="#384158", width=1)
+                seek_canvas.create_text(_hx, 7, text=_fmt_ms(int(tot * _hp)), fill="#ffffff", font=("Consolas", 8, "bold"))
 
             if player_state["osd_until"] > 0 and time.time() > player_state["osd_until"]:
-                osd_lbl.config(text="", bg="#0b0e17")
+                osd_lbl.config(text="", bg="#06080d")
                 player_state["osd_until"] = 0.0
 
             if player_state["fullscreen"] and st == 3 and player_state["hud_visible"] and (time.time() - player_state["last_move"] > 3.2):

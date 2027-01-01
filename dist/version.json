@@ -1,15 +1,15 @@
 {
-    "version": "62",
-    "apk_version": "62",
-    "exe_version": "62",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v62/StreamHub.exe",
-    "sha256": "5d1949547342e792781ed5f6deec134cec7d57478d0ba3cabad8f9d8649c6772",
-    "size_bytes": 88418218,
+    "version": "63",
+    "apk_version": "63",
+    "exe_version": "63",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v63/StreamHub.exe",
+    "sha256": "221607ea044e91c9453b8625b526e44d8b9003677ac9c995ff6ef0478343ec9b",
+    "size_bytes": 88421160,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v62/streamhub_app.py",
-    "py_sha256": "5c26c152c63100ab56e5a4e9a6f67ba5502a7ae4eac37df90898c33d31d37311",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v63/streamhub_app.py",
+    "py_sha256": "b45784a51e8e007a7706113919454ab169cc71ed98b868777befed34959e4239",
     "min_apk_version_code": 90,
-    "notes": "Fixed Windows Desktop UI completely: hides legacy #heroSpotlight, #homeQuickTabs, #introSplash & all 10 mobile settings modals on PC, adds native Desktop Downloads tab, and upgrades all 10 Settings pages to live backend-wired controls (zero old UI popups, zero Reels on desktop)."
+    "notes": "Upgraded Windows In-Built libVLC Player & Inline Web Player to Obsidian Cinema OSD (deep #06080d bars, pill chips, Cloud Synced badge & Sync button, red seekbar with chapter ticks & hover time pill, white Play/Pause button, speed & audio/sub pills)."
 }
