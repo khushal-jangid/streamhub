@@ -1,15 +1,15 @@
 {
-    "version": "70",
-    "apk_version": "70",
-    "exe_version": "70",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v70/StreamHub.exe",
-    "sha256": "aa7bc8be4e31232d38518f99b9d622297cf98f6a41afdee25d6225a3b55b888d",
-    "size_bytes": 88430856,
+    "version": "71",
+    "apk_version": "71",
+    "exe_version": "71",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v71/StreamHub.exe",
+    "sha256": "318a846f46fef290ef3bbd2b93db10dd9684155bcece29b7b620d5b30d8936e2",
+    "size_bytes": 88432930,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v70/streamhub_app.py",
-    "py_sha256": "6f20cc2c92e6b97c99593a6297ea8d300bfac3bce24d63c1c18303ad66ac54a8",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v71/streamhub_app.py",
+    "py_sha256": "28f2d7a4c7be07d91cff5ad43cc705914c93db0acb37d75c5717551f22783339",
     "min_apk_version_code": 90,
-    "notes": "Added Apple TV+ Widescreen Cinema Movie Details UI on Windows Desktop (Design #26): edge-to-edge backdrop fade, left-aligned hero & metadata, zero-overlap Resume/Restart/Download/List/TV/Report action bar, 6-column Suggested grid & horizontal cast strip (Mobile/Android layout unchanged)."
+    "notes": "Locked out ALL remaining legacy mobile overlays on Windows Desktop (#updateModalOverlay, #startupUpdateModal, #supportPageModal, #issueReportModal, #hub4kPageModal, #inlineWebPlayerModal) and moved live Update downloader right inside Desktop Doctor & Updates tab (Phone/Android OTA code preserved)."
 }

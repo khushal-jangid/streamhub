@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "70"
+APP_VERSION = "71"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -30769,6 +30769,12 @@ html.sh-desk-mode #comingSoonPageModal,
 html.sh-desk-mode #appDoctorModal,
 html.sh-desk-mode #vipOrdersPageModal,
 html.sh-desk-mode #toolsPageModal,
+html.sh-desk-mode #updateModalOverlay,
+html.sh-desk-mode #startupUpdateModal,
+html.sh-desk-mode #supportPageModal,
+html.sh-desk-mode #issueReportModal,
+html.sh-desk-mode #hub4kPageModal,
+html.sh-desk-mode #inlineWebPlayerModal,
 html.sh-desk-mode #lanFloatBar { display: none !important; }
 html.sh-desk-mode body { background: #080a10 !important; overflow-x: hidden !important; margin: 0 !important; padding: 0 !important; }
 html.sh-desk-mode.sh-desk-imax body {
@@ -31293,6 +31299,30 @@ let _shDeskComingSoon = null;
 let _shDeskVip = null;
 let _shDeskCacheInfo = null;
 let _shDeskSpeedMsg = '';
+let _shDeskUpdProg = null;
+let _shDeskUpdTimer = null;
+async function shDeskStartUpdate() {
+    showToast('Starting Desktop update…', 'ok');
+    _shDeskUpdProg = { state: 'downloading', progress: 0, message: 'Starting download…' };
+    shDeskRenderSettingsTab('doctor');
+    try {
+        await fetch('/api/apply_update', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({}) });
+    } catch (e) {}
+    clearInterval(_shDeskUpdTimer);
+    _shDeskUpdTimer = setInterval(async () => {
+        try {
+            const st = await fetch('/api/update_status').then(r => r.json());
+            _shDeskUpdProg = st;
+            if (document.getElementById('shDeskSettings')?.classList.contains('open') && _shDeskSetTab === 'doctor') {
+                shDeskRenderSettingsTab('doctor');
+            }
+            if (st && (st.state === 'done' || st.state === 'error' || st.state === 'installed' || st.state === 'idle')) {
+                clearInterval(_shDeskUpdTimer);
+                if (st.message) showToast(st.message, st.state === 'error' ? 'err' : 'ok');
+            }
+        } catch (e) { clearInterval(_shDeskUpdTimer); }
+    }, 800);
+}
 let _shDeskSyncState = { linked: false, mode: 'unlinked', display_id: '', last_status: 'idle', last_error: '' };
 let _shDeskItems = [];
 
@@ -31501,7 +31531,7 @@ function shDeskRenderView() {
             `<div class="shd-tile"><div class="shd-tile-h">Quick Genres</div><div class="shd-genres">` +
               ['Action','Thriller','Sci-Fi','Hindi','South','4K'].map(g => `<button type="button" class="shd-genre-pill" onclick="shDeskRunSearch('${g}')">${g}</button>`).join('') +
             `</div></div>` +
-            `<div class="shd-tile"><div class="shd-tile-h"><span>Network &amp; Engine</span>${syncBadge}</div><div style="font-size:0.8rem;color:#cbd5e1;"><span class="shd-status-dot"></span>libVLC Ready &bull; 4K OK &bull; Desktop v70</div></div>` +
+            `<div class="shd-tile"><div class="shd-tile-h"><span>Network &amp; Engine</span>${syncBadge}</div><div style="font-size:0.8rem;color:#cbd5e1;"><span class="shd-status-dot"></span>libVLC Ready &bull; 4K OK &bull; Desktop v71</div></div>` +
           `</div>` +
         `</div>` +
         `<div class="shd-sec-head"><h3>Fresh 4K Releases</h3><span style="font-size:0.78rem;color:#7dd3fc;cursor:pointer;" onclick="shDeskSetTab('4k')">See All &rsaquo;</span></div>` +
@@ -32128,7 +32158,7 @@ function shDeskRenderSettingsTab(tab) {
     const curTheme = cfg.theme || 'netflix';
     const curQ = String(dp.stream_quality || 'auto').toLowerCase();
     const curSync = _shDeskSyncState || {};
-    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v70 • Desktop</span>'}</div>`;
+    const hdr = (t, s, badge) => `<div class="shd-set-head"><div><h1>${t}</h1><p>${s}</p></div>${badge || '<span class="shd-pill green">● StreamHub v71 • Desktop</span>'}</div>`;
     const tog = (on, js) => `<button type="button" class="shd-tog ${on ? 'on' : ''}" onclick="${js}"></button>`;
 
     if (tab === 'overview') {
@@ -32152,7 +32182,7 @@ function shDeskRenderSettingsTab(tab) {
             `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
               `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v70</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v71</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
               `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
@@ -32296,8 +32326,9 @@ function shDeskRenderSettingsTab(tab) {
                 (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
               `</div>` +
               `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
-                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v70</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
-                `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskCloseSettings();openUpdateModal(true)">Install Update</button>` : ''}</div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v71</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskStartUpdate()">Install Update</button>` : ''}</div>` +
+                (_shDeskUpdProg ? `<div style="margin-top:6px;"><div style="font-size:0.75rem;color:#93c5fd;margin-bottom:5px;">${_shdEsc(_shDeskUpdProg.message || _shDeskUpdProg.state || 'Updating…')} (${Math.round(Number(_shDeskUpdProg.progress || _shDeskUpdProg.pct || 0))}%)</div><div class="shd-prog"><i style="width:${Math.min(100, Math.round(Number(_shDeskUpdProg.progress || _shDeskUpdProg.pct || 0)))}%"></i></div></div>` : '') +
                 `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
               `</div>` +
             `</div>` +
@@ -32354,6 +32385,31 @@ function shDeskRenderSettingsTab(tab) {
     window.openInlinePlayer = function() {
         if (_isDesktopShellEligible() && typeof openObsidianPlayer === 'function') { openObsidianPlayer(); return; }
         if (typeof origOpenInl === 'function') return origOpenInl.apply(this, arguments);
+    };
+    const origOpenUpd = window.openUpdateModal;
+    window.openUpdateModal = function() {
+        if (_isDesktopShellEligible()) { shDeskOpenSettings('doctor'); return; }
+        if (typeof origOpenUpd === 'function') return origOpenUpd.apply(this, arguments);
+    };
+    const origOpenSup = window.openSupportPage;
+    window.openSupportPage = function() {
+        if (_isDesktopShellEligible()) { shDeskOpenSettings('doctor'); return; }
+        if (typeof origOpenSup === 'function') return origOpenSup.apply(this, arguments);
+    };
+    const origOpenRep = window.openIssueReportModal;
+    window.openIssueReportModal = function() {
+        if (_isDesktopShellEligible()) { shDeskOpenSettings('doctor'); showToast('Support: streamhub842@gmail.com • @stramhub', 'ok'); return; }
+        if (typeof origOpenRep === 'function') return origOpenRep.apply(this, arguments);
+    };
+    const origOpenRepDet = window.openIssueReportFromDetail;
+    window.openIssueReportFromDetail = function() {
+        if (_isDesktopShellEligible()) { shDeskOpenSettings('doctor'); showToast('Support: streamhub842@gmail.com • @stramhub', 'ok'); return; }
+        if (typeof origOpenRepDet === 'function') return origOpenRepDet.apply(this, arguments);
+    };
+    const origOpen4k = window.openHub4kPage;
+    window.openHub4kPage = function() {
+        if (_isDesktopShellEligible()) { shDeskCloseSettings(); shDeskSetTab('4k'); return; }
+        if (typeof origOpen4k === 'function') return origOpen4k.apply(this, arguments);
     };
     setTimeout(() => {
         fetch('/api/watch_sync?pull=1').then(r => r.json()).then(d => {
