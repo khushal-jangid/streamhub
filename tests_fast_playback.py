@@ -2299,7 +2299,8 @@ class AppleGlassUiTests(unittest.TestCase):
         self.assertIn(".mobile-dock-grid", html)
         self.assertIn("dockBtnDownloads", html)
         self.assertIn("dockBtnRemote", html)
-        self.assertIn("dockBtnQr", html)
+        self.assertIn("dockBtnReels", html)
+        self.assertIn("btnTopSettings", html)
         self.assertIn("dockSettingsDot", html)
 
         # Preserve existing core modals and detail views
@@ -6059,6 +6060,133 @@ class VipCheckoutAndRestoreTests(unittest.TestCase):
             app._run_offline_download_worker("dl_4k_honest")
         self.assertEqual(dl4k["status"], "error")
         self.assertIn("4K download unavailable", dl4k["error"])
+
+
+class ReelsFeedTests(unittest.TestCase):
+    def setUp(self):
+        app._REELS_CACHE.clear()
+        app._YT_HOOKS_CACHE.clear()
+
+    def test_format_and_default_hooks(self):
+        self.assertEqual(app._format_mmss(0), "0:00")
+        self.assertEqual(app._format_mmss(42), "0:42")
+        self.assertEqual(app._format_mmss(88), "1:28")
+
+        long_hooks = app._build_default_reel_hooks(160)
+        self.assertEqual(len(long_hooks), 3)
+        self.assertTrue(any(h["is_best"] for h in long_hooks))
+        self.assertTrue(all(h["end"] > h["start"] + 6 for h in long_hooks))
+
+        short_hooks = app._build_default_reel_hooks(50)
+        self.assertEqual(len(short_hooks), 2)
+        self.assertTrue(any(h["is_best"] for h in short_hooks))
+
+        fallback_hooks = app._build_default_reel_hooks(0)
+        self.assertEqual(len(fallback_hooks), 3)
+        self.assertEqual(fallback_hooks[1]["time_lbl"], "0:42")
+        self.assertTrue(fallback_hooks[1]["is_best"])
+
+    def test_curated_override_takes_priority(self):
+        ov = {
+            "dQw4w9WgXcQ": [
+                {"label": "Tease", "start": 12, "end": 40},
+                {"label": "Chase Peak", "start": 55, "end": 92, "is_best": True},
+                {"label": "Finale", "start": 108, "end": 140},
+            ]
+        }
+        dur, hooks, src = app._build_reel_hooks("dQw4w9WgXcQ", remote_overrides=ov, fetch_yt=False)
+        self.assertEqual(src, "curated")
+        self.assertEqual(dur, 0)
+        self.assertEqual([h["label"] for h in hooks], ["Tease", "Chase Peak", "Finale"])
+        self.assertTrue(hooks[1]["is_best"])
+
+    def test_extract_yt_heatmap_and_chapters(self):
+        class _FakeResp:
+            def __init__(self, body):
+                self._body = body.encode("utf-8")
+            def read(self, n=-1):
+                return self._body[:n] if n and n > 0 else self._body
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        heat_html = (
+            '{"lengthSeconds":"150",'
+            '"heatMarkerRenderer":{"startMillis":"1000","intensityScoreNormalized":0.99},'
+            '"heatMarkerRenderer":{"startMillis":"58000","intensityScoreNormalized":0.95},'
+            '"heatMarkerRenderer":{"startMillis":"112000","intensityScoreNormalized":0.78}}'
+        )
+        with mock.patch.object(app.urllib.request, "urlopen", return_value=_FakeResp(heat_html)):
+            info = app._extract_yt_trailer_info("ytHeatTest1")
+        self.assertEqual(info["source"], "heatmap")
+        self.assertEqual(info["duration_sec"], 150)
+        best = [h for h in info["hooks"] if h["is_best"]][0]
+        self.assertEqual(best["start"], 58)
+
+        chap_html = (
+            '{"lengthSeconds":"165",'
+            '"chapterRenderer":{"title":{"simpleText":"Studio Logo Intro"},"timeRangeStartMillis":0},'
+            '"chapterRenderer":{"title":{"simpleText":"Opening Scene"},"timeRangeStartMillis":18000},'
+            '"chapterRenderer":{"title":{"simpleText":"Epic Action Chase"},"timeRangeStartMillis":64000},'
+            '"chapterRenderer":{"title":{"simpleText":"Final Climax"},"timeRangeStartMillis":122000}}'
+        )
+        with mock.patch.object(app.urllib.request, "urlopen", return_value=_FakeResp(chap_html)):
+            info2 = app._extract_yt_trailer_info("ytChapTest2")
+        self.assertEqual(info2["source"], "chapters")
+        self.assertFalse(any("Logo" in h["label"] for h in info2["hooks"]))
+        best2 = [h for h in info2["hooks"] if h["is_best"]][0]
+        self.assertEqual(best2["start"], 64)
+
+    def test_get_reels_feed_filters_paginates_and_caches(self):
+        fake_hub = {
+            "latest": [
+                {"title": "Movie A (2026)", "permalink": "https://hdhub4u.test/movie-a/", "thumbnail": "https://img/a.jpg", "badges": "4K HDR"},
+                {"title": "Movie B (2026)", "permalink": "https://hdhub4u.test/movie-b/", "thumbnail": "https://img/b.jpg", "badges": "1080p"},
+                {"title": "No Trailer (2026)", "permalink": "https://hdhub4u.test/movie-c/", "thumbnail": "https://img/c.jpg", "badges": "1080p"},
+            ],
+            "bollywood": [], "hollywood": [], "south_hindi": [],
+            "hindi_dubbed": [], "netflix": [], "prime": [], "hotstar": [],
+        }
+        pages = {
+            "https://hdhub4u.test/movie-a/": '<main><a href="https://youtu.be/abc12345678">Trailer</a><img src="https://image.tmdb.org/t/p/w500/a.jpg"></main>',
+            "https://hdhub4u.test/movie-b/": '<main><iframe src="https://www.youtube.com/embed/def98765432"></iframe></main>',
+            "https://hdhub4u.test/movie-c/": '<main><p>No video link here</p></main>',
+        }
+        fetch_calls = {"n": 0}
+        def fake_post(url, timeout=6, is_4k=False):
+            fetch_calls["n"] += 1
+            return pages[url], url
+
+        with mock.patch.object(app, "get_home_hub", return_value=fake_hub), \
+             mock.patch.object(app, "_get_post_html_cached", side_effect=fake_post), \
+             mock.patch.object(app, "_extract_yt_trailer_info", return_value={"duration_sec": 140, "hooks": app._build_default_reel_hooks(140), "source": "duration"}):
+            p1 = app.get_reels_feed(filter_key="for_you", offset=0, limit=1)
+            self.assertTrue(p1["success"])
+            self.assertEqual(p1["total"], 2)
+            self.assertTrue(p1["has_more"])
+            self.assertEqual(p1["items"][0]["youtube_id"], "abc12345678")
+            calls_after_first = fetch_calls["n"]
+
+            p2 = app.get_reels_feed(filter_key="for_you", offset=1, limit=1)
+            self.assertEqual(fetch_calls["n"], calls_after_first)
+            self.assertFalse(p2["has_more"])
+            self.assertEqual(p2["items"][0]["youtube_id"], "def98765432")
+
+    def test_reels_ui_and_dock_layout(self):
+        html = app.HTML_PAGE
+        self.assertIn('id="reelsPageModal"', html)
+        self.assertIn('id="reelsFeedScroller"', html)
+        self.assertIn('id="btnTopSettings"', html)
+        self.assertIn('id="dockSettingsDot"', html)
+        self.assertIn('/api/reels', html)
+        self.assertIn("openReelsModal", html)
+        self.assertIn("closeReelsModal", html)
+        idx_remote = html.index('id="dockBtnRemote"')
+        idx_reels = html.index('id="dockBtnReels"')
+        idx_search = html.index('id="dockBtnSearch"')
+        self.assertTrue(idx_remote < idx_reels < idx_search)
+        self.assertNotIn('id="dockBtnQr"', html)
 
 
 if __name__ == "__main__":

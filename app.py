@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "51"
+APP_VERSION = "52"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -5151,6 +5151,363 @@ def get_home_hub(force_refresh=False):
             _HOME_HUB_CACHE["ts"] = time.time()
         _prewarm_catalog_top_async(out["latest"])
     return out
+
+_REELS_CACHE_LOCK = threading.Lock()
+_REELS_CACHE = {}  # {filter_key: (ts, [reel_dict, ...])}
+_YT_HOOKS_CACHE_LOCK = threading.Lock()
+_YT_HOOKS_CACHE = OrderedDict()  # {youtube_id: (ts, {"duration_sec": int, "hooks": list, "source": str})}
+_REEL_SKIP_KW = re.compile(r'\b(intro|logo|studio|title\s*card|disclaimer|credits?|outro|subscribe|end\s*screen|copyright|production)\b', re.I)
+_REEL_HYPE_KW = re.compile(r'\b(action|chase|fight|climax|twist|peak|battle|blast|showdown|reveal|epic|intense|war|escape|entry|hook|boom|mass|elevation|interval|finale)\b', re.I)
+_REEL_VALID_FILTERS = ("for_you", "hindi", "trending", "4k")
+
+def _format_mmss(sec):
+    s = max(0, int(sec or 0))
+    return f"{s // 60}:{s % 60:02d}"
+
+def _parse_remote_reel_hooks_map(raw_val):
+    if not raw_val:
+        return {}
+    if isinstance(raw_val, dict):
+        return raw_val
+    if isinstance(raw_val, str):
+        try:
+            obj = json.loads(raw_val)
+            return obj if isinstance(obj, dict) else {}
+        except Exception:
+            return {}
+    return {}
+
+def _sanitize_reel_hooks(raw_hooks, duration_sec=0):
+    if not isinstance(raw_hooks, list):
+        return []
+    dur = max(0, int(duration_sec or 0))
+    cleaned = []
+    seen_starts = set()
+    for h in raw_hooks:
+        if not isinstance(h, dict):
+            continue
+        try:
+            st = max(0, int(round(float(h.get("start", 0) or 0))))
+        except Exception:
+            continue
+        if dur > 25 and st >= dur - 6:
+            continue
+        if any(abs(st - prev) < 10 for prev in seen_starts):
+            continue
+        try:
+            en = int(round(float(h.get("end", 0) or 0)))
+        except Exception:
+            en = 0
+        if en <= st + 6:
+            en = st + 35
+        if dur > 15:
+            en = min(en, dur - 1)
+        if en <= st + 6:
+            continue
+        lbl = str(h.get("label") or "").strip()[:26] or "Scene"
+        seen_starts.add(st)
+        cleaned.append({
+            "label": lbl,
+            "start": st,
+            "end": en,
+            "time_lbl": _format_mmss(st),
+            "is_best": bool(h.get("is_best", False)),
+        })
+        if len(cleaned) >= 3:
+            break
+    cleaned.sort(key=lambda x: x["start"])
+    if cleaned and not any(x["is_best"] for x in cleaned):
+        best_idx = 1 if len(cleaned) >= 2 else 0
+        cleaned[best_idx]["is_best"] = True
+    return cleaned
+
+def _build_default_reel_hooks(duration_sec=0):
+    dur = max(0, int(duration_sec or 0))
+    if dur >= 75:
+        s1 = max(8, min(22, int(dur * 0.14)))
+        s2 = max(s1 + 18, int(dur * 0.38))
+        s3 = max(s2 + 20, min(dur - 18, int(dur * 0.70)))
+        raw = [
+            {"label": "Opening", "start": s1, "end": min(s2 + 8, s1 + 32, dur - 2)},
+            {"label": "Action Peak", "start": s2, "end": min(s2 + 38, dur - 2), "is_best": True},
+            {"label": "Climax", "start": s3, "end": min(s3 + 35, dur - 1)},
+        ]
+    elif dur >= 35:
+        s1 = 4
+        s2 = max(12, int(dur * 0.42))
+        raw = [
+            {"label": "Opening", "start": s1, "end": min(s1 + 20, dur - 1)},
+            {"label": "Best Scene", "start": s2, "end": dur - 1, "is_best": True},
+        ]
+    else:
+        raw = [
+            {"label": "Opening", "start": 15, "end": 48},
+            {"label": "Action Peak", "start": 42, "end": 80, "is_best": True},
+            {"label": "Climax", "start": 88, "end": 124},
+        ]
+    return _sanitize_reel_hooks(raw, duration_sec=dur)
+
+def _extract_yt_trailer_info(youtube_id, timeout=3.5):
+    """Best-effort fetch of YouTube duration, chapters, and Most-Replayed peak for smart hook scenes."""
+    ytid = str(youtube_id or "").strip()
+    if not re.match(r'^[a-zA-Z0-9_-]{8,15}$', ytid):
+        return {"duration_sec": 0, "hooks": _build_default_reel_hooks(0), "source": "default"}
+    now = time.time()
+    with _YT_HOOKS_CACHE_LOCK:
+        hit = _YT_HOOKS_CACHE.get(ytid)
+        if hit and (now - hit[0]) < 43200:
+            _YT_HOOKS_CACHE.move_to_end(ytid)
+            return hit[1]
+
+    dur_sec = 0
+    hooks = []
+    source = "default"
+    try:
+        req = urllib.request.Request(
+            f"https://www.youtube.com/watch?v={ytid}&hl=en",
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw_html = resp.read(1800000).decode("utf-8", errors="ignore")
+
+        m_len = re.search(r'"lengthSeconds":"(\d{1,5})"', raw_html)
+        if m_len:
+            dur_sec = int(m_len.group(1))
+        else:
+            m_ms = re.search(r'"approxDurationMs":"(\d{4,8})"', raw_html)
+            if m_ms:
+                dur_sec = max(0, int(m_ms.group(1)) // 1000)
+
+        # 1) Try YouTube Most-Replayed heatmap peak (real viewer-hype scenes)
+        min_hm_sec = 15 if dur_sec >= 60 else 8
+        heat_points = []
+        for hm in re.finditer(r'"startMillis":"(\d+)"[^}]{0,180}"intensityScoreNormalized":([0-9.]+)', raw_html):
+            st = int(hm.group(1)) // 1000
+            sc = float(hm.group(2))
+            if st >= min_hm_sec and (dur_sec <= 0 or st < max(25, dur_sec - 10)):
+                heat_points.append((sc, st))
+        if heat_points:
+            heat_points.sort(key=lambda x: x[0], reverse=True)
+            best_st = heat_points[0][1]
+            # Pick a secondary distinct hype peak
+            alt_st = None
+            for _, cand_st in heat_points[1:]:
+                if abs(cand_st - best_st) >= 22:
+                    alt_st = cand_st
+                    break
+            raw_hm = [{"label": "Best Scene", "start": best_st, "end": best_st + 36, "is_best": True}]
+            if alt_st is not None:
+                if alt_st > best_st:
+                    lbl_alt = "Action Peak"
+                elif alt_st <= max(35, int((dur_sec or 150) * 0.32)):
+                    lbl_alt = "Opening"
+                else:
+                    lbl_alt = "Highlight"
+                raw_hm.append({"label": lbl_alt, "start": alt_st, "end": alt_st + 32})
+            else:
+                open_st = 12 if (dur_sec == 0 or dur_sec >= 60) else 4
+                if abs(best_st - open_st) >= 16:
+                    raw_hm.append({"label": "Opening", "start": open_st, "end": open_st + 30})
+            if dur_sec >= 95 and len(raw_hm) < 3:
+                climax_st = min(dur_sec - 16, max(best_st + 24, int(dur_sec * 0.72)))
+                if all(abs(climax_st - x["start"]) >= 16 for x in raw_hm):
+                    raw_hm.append({"label": "Climax", "start": climax_st, "end": dur_sec - 1})
+                elif all(lbl != "Opening" for lbl in [x["label"] for x in raw_hm]) and abs(best_st - 12) >= 16:
+                    raw_hm.append({"label": "Opening", "start": 12, "end": 42})
+            hooks = _sanitize_reel_hooks(raw_hm, duration_sec=dur_sec)
+            if hooks:
+                source = "heatmap"
+
+        # 2) Try YouTube Chapters when heatmap unavailable
+        if not hooks:
+            chapters = []
+            for cm in re.finditer(r'"chapterRenderer":\{"title":\{"simpleText":"([^"]{2,40})"\},"timeRangeStartMillis":(\d+)', raw_html):
+                title = cm.group(1).strip()
+                st = int(cm.group(2)) // 1000
+                if _REEL_SKIP_KW.search(title):
+                    continue
+                chapters.append((title, st, 2 if _REEL_HYPE_KW.search(title) else 0))
+            if len(chapters) >= 2:
+                chapters_ranked = sorted(chapters, key=lambda x: (x[2], 1 if 15 <= x[1] <= max(30, int((dur_sec or 150) * 0.75)) else 0), reverse=True)
+                best_ch = chapters_ranked[0]
+                picked = sorted(chapters[:3] if len(chapters) <= 3 else [chapters[0], best_ch, chapters[-1]], key=lambda x: x[1])
+                raw_ch = []
+                for idx_c, (ct, cst, _) in enumerate(picked):
+                    nxt = picked[idx_c + 1][1] if idx_c + 1 < len(picked) else (dur_sec or cst + 36)
+                    raw_ch.append({
+                        "label": ct[:22],
+                        "start": cst,
+                        "end": max(cst + 20, min(cst + 38, nxt)),
+                        "is_best": (ct == best_ch[0] and cst == best_ch[1]),
+                    })
+                hooks = _sanitize_reel_hooks(raw_ch, duration_sec=dur_sec)
+                if hooks:
+                    source = "chapters"
+        if not hooks and dur_sec > 0:
+            source = "duration"
+    except Exception:
+        pass
+
+    if not hooks:
+        hooks = _build_default_reel_hooks(dur_sec)
+    info = {"duration_sec": dur_sec, "hooks": hooks, "source": source}
+    with _YT_HOOKS_CACHE_LOCK:
+        _YT_HOOKS_CACHE[ytid] = (now, info)
+        while len(_YT_HOOKS_CACHE) > 200:
+            _YT_HOOKS_CACHE.popitem(last=False)
+    return info
+
+def _build_reel_hooks(youtube_id, slug="", remote_overrides=None, fetch_yt=True):
+    ov_map = remote_overrides if isinstance(remote_overrides, dict) else {}
+    custom = ov_map.get(str(youtube_id or "").strip()) or ov_map.get(str(slug or "").strip())
+    if isinstance(custom, dict) and isinstance(custom.get("hooks"), list):
+        dur_ov = int(custom.get("duration_sec") or 0)
+        parsed = _sanitize_reel_hooks(custom.get("hooks"), duration_sec=dur_ov)
+        if parsed:
+            return dur_ov, parsed, "curated"
+    if isinstance(custom, list):
+        parsed = _sanitize_reel_hooks(custom, duration_sec=0)
+        if parsed:
+            return 0, parsed, "curated"
+    if fetch_yt:
+        info = _extract_yt_trailer_info(youtube_id)
+        return int(info.get("duration_sec") or 0), info.get("hooks") or _build_default_reel_hooks(0), str(info.get("source") or "default")
+    return 0, _build_default_reel_hooks(0), "default"
+
+def _reel_candidates_for_filter(filter_key="for_you"):
+    fkey = str(filter_key or "for_you").strip().lower()
+    if fkey not in _REEL_VALID_FILTERS:
+        fkey = "for_you"
+    hub = get_home_hub(force_refresh=False) or {}
+    lists = []
+    if fkey == "hindi":
+        lists = [hub.get("bollywood") or [], hub.get("hindi_dubbed") or [], hub.get("south_hindi") or []]
+    elif fkey == "trending":
+        lists = [hub.get("latest") or [], hub.get("netflix") or [], hub.get("prime") or [], hub.get("hotstar") or []]
+    elif fkey == "4k":
+        k4 = []
+        try:
+            k4 = get_latest_4k_movies(page=1) or []
+        except Exception:
+            k4 = []
+        hub_4k = [
+            it for it in (hub.get("latest") or [])
+            if re.search(r'\b(4k|2160p|uhd|ds4k)\b', f"{it.get('title','')} {it.get('badges','')} {it.get('card_tag','')}", re.I)
+        ]
+        lists = [hub_4k, k4, hub.get("latest") or []]
+    else:
+        lists = [hub.get("latest") or [], hub.get("bollywood") or [], hub.get("hollywood") or [], hub.get("south_hindi") or []]
+
+    merged = []
+    seen = set()
+    max_len = max((len(x) for x in lists), default=0)
+    for idx in range(max_len):
+        for lst in lists:
+            if idx < len(lst):
+                it = lst[idx]
+                link = str((it or {}).get("permalink") or (it or {}).get("url") or "").strip()
+                if not link or link in seen:
+                    continue
+                seen.add(link)
+                merged.append(it)
+    return fkey, merged
+
+def _fetch_reel_item_from_candidate(item, remote_overrides=None):
+    link = str((item or {}).get("permalink") or (item or {}).get("url") or "").strip()
+    if not link:
+        return None
+    is_4k = _is_4khdhub_url(link)
+    try:
+        html, _ = _get_post_html_cached(link, timeout=6, is_4k=is_4k)
+        main_m = re.search(r'<main[^>]*>(.*?)</main>', html, re.S | re.I)
+        body = main_m.group(1) if main_m else html
+        meta = _extract_hdhub4u_post_meta(body)
+    except Exception:
+        return None
+    yt_id = str((meta or {}).get("youtube_id") or "").strip()
+    if not yt_id:
+        return None
+    slug = _hdhub_slug_key(link)
+    dur_sec, hooks, hook_src = _build_reel_hooks(yt_id, slug=slug, remote_overrides=remote_overrides, fetch_yt=True)
+    default_idx = 0
+    for hi, hv in enumerate(hooks):
+        if hv.get("is_best"):
+            default_idx = hi
+            break
+    raw_thumb = str(item.get("thumbnail") or meta.get("poster") or "").strip()
+    return {
+        "id": slug or yt_id,
+        "title": str(item.get("title") or "").strip(),
+        "permalink": link,
+        "url": str(item.get("url") or link).strip(),
+        "thumbnail": raw_thumb,
+        "poster": str(meta.get("poster") or raw_thumb).strip(),
+        "badges": str(item.get("badges") or "").strip(),
+        "card_tag": str(item.get("card_tag") or "").strip(),
+        "source": str(item.get("source") or ("4khdhub" if is_4k else "hdhub4u")).strip(),
+        "is_series": bool(item.get("is_series") or False),
+        "imdb_rating": str(meta.get("imdb_rating") or "").strip(),
+        "year": str(meta.get("year") or "").strip(),
+        "languages": str(meta.get("languages") or "").strip(),
+        "storyline": str(meta.get("storyline") or "").strip()[:190],
+        "youtube_id": yt_id,
+        "duration_sec": dur_sec,
+        "hooks": hooks,
+        "default_hook_idx": default_idx,
+        "hook_source": hook_src,
+    }
+
+def get_reels_feed(filter_key="for_you", offset=0, limit=10, force_refresh=False):
+    """Returns vertical Reels trailer feed with smart hook timestamps, cached 10m per filter."""
+    fkey = str(filter_key or "for_you").strip().lower()
+    if fkey not in _REEL_VALID_FILTERS:
+        fkey = "for_you"
+    off = max(0, int(offset or 0))
+    lim = max(1, min(20, int(limit or 10)))
+    now = time.time()
+    cached_items = None
+    if not force_refresh:
+        with _REELS_CACHE_LOCK:
+            hit = _REELS_CACHE.get(fkey)
+            if hit and (now - hit[0]) < 600:
+                cached_items = hit[1]
+    if cached_items is None:
+        _, candidates = _reel_candidates_for_filter(fkey)
+        remote_cfg = _get_cached_or_default_remote_config()
+        overrides = _parse_remote_reel_hooks_map((remote_cfg or {}).get("reel_hooks_json"))
+        pool = candidates[:36]
+        results = []
+        if pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+                futs = [ex.submit(_fetch_reel_item_from_candidate, it, overrides) for it in pool]
+                for fut in concurrent.futures.as_completed(futs):
+                    try:
+                        r = fut.result()
+                    except Exception:
+                        r = None
+                    if r:
+                        results.append(r)
+                    if len(results) >= 24:
+                        break
+        # Preserve roughly feed order
+        order_map = {str((it or {}).get("permalink") or (it or {}).get("url") or ""): i for i, it in enumerate(pool)}
+        results.sort(key=lambda x: order_map.get(x.get("permalink", ""), 9999))
+        cached_items = results
+        if cached_items:
+            with _REELS_CACHE_LOCK:
+                _REELS_CACHE[fkey] = (now, cached_items)
+    sliced = cached_items[off:off + lim]
+    return {
+        "success": True,
+        "filter": fkey,
+        "items": sliced,
+        "total": len(cached_items),
+        "offset": off,
+        "has_more": (off + len(sliced)) < len(cached_items),
+    }
 
 _OTT_SEEN_LOCK = threading.Lock()
 _OTT_PLATFORM_LABELS = {
@@ -11144,7 +11501,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
     background: rgba(255, 255, 255, 0.09) !important;
     border: 1px solid rgba(255, 255, 255, 0.18) !important;
 }
-#btnTopSearchToggle { display: none; }
+#btnTopSearchToggle, #btnTopSettings { display: none; }
 
 /* Rounded Frosted Hero Showcase Card */
 .hero-stage {
@@ -11519,7 +11876,7 @@ html:not([data-theme]) .btn-primary:hover, html[data-theme="glass"] .btn-primary
     .nav-actions { gap: 8px !important; }
     .vip-nav-pill { padding: 6px 12px !important; font-size: 0.72rem !important; max-width: none !important; }
     #deviceModeChip, #btnInstallApp, #btnNavRemote, #btnNavQr, #btnNavDownloads { display: none !important; }
-    #btnTopSearchToggle { display: inline-flex !important; }
+    #btnTopSearchToggle, #btnTopSettings { display: inline-flex !important; position: relative; }
     .mobile-search-bar { display: none !important; padding: 0 14px 10px !important; }
     .mobile-search-bar.open { display: block !important; }
     .mobile-search-bar .nav-search { display: flex !important; width: 100%; max-width: 100%; }
@@ -14263,6 +14620,512 @@ html.sh-depth-active main.app-shell {
     .sh-ripple { display: none !important; }
 }
 
+/* ── StreamHub Vertical Reels (Trailer Hook Scenes) ── */
+#reelsPageModal {
+    position: fixed;
+    inset: 0;
+    z-index: 106;
+    background: #05080f;
+    display: none;
+    overflow: hidden;
+    padding: 0 !important;
+}
+#reelsPageModal.open {
+    display: block !important;
+}
+.sh-rl-top-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 18;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    background: linear-gradient(180deg, rgba(5, 8, 15, 0.86) 0%, rgba(5, 8, 15, 0.38) 65%, transparent 100%);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.sh-rl-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: auto;
+}
+.sh-rl-brand {
+    font-size: 1.15rem;
+    font-weight: 900;
+    letter-spacing: -0.4px;
+    color: #fff;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+}
+.sh-rl-top-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.sh-rl-icon-pill {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(12, 18, 32, 0.62);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    padding: 0;
+}
+.sh-rl-filters {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+}
+.sh-rl-filters::-webkit-scrollbar { display: none; }
+.sh-rl-filter-pill {
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(12, 18, 32, 0.58);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #e2e8f0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.sh-rl-filter-pill.active {
+    background: #ffffff;
+    color: #060911;
+    border-color: #ffffff;
+}
+.sh-rl-scroller {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-snap-type: y mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    background: #05080f;
+}
+.sh-rl-scroller::-webkit-scrollbar { display: none; }
+.sh-rl-slide {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    min-height: 540px;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    overflow: hidden;
+    background: #05080f;
+    user-select: none;
+}
+.sh-rl-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(28px) brightness(0.42) saturate(1.18);
+    transform: scale(1.16);
+    pointer-events: none;
+}
+.sh-rl-vignette {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(5, 8, 15, 0.56) 0%, rgba(5, 8, 15, 0.08) 28%, rgba(5, 8, 15, 0.18) 54%, rgba(5, 8, 15, 0.92) 84%, #05080f 100%);
+    pointer-events: none;
+    z-index: 3;
+}
+.sh-rl-stage {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 94px 12px 270px;
+}
+.sh-rl-frame {
+    position: relative;
+    width: 100%;
+    max-width: 720px;
+    aspect-ratio: 16 / 9;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: #000;
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.65);
+}
+.sh-rl-frame-thumb {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.sh-rl-iframe-slot {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+}
+.sh-rl-iframe-slot iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: #000;
+}
+.sh-rl-slide.is-fill .sh-rl-stage {
+    padding: 0;
+}
+.sh-rl-slide.is-fill .sh-rl-frame {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+}
+.sh-rl-slide.is-fill .sh-rl-iframe-slot iframe {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 177.78vh);
+    height: max(100%, 56.25vw);
+    transform: translate(-50%, -50%);
+}
+.sh-rl-hook-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(6, 10, 20, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.35px;
+    text-transform: uppercase;
+    pointer-events: none;
+}
+.sh-rl-slide.is-fill .sh-rl-hook-badge {
+    top: calc(96px + env(safe-area-inset-top));
+    left: 14px;
+}
+.sh-rl-hook-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 8px #38bdf8;
+    flex-shrink: 0;
+}
+.sh-rl-prog-bar {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    z-index: 6;
+    height: 3.5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+}
+.sh-rl-slide.is-fill .sh-rl-prog-bar {
+    display: none;
+}
+.sh-rl-prog-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #e2e8f0, #38bdf8);
+    transition: width 0.25s linear;
+}
+.sh-rl-prog-tick {
+    position: absolute;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255, 255, 255, 0.72);
+    border: 1.5px solid #05080f;
+    padding: 0;
+    cursor: pointer;
+}
+.sh-rl-prog-tick.active {
+    background: #38bdf8;
+    width: 10px;
+    height: 10px;
+    box-shadow: 0 0 8px #38bdf8;
+}
+.sh-rl-heart-pop {
+    position: absolute;
+    top: 42%;
+    left: 50%;
+    z-index: 12;
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0;
+    pointer-events: none;
+    color: #fb7185;
+    filter: drop-shadow(0 8px 24px rgba(244, 63, 94, 0.6));
+}
+.sh-rl-heart-pop.show {
+    animation: shRlHeartPop 0.68s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+@keyframes shRlHeartPop {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+    28% { opacity: 1; transform: translate(-50%, -50%) scale(1.18); }
+    72% { opacity: 1; transform: translate(-50%, -50%) scale(1.0); }
+    100% { opacity: 0; transform: translate(-50%, -62%) scale(1.25); }
+}
+.sh-rl-rail {
+    position: absolute;
+    right: 12px;
+    bottom: calc(166px + env(safe-area-inset-bottom));
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 13px;
+}
+.sh-rl-rail-btn {
+    border: none;
+    background: transparent;
+    color: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    padding: 2px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+.sh-rl-rail-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: rgba(12, 18, 32, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: grid;
+    place-items: center;
+    transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.sh-rl-rail-btn:active .sh-rl-rail-icon { transform: scale(0.9); }
+.sh-rl-rail-btn.active .sh-rl-rail-icon {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: rgba(56, 189, 248, 0.65);
+    color: #38bdf8;
+}
+.sh-rl-rail-btn.liked .sh-rl-rail-icon {
+    background: rgba(244, 63, 94, 0.22);
+    border-color: rgba(244, 63, 94, 0.6);
+    color: #fb7185;
+}
+.sh-rl-rail-lbl {
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    letter-spacing: 0.1px;
+}
+.sh-rl-bottom {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    z-index: 9;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 680px;
+    margin: 0 auto;
+}
+.sh-rl-meta-pill {
+    align-self: flex-start;
+    max-width: calc(100% - 58px);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #f1f5f9;
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.35px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sh-rl-title {
+    margin: 0;
+    padding-right: 54px;
+    font-size: 1.24rem;
+    line-height: 1.2;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.sh-rl-story {
+    margin: 0;
+    padding-right: 58px;
+    font-size: 0.76rem;
+    line-height: 1.35;
+    color: rgba(226, 232, 240, 0.86);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sh-rl-hooks {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.sh-rl-hooks::-webkit-scrollbar { display: none; }
+.sh-rl-hook-chip {
+    flex: 1 0 0;
+    min-width: 92px;
+    max-width: 155px;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(14, 20, 34, 0.74);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #e2e8f0;
+    cursor: pointer;
+    position: relative;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+.sh-rl-hook-chip.active {
+    border-color: #38bdf8;
+    background: rgba(12, 34, 58, 0.84);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
+}
+.sh-rl-hook-time {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #fff;
+}
+.sh-rl-hook-name {
+    display: block;
+    font-size: 0.66rem;
+    color: rgba(203, 213, 225, 0.9);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+}
+.sh-rl-hook-chip.active .sh-rl-hook-dot-mini {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 6px #38bdf8;
+}
+.sh-rl-cta-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.sh-rl-watch-btn {
+    flex: 1;
+    min-height: 44px;
+    border-radius: 999px;
+    border: none;
+    background: #ffffff;
+    color: #060911;
+    font-size: 0.88rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+}
+.sh-rl-watch-btn:active { transform: scale(0.98); }
+.sh-rl-dl-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(14, 20, 34, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.sh-rl-state-box {
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 32px;
+    text-align: center;
+    color: #cbd5e1;
+}
+.sh-rl-spinner {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.14);
+    border-top-color: #38bdf8;
+    animation: shRlSpin 0.8s linear infinite;
+}
+@keyframes shRlSpin { to { transform: rotate(360deg); } }
+.mobile-dock-grid.dock-no-active .dock-slider {
+    opacity: 0 !important;
+}
+@media (min-width: 768px) {
+    .sh-rl-rail { right: max(18px, calc(50% - 390px)); bottom: 118px; }
+    .sh-rl-bottom { bottom: 26px; }
+    .sh-rl-stage { padding-bottom: 230px; }
+}
+
 </style>
 </head>
 <body>
@@ -14339,6 +15202,7 @@ html.sh-depth-active main.app-shell {
                 <button class="top-nav-btn" onclick="jumpCategory('amazon-prime-video')">Prime</button>
                 <button class="top-nav-btn" onclick="jumpCategory('jiohotstar')">Hotstar</button>
                 <button class="top-nav-btn" onclick="openHub4kModal()">4K Cinema</button>
+                <button class="top-nav-btn" onclick="openReelsModal()">Reels</button>
                 <button class="top-nav-btn" onclick="scrollToEl('browseSection')">All Movies</button>
             </nav>
         </div>
@@ -14361,6 +15225,10 @@ html.sh-depth-active main.app-shell {
             </button>
             <button type="button" class="nav-circle-btn" id="btnTopSearchToggle" onclick="toggleMobileSearch()" title="Search Movies &amp; Series" aria-label="Search">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+            <button type="button" class="nav-circle-btn" id="btnTopSettings" onclick="openSettingsModal()" title="Settings &amp; Profile" aria-label="Settings">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span id="dockSettingsDot" style="display:none;position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;"></span>
             </button>
             <button class="smart-pill active" id="btnNavUpdatePill" onclick="openUpdateModal(false)" style="display:none;padding:4px 10px;font-size:0.72rem;" title="New Update Available">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="16 12 12 8 8 12"/><line x1="12" y1="16" x2="12" y2="8"/></svg>
@@ -16927,6 +17795,10 @@ html.sh-depth-active main.app-shell {
             <svg id="dockIconRemote" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 15h2m4 0h4"/></svg>
             <span id="dockLblRemote">Remote</span>
         </button>
+        <button class="dock-btn" id="dockBtnReels" onclick="setDockActive(this); openReelsModal()" aria-label="Open Reels Trailers">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="4" x2="11" y2="9"/><line x1="15" y1="4" x2="17" y2="9"/><polygon points="10.5 12.2 15.5 15 10.5 17.8 10.5 12.2" fill="currentColor" stroke="none"/></svg>
+            <span>Reels</span>
+        </button>
         <button class="dock-btn" id="dockBtnSearch" onclick="setDockActive(this); toggleMobileSearch(true)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <span>Search</span>
@@ -16935,11 +17807,6 @@ html.sh-depth-active main.app-shell {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span>Saved</span>
             <span class="nav-dl-badge" id="dockDownloadsBadge" style="display:none;position:absolute;top:2px;right:10px;min-width:16px;height:16px;font-size:0.6rem;">0</span>
-        </button>
-        <button class="dock-btn" id="dockBtnQr" onclick="setDockActive(this); isAndroidApp() ? openSettingsModal() : openQrModal()" style="position:relative;">
-            <svg id="dockIconQr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <span id="dockLblQr">QR</span>
-            <span id="dockSettingsDot" style="display:none;position:absolute;top:5px;right:16px;width:6px;height:6px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;"></span>
         </button>
     </div>
 </nav>
@@ -16960,6 +17827,30 @@ html.sh-depth-active main.app-shell {
             <button type="button" class="btn-sm btn-vlc-sm" style="padding:4px 9px;font-size:0.7rem;" onclick="openDownloadsModal()">View</button>
         </div>
     </div>
+</div>
+
+<!-- StreamHub Vertical Reels (YouTube Hook Scenes) -->
+<div class="sh-full-page" id="reelsPageModal" role="dialog" aria-label="StreamHub Reels">
+    <div class="sh-rl-top-overlay">
+        <div class="sh-rl-top-row">
+            <span class="sh-rl-brand">StreamHub Reels</span>
+            <div class="sh-rl-top-btns">
+                <button type="button" class="sh-rl-icon-pill" id="btnReelsTopMute" onclick="toggleReelsMute()" title="Toggle sound" aria-label="Toggle sound">
+                    <svg id="reelsTopMuteSvg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                </button>
+                <button type="button" class="sh-rl-icon-pill" onclick="closeReelsModal()" title="Close Reels" aria-label="Close Reels">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+        </div>
+        <div class="sh-rl-filters" id="reelsFilterBar" role="tablist" aria-label="Reels filters">
+            <button type="button" class="sh-rl-filter-pill active" data-rf="for_you" onclick="selectReelsFilter('for_you', this)">For You</button>
+            <button type="button" class="sh-rl-filter-pill" data-rf="hindi" onclick="selectReelsFilter('hindi', this)">Hindi</button>
+            <button type="button" class="sh-rl-filter-pill" data-rf="trending" onclick="selectReelsFilter('trending', this)">Trending</button>
+            <button type="button" class="sh-rl-filter-pill" data-rf="4k" onclick="selectReelsFilter('4k', this)">4K</button>
+        </div>
+    </div>
+    <div class="sh-rl-scroller" id="reelsFeedScroller"></div>
 </div>
 
 <!-- Remote Maintenance Overlay -->
@@ -17523,6 +18414,7 @@ html.sh-depth-active main.app-shell {
             }
             if (topPageId === 'startupUpdateModal') closeStartupUpdateModal(true);
             else if (topPageId === 'movieDetailPageModal') closeMovieDetailPage();
+            else if (topPageId === 'reelsPageModal') closeReelsModal();
             else if (topPageId === 'hub4kPageModal') closeHub4kModal();
             else if (topPageId === 'updateModalOverlay') closeUpdateModal();
             else if (topPageId === 'appDoctorModal') closeAppDoctorModal();
@@ -17980,6 +18872,9 @@ html.sh-depth-active main.app-shell {
             _clearDetailIframes();
             detailSheetOpen = false;
         }
+        if (exceptId !== 'reelsPageModal' && typeof _pauseReelsPlayback === 'function') {
+            _pauseReelsPlayback();
+        }
         SH_FULL_PAGES.forEach(id => {
             if (id === exceptId) return;
             const el = document.getElementById(id);
@@ -18033,14 +18928,17 @@ html.sh-depth-active main.app-shell {
 
     function setDockActive(btn) {
         const btns = Array.from(document.querySelectorAll('.mobile-dock .dock-btn'));
-        let activeIdx = 0;
+        let activeIdx = -1;
         btns.forEach((b, i) => {
             const match = Boolean(btn && b === btn);
             b.classList.toggle('active', match);
             if (match) activeIdx = i;
         });
         const grid = document.querySelector('.mobile-dock-grid');
-        if (grid) grid.style.setProperty('--dock-idx', String(activeIdx));
+        if (grid) {
+            grid.classList.toggle('dock-no-active', activeIdx < 0);
+            if (activeIdx >= 0) grid.style.setProperty('--dock-idx', String(activeIdx));
+        }
     }
 
     function toggleMobileSearch(forceOpen) {
@@ -21691,7 +22589,7 @@ html.sh-depth-active main.app-shell {
     }
 
     const SH_FULL_PAGES = [
-        'hub4kPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
+        'hub4kPageModal', 'reelsPageModal', 'movieDetailPageModal', 'settingsModalOverlay', 'profilePageModal', 'themePageModal',
         'vipOrdersPageModal', 'playbackPageModal', 'audioSubsPageModal', 'alertsPageModal', 'dlSettingsPageModal', 'toolsPageModal', 'debridPageModal', 'comingSoonPageModal', 'updateModalOverlay', 'downloadsModalOverlay',
         'lanShareModal', 'appDoctorModal', 'katMoviesHubModal', 'tvCastModal', 'issueReportModal', 'supportPageModal', 'vipUnlockModal', 'startupUpdateModal'
     ];
@@ -23044,7 +23942,7 @@ html.sh-depth-active main.app-shell {
     }
     let _savedMainScrollY = 0;
 
-    const SH_DOCK_KEEP_BAR_PAGES = new Set(['hub4kPageModal', 'downloadsModalOverlay', 'settingsModalOverlay']);
+    const SH_DOCK_KEEP_BAR_PAGES = new Set(['hub4kPageModal', 'reelsPageModal', 'downloadsModalOverlay', 'settingsModalOverlay']);
 
     function _syncFullPageView() {
         const openList = [];
@@ -23077,8 +23975,9 @@ html.sh-depth-active main.app-shell {
                 dockEl.classList.toggle('sh-view-hidden', !keepDock);
             }
             if (topOpen.id === 'hub4kPageModal') setDockActive(document.getElementById('dockBtnRemote'));
+            else if (topOpen.id === 'reelsPageModal') setDockActive(document.getElementById('dockBtnReels'));
             else if (topOpen.id === 'downloadsModalOverlay') setDockActive(document.getElementById('dockBtnDownloads'));
-            else if (topOpen.id === 'settingsModalOverlay') setDockActive(document.getElementById('dockBtnQr'));
+            else if (topOpen.id === 'settingsModalOverlay') setDockActive(null);
         } else {
             document.body.removeAttribute('data-sh-subview');
             document.documentElement.classList.remove('sh-depth-active');
@@ -23096,7 +23995,7 @@ html.sh-depth-active main.app-shell {
         closeAllDockViews('settingsModalOverlay');
         const ov = document.getElementById('settingsModalOverlay');
         _markModalOpened(ov, wasSub);
-        setDockActive(document.getElementById('dockBtnQr'));
+        setDockActive(null);
         _syncFullPageView();
         try {
             const resp = await fetch('/api/settings');
@@ -28317,6 +29216,423 @@ if (_v14RenderWrap) {
         }
     };
 }
+
+// ── StreamHub Vertical Reels Engine (Hook-Scene YouTube Trailers) ──
+let _reelsFilter = 'for_you';
+let _reelsItems = [];
+let _reelsActiveIdx = 0;
+let _reelsHookIdxMap = {};
+let _reelsMuted = true;
+let _reelsFitMode = 'fit';
+try {
+    const savedFit = localStorage.getItem('sh_reels_fit_mode');
+    if (savedFit === 'fill' || savedFit === 'fit') _reelsFitMode = savedFit;
+} catch (e) {}
+let _reelsOffset = 0;
+let _reelsHasMore = false;
+let _reelsLoading = false;
+let _reelsObserver = null;
+let _reelsProgTimer = null;
+let _reelsSegStartMs = 0;
+let _reelsReqToken = 0;
+let _reelsLastTapMs = 0;
+let _reelsScrollTimer = null;
+
+function _rlEsc(v) {
+    return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+function _rlSafeUrl(u) {
+    const s = String(u || '').trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+}
+function _rlLikesMap() {
+    try {
+        const obj = JSON.parse(localStorage.getItem('sh_reel_likes') || '{}');
+        return (obj && typeof obj === 'object') ? obj : {};
+    } catch (e) { return {}; }
+}
+function _rlSaveLikesMap(m) {
+    try { localStorage.setItem('sh_reel_likes', JSON.stringify(m || {})); } catch (e) {}
+}
+function _rlIsLiked(id) {
+    return Boolean(id && _rlLikesMap()[id]);
+}
+function _rlMuteSvg(muted) {
+    return muted
+        ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+        : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+}
+function _rlSyncMuteIcons() {
+    const topSvg = document.getElementById('btnReelsTopMute');
+    if (topSvg) topSvg.innerHTML = _rlMuteSvg(_reelsMuted);
+    document.querySelectorAll('.sh-rl-mute-btn').forEach(btn => {
+        btn.classList.toggle('active', !_reelsMuted);
+        const ico = btn.querySelector('.sh-rl-rail-icon');
+        const lbl = btn.querySelector('.sh-rl-rail-lbl');
+        if (ico) ico.innerHTML = _rlMuteSvg(_reelsMuted);
+        if (lbl) lbl.textContent = _reelsMuted ? 'Audio' : 'On';
+    });
+}
+function _rlSendYtCmd(iframe, func, args) {
+    if (!iframe || !iframe.contentWindow) return;
+    try {
+        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*');
+    } catch (e) {}
+}
+function _rlGetActiveIframe() {
+    const slide = document.querySelector(`.sh-rl-slide[data-idx="${_reelsActiveIdx}"]`);
+    return slide ? slide.querySelector('iframe.sh-rl-yt-iframe') : null;
+}
+function _pauseReelsPlayback() {
+    if (_reelsProgTimer) { clearInterval(_reelsProgTimer); _reelsProgTimer = null; }
+    if (_reelsScrollTimer) { clearTimeout(_reelsScrollTimer); _reelsScrollTimer = null; }
+    document.querySelectorAll('.sh-rl-iframe-slot').forEach(slot => { slot.innerHTML = ''; });
+}
+function _rlRenderProgressTick() {
+    const item = _reelsItems[_reelsActiveIdx];
+    if (!item) return;
+    const hIdx = Number(_reelsHookIdxMap[item.id] ?? item.default_hook_idx ?? 0);
+    const hook = (item.hooks && item.hooks[hIdx]) || { start: 15, end: 50, label: 'Best Scene', time_lbl: '0:15' };
+    const segDur = Math.max(8, Number(hook.end || 50) - Number(hook.start || 15));
+    const elapsed = (Date.now() - _reelsSegStartMs) / 1000;
+    const slide = document.querySelector(`.sh-rl-slide[data-idx="${_reelsActiveIdx}"]`);
+    const fill = slide ? slide.querySelector('.sh-rl-prog-fill') : null;
+    if (fill) {
+        const pct = Math.max(0, Math.min(100, (elapsed / segDur) * 100));
+        fill.style.width = pct.toFixed(1) + '%';
+    }
+    if (elapsed >= segDur + 0.6) {
+        _reelsSegStartMs = Date.now();
+        const ifr = _rlGetActiveIframe();
+        if (ifr) _rlSendYtCmd(ifr, 'seekTo', [Number(hook.start || 0), true]);
+    }
+}
+function _rlMountActiveIframe(idx, forceReload) {
+    const modal = document.getElementById('reelsPageModal');
+    if (!modal || !modal.classList.contains('open')) return;
+    const item = _reelsItems[idx];
+    if (!item || !item.youtube_id) return;
+    _reelsActiveIdx = idx;
+    document.querySelectorAll('.sh-rl-iframe-slot').forEach(slot => {
+        const pSlide = slot.closest('.sh-rl-slide');
+        const sIdx = pSlide ? Number(pSlide.dataset.idx) : -1;
+        if (sIdx !== idx) slot.innerHTML = '';
+    });
+    const slide = document.querySelector(`.sh-rl-slide[data-idx="${idx}"]`);
+    if (!slide) return;
+    const slot = slide.querySelector('.sh-rl-iframe-slot');
+    if (!slot) return;
+    const hIdx = Number(_reelsHookIdxMap[item.id] ?? item.default_hook_idx ?? 0);
+    const hook = (item.hooks && item.hooks[hIdx]) || { start: 15, end: 50, label: 'Best Scene', time_lbl: '0:15' };
+    const startSec = Math.max(0, Number(hook.start || 0));
+    const endSec = Math.max(startSec + 8, Number(hook.end || (startSec + 35)));
+    const wantKey = `${item.youtube_id}:${startSec}:${endSec}`;
+    if (!forceReload && slot.dataset.mounted === wantKey && slot.querySelector('iframe')) {
+        return;
+    }
+    const ytSrc = `https://www.youtube.com/embed/${encodeURIComponent(item.youtube_id)}?autoplay=1&mute=${_reelsMuted ? 1 : 0}&playsinline=1&controls=0&enablejsapi=1&rel=0&modestbranding=1&iv_load_policy=3&start=${startSec}&end=${endSec}`;
+    slot.dataset.mounted = wantKey;
+    slot.innerHTML = `<iframe class="sh-rl-yt-iframe" src="${ytSrc}" title="${_rlEsc(item.title)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    _reelsSegStartMs = Date.now();
+    if (_reelsProgTimer) clearInterval(_reelsProgTimer);
+    _reelsProgTimer = setInterval(_rlRenderProgressTick, 250);
+    _rlSyncHookUi(idx, hIdx);
+    _rlSyncMuteIcons();
+    if (idx >= _reelsItems.length - 3 && _reelsHasMore && !_reelsLoading) {
+        _loadReelsBatch(_reelsFilter, _reelsOffset, true);
+    }
+}
+function _rlSyncHookUi(slideIdx, hookIdx) {
+    const item = _reelsItems[slideIdx];
+    const slide = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"]`);
+    if (!item || !slide) return;
+    const hooks = item.hooks || [];
+    const hook = hooks[hookIdx] || hooks[0];
+    if (!hook) return;
+    const badge = slide.querySelector('.sh-rl-hook-badge-txt');
+    if (badge) badge.textContent = `${String(hook.label || 'BEST SCENE').toUpperCase()}  ${hook.time_lbl || '0:00'}`;
+    slide.querySelectorAll('.sh-rl-hook-chip').forEach((chip, ci) => {
+        chip.classList.toggle('active', ci === hookIdx);
+    });
+    slide.querySelectorAll('.sh-rl-prog-tick').forEach((tk, ti) => {
+        tk.classList.toggle('active', ti === hookIdx);
+    });
+    const fill = slide.querySelector('.sh-rl-prog-fill');
+    if (fill) fill.style.width = '0%';
+}
+function selectReelHook(slideIdx, hookIdx, ev) {
+    if (ev) ev.stopPropagation();
+    const item = _reelsItems[slideIdx];
+    if (!item) return;
+    _reelsHookIdxMap[item.id] = hookIdx;
+    _rlSyncHookUi(slideIdx, hookIdx);
+    if (slideIdx === _reelsActiveIdx) {
+        _rlMountActiveIframe(slideIdx, true);
+    }
+}
+function toggleReelsMute() {
+    _reelsMuted = !_reelsMuted;
+    _rlSyncMuteIcons();
+    const ifr = _rlGetActiveIframe();
+    if (ifr) {
+        _rlSendYtCmd(ifr, _reelsMuted ? 'mute' : 'unMute');
+        if (!_reelsMuted) _rlSendYtCmd(ifr, 'setVolume', [100]);
+    }
+    showToast(_reelsMuted ? 'Reels muted' : 'Sound on');
+}
+function toggleReelsFitMode(ev) {
+    if (ev) ev.stopPropagation();
+    _reelsFitMode = (_reelsFitMode === 'fill') ? 'fit' : 'fill';
+    try { localStorage.setItem('sh_reels_fit_mode', _reelsFitMode); } catch (e) {}
+    document.querySelectorAll('.sh-rl-slide').forEach(sl => {
+        sl.classList.toggle('is-fill', _reelsFitMode === 'fill');
+    });
+    document.querySelectorAll('.sh-rl-fit-lbl').forEach(l => {
+        l.textContent = (_reelsFitMode === 'fill') ? 'Fit 16:9' : 'Expand';
+    });
+}
+function toggleReelLike(slideIdx, ev) {
+    if (ev) ev.stopPropagation();
+    const item = _reelsItems[slideIdx];
+    if (!item) return;
+    const likes = _rlLikesMap();
+    const nowLiked = !likes[item.id];
+    if (nowLiked) likes[item.id] = Date.now();
+    else delete likes[item.id];
+    _rlSaveLikesMap(likes);
+    const slide = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"]`);
+    if (slide) {
+        const btn = slide.querySelector('.sh-rl-like-btn');
+        if (btn) btn.classList.toggle('liked', nowLiked);
+        if (nowLiked) {
+            const pop = slide.querySelector('.sh-rl-heart-pop');
+            if (pop) {
+                pop.classList.remove('show');
+                void pop.offsetWidth;
+                pop.classList.add('show');
+            }
+        }
+    }
+}
+function onReelStageTap(slideIdx) {
+    const now = Date.now();
+    if (now - _reelsLastTapMs < 290) {
+        if (!_rlIsLiked(_reelsItems[slideIdx]?.id)) toggleReelLike(slideIdx);
+        else {
+            const pop = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"] .sh-rl-heart-pop`);
+            if (pop) { pop.classList.remove('show'); void pop.offsetWidth; pop.classList.add('show'); }
+        }
+    }
+    _reelsLastTapMs = now;
+}
+function toggleReelFav(slideIdx, ev) {
+    if (ev) ev.stopPropagation();
+    const item = _reelsItems[slideIdx];
+    if (!item) return;
+    toggleFavorite(item, ev);
+    const saved = isFavorited(item);
+    const btn = document.querySelector(`.sh-rl-slide[data-idx="${slideIdx}"] .sh-rl-list-btn`);
+    if (btn) {
+        btn.classList.toggle('active', saved);
+        const lbl = btn.querySelector('.sh-rl-rail-lbl');
+        if (lbl) lbl.textContent = saved ? 'In List' : 'My List';
+        const ico = btn.querySelector('.sh-rl-rail-icon');
+        if (ico) {
+            ico.innerHTML = saved
+                ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+                : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+        }
+    }
+}
+async function shareReelMovie(slideIdx, ev) {
+    if (ev) ev.stopPropagation();
+    const item = _reelsItems[slideIdx];
+    if (!item) return;
+    const shareText = `${cleanDisplayTitle(item.title)} — Watch Trailer & Full Movie on StreamHub`;
+    const shareUrl = `https://youtu.be/${item.youtube_id}`;
+    if (navigator.share) {
+        try { await navigator.share({ title: cleanDisplayTitle(item.title), text: shareText, url: shareUrl }); return; } catch (e) {}
+    }
+    try {
+        await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+        showToast('Trailer link copied');
+    } catch (e) {
+        showToast('Ready to share');
+    }
+}
+function openMovieFromReel(slideIdx, ev) {
+    if (ev) ev.stopPropagation();
+    const item = _reelsItems[slideIdx];
+    if (!item) return;
+    _pauseReelsPlayback();
+    openMovieDetailPage(item);
+}
+function _buildReelSlideHtml(item, idx) {
+    const title = cleanDisplayTitle(item.title || 'Movie Trailer');
+    const thumb = _rlSafeUrl(item.poster || item.thumbnail) || `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/hqdefault.jpg`;
+    const frameThumb = `https://i.ytimg.com/vi/${encodeURIComponent(item.youtube_id)}/hqdefault.jpg`;
+    const metaParts = [];
+    if (item.badges) metaParts.push(item.badges.split(/[•|,]/)[0].trim());
+    else if (item.card_tag) metaParts.push(item.card_tag);
+    if (item.languages) metaParts.push(item.languages);
+    if (item.imdb_rating) metaParts.push(`IMDb ${item.imdb_rating}`);
+    const metaTxt = metaParts.filter(Boolean).slice(0, 3).join('  •  ') || (item.is_series ? 'WEB SERIES  •  TRAILER' : 'HD TRAILER');
+    const hooks = (item.hooks && item.hooks.length) ? item.hooks : [{ label: 'Best Scene', start: 42, end: 80, time_lbl: '0:42', is_best: true }];
+    const activeHookIdx = Number(_reelsHookIdxMap[item.id] ?? item.default_hook_idx ?? 0);
+    const activeHook = hooks[activeHookIdx] || hooks[0];
+    const durBase = Math.max(Number(item.duration_sec || 0), Number(activeHook.end || 120), 120);
+    const liked = _rlIsLiked(item.id);
+    const inList = isFavorited(item);
+    const chipsHtml = hooks.map((hk, hi) => (
+        `<button type="button" class="sh-rl-hook-chip${hi === activeHookIdx ? ' active' : ''}" onclick="selectReelHook(${idx}, ${hi}, event)">` +
+        `<span class="sh-rl-hook-dot-mini"></span>` +
+        `<span class="sh-rl-hook-time">${_rlEsc(hk.time_lbl || '0:00')}</span>` +
+        `<span class="sh-rl-hook-name">${_rlEsc(hk.label || 'Scene')}</span>` +
+        `</button>`
+    )).join('');
+    const ticksHtml = hooks.map((hk, hi) => {
+        const pct = Math.max(4, Math.min(96, Math.round((Number(hk.start || 0) / durBase) * 100)));
+        return `<button type="button" class="sh-rl-prog-tick${hi === activeHookIdx ? ' active' : ''}" style="left:${pct}%;" onclick="selectReelHook(${idx}, ${hi}, event)" aria-label="Jump to ${_rlEsc(hk.label)}"></button>`;
+    }).join('');
+    return (
+        `<section class="sh-rl-slide${_reelsFitMode === 'fill' ? ' is-fill' : ''}" data-idx="${idx}" onclick="onReelStageTap(${idx})">` +
+        `<img class="sh-rl-backdrop" src="${_rlEsc(thumb)}" alt="" loading="lazy" />` +
+        `<div class="sh-rl-stage"><div class="sh-rl-frame">` +
+        `<img class="sh-rl-frame-thumb" src="${_rlEsc(frameThumb)}" alt="${_rlEsc(title)}" loading="lazy" />` +
+        `<div class="sh-rl-iframe-slot"></div>` +
+        `<div class="sh-rl-hook-badge"><span class="sh-rl-hook-dot"></span><span class="sh-rl-hook-badge-txt">${_rlEsc(String(activeHook.label || 'BEST SCENE').toUpperCase())}  ${_rlEsc(activeHook.time_lbl || '0:42')}</span></div>` +
+        `<div class="sh-rl-prog-bar"><div class="sh-rl-prog-fill"></div>${ticksHtml}</div>` +
+        `</div></div>` +
+        `<div class="sh-rl-vignette"></div>` +
+        `<div class="sh-rl-heart-pop"><svg width="86" height="86" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></div>` +
+        `<div class="sh-rl-rail">` +
+        `<button type="button" class="sh-rl-rail-btn sh-rl-like-btn${liked ? ' liked' : ''}" onclick="toggleReelLike(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="sh-rl-rail-lbl">Like</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn sh-rl-list-btn${inList ? ' active' : ''}" onclick="toggleReelFav(${idx}, event)"><span class="sh-rl-rail-icon">${inList ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>'}</span><span class="sh-rl-rail-lbl">${inList ? 'In List' : 'My List'}</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn" onclick="shareReelMovie(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></span><span class="sh-rl-rail-lbl">Share</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn sh-rl-mute-btn${!_reelsMuted ? ' active' : ''}" onclick="toggleReelsMute(); event.stopPropagation();"><span class="sh-rl-rail-icon">${_rlMuteSvg(_reelsMuted)}</span><span class="sh-rl-rail-lbl">${_reelsMuted ? 'Audio' : 'On'}</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn" onclick="toggleReelsFitMode(event)"><span class="sh-rl-rail-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span><span class="sh-rl-rail-lbl sh-rl-fit-lbl">${_reelsFitMode === 'fill' ? 'Fit 16:9' : 'Expand'}</span></button>` +
+        `<button type="button" class="sh-rl-rail-btn" onclick="openMovieFromReel(${idx}, event)"><span class="sh-rl-rail-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><span class="sh-rl-rail-lbl">Info</span></button>` +
+        `</div>` +
+        `<div class="sh-rl-bottom">` +
+        `<span class="sh-rl-meta-pill">${_rlEsc(metaTxt)}</span>` +
+        `<h3 class="sh-rl-title">${_rlEsc(title)}</h3>` +
+        (item.storyline ? `<p class="sh-rl-story">${_rlEsc(item.storyline)}</p>` : '') +
+        `<div class="sh-rl-hooks">${chipsHtml}</div>` +
+        `<div class="sh-rl-cta-row">` +
+        `<button type="button" class="sh-rl-watch-btn" onclick="openMovieFromReel(${idx}, event)"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>Watch Full Movie</button>` +
+        `<button type="button" class="sh-rl-dl-btn" onclick="openMovieFromReel(${idx}, event)" aria-label="Download or Qualities" title="Download & Qualities"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>` +
+        `</div></div></section>`
+    );
+}
+function _rlAttachObserver() {
+    if (_reelsObserver) _reelsObserver.disconnect();
+    const scroller = document.getElementById('reelsFeedScroller');
+    if (!scroller) return;
+    if ('IntersectionObserver' in window) {
+        _reelsObserver = new IntersectionObserver((entries) => {
+            entries.forEach(en => {
+                if (en.isIntersecting && en.intersectionRatio >= 0.65) {
+                    const idx = Number(en.target.dataset.idx);
+                    if (!Number.isNaN(idx) && idx !== _reelsActiveIdx) {
+                        _rlMountActiveIframe(idx, false);
+                    }
+                }
+            });
+        }, { root: scroller, threshold: [0.65] });
+        scroller.querySelectorAll('.sh-rl-slide').forEach(sl => _reelsObserver.observe(sl));
+    }
+    scroller.onscroll = () => {
+        if (_reelsScrollTimer) clearTimeout(_reelsScrollTimer);
+        _reelsScrollTimer = setTimeout(() => {
+            const h = scroller.clientHeight || window.innerHeight || 1;
+            const estIdx = Math.max(0, Math.min(_reelsItems.length - 1, Math.round(scroller.scrollTop / h)));
+            if (estIdx !== _reelsActiveIdx) _rlMountActiveIframe(estIdx, false);
+        }, 120);
+    };
+}
+async function _loadReelsBatch(flt, offset, append) {
+    const scroller = document.getElementById('reelsFeedScroller');
+    if (!scroller) return;
+    const myTok = ++_reelsReqToken;
+    _reelsLoading = true;
+    if (!append) {
+        _pauseReelsPlayback();
+        _reelsItems = [];
+        _reelsOffset = 0;
+        _reelsActiveIdx = 0;
+        scroller.scrollTop = 0;
+        scroller.innerHTML = '<div class="sh-rl-state-box"><div class="sh-rl-spinner"></div><div>Loading best hook scenes…</div></div>';
+    }
+    try {
+        const resp = await fetch(`/api/reels?filter=${encodeURIComponent(flt)}&offset=${offset}&limit=8`, { cache: 'no-store' });
+        const data = await resp.json();
+        if (myTok !== _reelsReqToken) return;
+        const fresh = (data && Array.isArray(data.items)) ? data.items : [];
+        _reelsHasMore = Boolean(data && data.has_more);
+        if (!append) {
+            if (!fresh.length) {
+                scroller.innerHTML = `<div class="sh-rl-state-box"><div>No trailer reels available right now.</div><button type="button" class="sh-rl-filter-pill active" onclick="_loadReelsBatch('${_rlEsc(flt)}', 0, false)">Retry</button></div>`;
+                return;
+            }
+            _reelsItems = fresh;
+            _reelsOffset = fresh.length;
+            scroller.innerHTML = _reelsItems.map((it, i) => _buildReelSlideHtml(it, i)).join('');
+            _rlAttachObserver();
+            _rlMountActiveIframe(0, true);
+        } else if (fresh.length) {
+            const startIdx = _reelsItems.length;
+            const existingIds = new Set(_reelsItems.map(x => x.id));
+            const uniqueFresh = fresh.filter(x => !existingIds.has(x.id));
+            if (uniqueFresh.length) {
+                _reelsItems = _reelsItems.concat(uniqueFresh);
+                scroller.insertAdjacentHTML('beforeend', uniqueFresh.map((it, k) => _buildReelSlideHtml(it, startIdx + k)).join(''));
+                _rlAttachObserver();
+            }
+            _reelsOffset = offset + fresh.length;
+        }
+    } catch (e) {
+        if (myTok !== _reelsReqToken) return;
+        if (!append) {
+            scroller.innerHTML = `<div class="sh-rl-state-box"><div>Could not load reels. Check connection.</div><button type="button" class="sh-rl-filter-pill active" onclick="_loadReelsBatch('${_rlEsc(flt)}', 0, false)">Retry</button></div>`;
+        }
+    } finally {
+        if (myTok === _reelsReqToken) _reelsLoading = false;
+    }
+}
+function selectReelsFilter(flt, btnEl) {
+    _reelsFilter = flt || 'for_you';
+    document.querySelectorAll('#reelsFilterBar .sh-rl-filter-pill').forEach(b => b.classList.toggle('active', b === btnEl));
+    _loadReelsBatch(_reelsFilter, 0, false);
+}
+function openReelsModal() {
+    dismissIntro();
+    const wasSub = document.body.getAttribute('data-sh-subview') === '1';
+    closeAllDockViews('reelsPageModal');
+    const ov = document.getElementById('reelsPageModal');
+    if (!ov) return;
+    _markModalOpened(ov, wasSub);
+    setDockActive(document.getElementById('dockBtnReels'));
+    _syncFullPageView();
+    if (!_reelsItems.length) {
+        _loadReelsBatch(_reelsFilter, 0, false);
+    } else {
+        _rlMountActiveIframe(_reelsActiveIdx, false);
+    }
+}
+function closeReelsModal() {
+    _pauseReelsPlayback();
+    _closeFullPageAnimated('reelsPageModal', () => {
+        _syncFullPageView();
+    });
+}
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) _pauseReelsPlayback();
+});
 </script>
 </body>
 </html>"""
@@ -29557,6 +30873,21 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             pf = qp.get('platform', ['all'])[0]
             fresh = qp.get('fresh', ['0'])[0] == '1'
             self._json(get_ott_releases_feed(platform=pf, force_refresh=fresh))
+            return
+
+        # Vertical Reels / Hook-Scene Trailer Feed API
+        if path == '/api/reels':
+            flt = qp.get('filter', ['for_you'])[0]
+            fresh = qp.get('refresh', ['0'])[0] == '1'
+            try:
+                off = int(qp.get('offset', ['0'])[0] or 0)
+            except Exception:
+                off = 0
+            try:
+                lim = int(qp.get('limit', ['10'])[0] or 10)
+            except Exception:
+                lim = 10
+            self._json(get_reels_feed(filter_key=flt, offset=off, limit=lim, force_refresh=fresh))
             return
 
         # Latest HDHub4u Movies & Web Series API (with pagination & category support)
@@ -32700,6 +34031,8 @@ def _decode_remote_app_config_doc(doc):
     cfg["mrp_1y_inr"] = _int_bound("mrp_1y_inr", 0, 100000, 0)
     cfg["family_3_pct"] = _int_bound("family_3_pct", 100, 500, 150)
     cfg["family_5_pct"] = _int_bound("family_5_pct", 100, 800, 200)
+    rh_raw = str(_rval(flds.get("reel_hooks_json")) or "").strip()[:16000]
+    cfg["reel_hooks_json"] = rh_raw
     cfg["updated_at"] = str(_rval(flds.get("updated_at")) or (doc or {}).get("updateTime") or "").strip()[:64]
     return cfg
 
