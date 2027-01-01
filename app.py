@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "58"
+APP_VERSION = "59"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -13687,7 +13687,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
     border-radius: 0 !important;
     padding: 0 !important;
-    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    overflow-y: auto; overflow-x: hidden !important; max-width: 100vw; box-sizing: border-box;
+    -webkit-overflow-scrolling: touch;
 }
 #movieDetailPageModal .sh-sheet-grabber { display: none !important; }
 #movieDetailPageModal .sh-d14-backdrop {
@@ -13720,6 +13721,7 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
     position: relative; z-index: 3; flex-shrink: 0;
     width: 100%; max-width: 720px; margin: 186px auto 0;
     padding: 0 20px calc(38px + env(safe-area-inset-bottom));
+    box-sizing: border-box; min-width: 0; overflow-x: hidden;
     display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px;
 }
 #movieDetailPageModal .sh-detail-title {
@@ -13830,16 +13832,33 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 #movieDetailPageModal .sh-detail-story.is-clamped { -webkit-line-clamp: 2; }
 #movieDetailPageModal .sh-credits-grid {
     display: grid !important;
-    grid-template-columns: 1fr;
-    gap: 9px;
-    margin-top: 10px;
-    padding-top: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    margin: 12px 0 10px;
+    padding: 12px 0 10px;
     border-top: 1px solid rgba(255,255,255,0.09);
+    border-bottom: 1px solid rgba(255,255,255,0.09);
+}
+#movieDetailPageModal .sh-credits-grid > div {
+    min-width: 0;
+    max-width: 100%;
 }
 #movieDetailPageModal .sh-cast-strip {
     display: flex;
     gap: 11px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
     padding: 6px 2px 6px;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
@@ -13920,7 +13939,8 @@ html[data-theme="netflix"] #vipTierTabs { display: none !important; }
 #movieDetailPageModal #detailSeriesSection,
 #movieDetailPageModal #detailTrailersSection,
 #movieDetailPageModal #detailDetailsSection {
-    width: 100%; text-align: left; margin-top: 2px !important;
+    width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; box-sizing: border-box;
+    text-align: left; margin-top: 2px !important;
 }
 #movieDetailPageModal #detailMoreGrid {
     display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 10px !important;
@@ -17786,16 +17806,6 @@ html.sh-depth-active main.app-shell {
                 <div class="sh-detail-info-card" id="detailInfoCard">
                     <p class="sh-detail-story is-clamped" id="detailPageStory">Loading story and release details...</p>
                     <button type="button" class="sh-story-toggle" id="detailStoryToggle" onclick="toggleDetailStoryExpand()" style="display:none;">more</button>
-                    <div class="sh-credits-grid" id="detailCreditsGrid">
-                        <div>
-                            <div class="sh-cred-lbl" id="detailCastLbl">Full Cast</div>
-                            <div class="sh-cast-strip" id="detailCastText"><span class="sh-cred-val">Loading cast&hellip;</span></div>
-                        </div>
-                        <div id="detailCreatorRow">
-                            <div class="sh-cred-lbl" id="detailCreatorLbl">Director</div>
-                            <div class="sh-cred-val" id="detailCreatorText">&mdash;</div>
-                        </div>
-                    </div>
                 </div>
 
                 <div class="sh-detail-tabs" id="detailTabBar">
@@ -17845,6 +17855,16 @@ html.sh-depth-active main.app-shell {
 
                 <div id="detailDetailsSection" style="display:none;">
                     <div class="sh-d14-meta-story" id="detailMetaStory"></div>
+                    <div class="sh-credits-grid" id="detailCreditsGrid">
+                        <div>
+                            <div class="sh-cred-lbl" id="detailCastLbl">Full Cast</div>
+                            <div class="sh-cast-strip" id="detailCastText"><span class="sh-cred-val">Loading cast&hellip;</span></div>
+                        </div>
+                        <div id="detailCreatorRow">
+                            <div class="sh-cred-lbl" id="detailCreatorLbl">Director</div>
+                            <div class="sh-cred-val" id="detailCreatorText">&mdash;</div>
+                        </div>
+                    </div>
                     <div class="sh-d14-meta-list" id="detailMetaRows"></div>
                 </div>
 
@@ -21061,7 +21081,8 @@ html.sh-depth-active main.app-shell {
         if (cleanVal(meta && meta.genres)) rows.push(['Genre', cleanVal(meta.genres)]);
         if (cleanVal(meta && meta.languages)) rows.push(['Audio', cleanVal(meta.languages)]);
         if (cleanVal(meta && meta.imdb_rating)) rows.push(['IMDb', `★ ${cleanVal(meta.imdb_rating)} / 10`]);
-        if (cleanVal(meta && meta.cast)) rows.push(['Starring', cleanVal(meta.cast)]);
+        const hasVisualCast = Array.isArray(meta && meta.cast_profiles) && meta.cast_profiles.length > 0;
+        if (!hasVisualCast && cleanVal(meta && meta.cast)) rows.push(['Starring', cleanVal(meta.cast)]);
         if (cleanVal(meta && meta.creator)) rows.push([isSerDisplay ? 'Created by' : 'Director', cleanVal(meta.creator)]);
         if (cleanVal(movie && movie.source)) rows.push(['Source', cleanVal(movie.source).toUpperCase()]);
         rowsOut.innerHTML = rows.map(([k, v]) => `<div class="sh-d14-meta-row"><span class="sh-d14-meta-k">${esc(k)}</span><span class="sh-d14-meta-v">${esc(v)}</span></div>`).join('');
@@ -21333,7 +21354,8 @@ html.sh-depth-active main.app-shell {
                 }
             }
             const extraMetaPills = [];
-            if (meta.year) extraMetaPills.push(meta.year);
+            const baseBadgeTxt = `${movie.badges || ''} ${movie.card_tag || ''} ${meta.languages || ''}`;
+            if (meta.year && !baseBadgeTxt.includes(String(meta.year))) extraMetaPills.push(meta.year);
             if (meta.runtime) extraMetaPills.push(meta.runtime);
             if (meta.genres) extraMetaPills.push(String(meta.genres).split(',').slice(0, 2).map(g => g.trim()).join(' • '));
             if (meta.languages) extraMetaPills.push(meta.languages);

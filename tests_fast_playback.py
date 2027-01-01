@@ -6266,6 +6266,11 @@ class ReelsFeedTests(unittest.TestCase):
         self.assertEqual(out["runtime"], "165 min")
         self.assertIn("sh-cast-strip", app.HTML_PAGE)
         self.assertIn("sh-cast-avatar", app.HTML_PAGE)
+        self.assertIn("grid-template-columns: minmax(0, 1fr);", app.HTML_PAGE)
+        self.assertIn("overflow-x: hidden !important;", app.HTML_PAGE)
+        d_idx = app.HTML_PAGE.index('id="detailDetailsSection"')
+        d_end = app.HTML_PAGE.index('id="detailMiniPlayer"', d_idx)
+        self.assertIn('id="detailCreditsGrid"', app.HTML_PAGE[d_idx:d_end])
         self.assertNotIn("#movieDetailPageModal .sh-credits-grid { display: none !important; }", app.HTML_PAGE)
 
     def test_reels_ui_and_dock_layout(self):
