@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "72"
+APP_VERSION = "73"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -9110,7 +9110,7 @@ def resolve_hubcloud(input_url):
                 seen_hc_ids = set()
                 for hb_opt in hb_opts:
                     tgt_hb = normalize_url(hb_opt.get('link', ''))
-                    if not tgt_hb or tgt_hb == cur_hb_norm or 'hblinks.' in tgt_hb.lower():
+                    if not tgt_hb or tgt_hb == cur_hb_norm or 'hblinks.' in tgt_hb.lower() or 'gdflix.cfd' in tgt_hb.lower():
                         continue
                     m_hc_id = re.search(r'hubcloud\.[a-z]+/(?:drive|box)/([a-zA-Z0-9_-]+)', tgt_hb, re.I)
                     if m_hc_id:
@@ -9139,8 +9139,8 @@ def resolve_hubcloud(input_url):
         # Step 0c: LinksHub wrapper -> follow GDFlix / HubCloud / HubDrive target
         if 'linkshub.' in current_url.lower():
             lh_cands = re.findall(r'href=["\'](https?://(?:[a-z0-9-]+\.)?(?:gdflix|hubcloud|hubdrive|hubcdn|hblinks)\.[a-z0-9.-]+/[^"\'\s<>]+)["\']', html, re.I)
-            lh_cands = [u.replace('&amp;', '&') for u in lh_cands if not any(b in u.lower() for b in ('/login', '/privacy', '/terms', '/copyright', 'how-to'))]
-            lh_cands.sort(key=lambda u: 0 if 'gdflix.' in u.lower() else (1 if 'hubcloud.' in u.lower() else 2))
+            lh_cands = [u.replace('&amp;', '&') for u in lh_cands if not any(b in u.lower() for b in ('/login', '/privacy', '/terms', '/copyright', 'how-to', 'gdflix.cfd'))]
+            lh_cands.sort(key=lambda u: 0 if 'hubcloud.' in u.lower() else (1 if 'hubdrive.' in u.lower() else 2))
             for lh_tgt in lh_cands:
                 res_lh = resolve_hubcloud(lh_tgt)
                 if res_lh and res_lh.get('success'):
@@ -9313,13 +9313,17 @@ def resolve_hubcloud(input_url):
                 fut_map = {ex.submit(_probe_spec, spec): idx for idx, spec in enumerate(raw_specs)}
                 r2_futs = {fut for fut, idx in fut_map.items() if raw_specs[idx][0] in ('r2', 'r2_dev')}
                 fast_alt_futs = {fut for fut, idx in fut_map.items() if raw_specs[idx][0] in ('ovh_cdn', 'gofile', 'buzzheavier')}
+                tbox_futs = {fut for fut, idx in fut_map.items() if raw_specs[idx][4] == 'tbox'}
                 pending = set(fut_map.keys())
                 results_by_idx = {}
-                hard_deadline = time.monotonic() + 3.2
+                base_deadline = time.monotonic() + (7.5 if (tbox_futs or fast_alt_futs) else 3.8)
+                hard_deadline = base_deadline
                 grace_deadline = None
                 while pending:
                     now_m = time.monotonic()
-                    deadline = min(hard_deadline, grace_deadline) if grace_deadline is not None else hard_deadline
+                    has_any_alive = any(r and r.get('alive') for r in results_by_idx.values())
+                    cur_hard = hard_deadline if not has_any_alive else min(hard_deadline, now_m + 3.2)
+                    deadline = min(cur_hard, grace_deadline) if grace_deadline is not None else cur_hard
                     rem = deadline - now_m
                     if rem <= 0:
                         break
@@ -35386,18 +35390,27 @@ def _get_hblinks_options_cached(hdhub_link):
                 _HBLINKS_OPTS_CACHE.popitem(last=False)
     return list(hb_opts)
 
+_EPISODE_DEAD_CACHE = OrderedDict()
+
 def _resolve_episode_cached(hdhub_link):
     lnk = str(hdhub_link or '').strip()
     if not lnk:
         return None
     if lnk.startswith('debrid://'):
         return resolve_debrid_virtual_url(lnk)
+    if 'gdflix.cfd' in lnk.lower():
+        return {"success": False, "error": "Dead ad-redirect mirror (gdflix.cfd) skipped."}
     wait_ev = None
+    now = time.time()
     with _EPISODE_CACHE_LOCK:
         hit = _EPISODE_RESOLVE_CACHE.get(lnk)
-        if hit and (time.time() - hit[0]) < 1800:
+        if hit and (now - hit[0]) < 1800:
             _EPISODE_RESOLVE_CACHE.move_to_end(lnk)
             return hit[1]
+        dead_hit = _EPISODE_DEAD_CACHE.get(lnk)
+        if dead_hit and (now - dead_hit[0]) < 90:
+            _EPISODE_DEAD_CACHE.move_to_end(lnk)
+            return dead_hit[1]
         wait_ev = _EPISODE_PREWARM_EVENTS.get(lnk)
     if wait_ev is not None:
         wait_ev.wait(timeout=25)
@@ -35407,11 +35420,16 @@ def _resolve_episode_cached(hdhub_link):
                 _EPISODE_RESOLVE_CACHE.move_to_end(lnk)
                 return hit[1]
     res = resolve_hubcloud(lnk)
-    if res and res.get('success') and res.get('stream_url'):
-        with _EPISODE_CACHE_LOCK:
+    with _EPISODE_CACHE_LOCK:
+        if res and res.get('success') and res.get('stream_url'):
             _EPISODE_RESOLVE_CACHE[lnk] = (time.time(), res)
+            _EPISODE_DEAD_CACHE.pop(lnk, None)
             while len(_EPISODE_RESOLVE_CACHE) > 80:
                 _EPISODE_RESOLVE_CACHE.popitem(last=False)
+        elif res and not res.get('success'):
+            _EPISODE_DEAD_CACHE[lnk] = (time.time(), res)
+            while len(_EPISODE_DEAD_CACHE) > 200:
+                _EPISODE_DEAD_CACHE.popitem(last=False)
     return res
 
 def _prewarm_episode_async(hdhub_link):
@@ -35898,7 +35916,7 @@ def _prepare_play_target(body, srv_port=None):
             err_detail = (details_obj or {}).get('error') or 'No active stream link found for this movie'
             return None, {"success": False, "message": err_detail}
 
-        # Expand each quality/episode candidate with any mirror fallback_links (e.g. HubCloud 404 -> HubDrive)
+        # Expand primary quality links first, then mirror fallbacks; batch-decode greenmotors & deduplicate hubcloud IDs!
         body_fbs = [str(u).strip() for u in (body.get('fallback_links') or []) if str(u or '').strip()]
         ep_fb_by_link = {}
         for sea in ((details_obj or {}).get('seasons') or []):
@@ -35907,22 +35925,47 @@ def _prepare_play_target(body, srv_port=None):
                 efbs = [str(u).strip() for u in (ep_item.get('fallback_links') or []) if str(u or '').strip()]
                 if el and efbs:
                     ep_fb_by_link[el] = efbs
-        expanded_cands = []
-        seen_cands = set()
+        primary_cands = []
+        extra_cands = []
+        seen_raw = set()
         for idx_q, prim_u, q_lbl in cand_links:
+            pu = str(prim_u or '').strip()
+            if pu and pu not in seen_raw:
+                seen_raw.add(pu)
+                primary_cands.append((idx_q, pu, q_lbl))
             extras = []
             if quality_options and 0 <= idx_q < len(quality_options):
                 extras.extend(quality_options[idx_q].get('fallback_links') or [])
-            if prim_u in ep_fb_by_link:
-                extras.extend(ep_fb_by_link[prim_u])
-            if prim_u == hdhub_link and body_fbs:
+            if pu in ep_fb_by_link:
+                extras.extend(ep_fb_by_link[pu])
+            if pu == hdhub_link and body_fbs:
                 extras.extend(body_fbs)
-            for cand_u in [prim_u] + extras:
+            for cand_u in extras:
                 cu = str(cand_u or '').strip()
-                if cu and cu not in seen_cands:
-                    seen_cands.add(cu)
-                    expanded_cands.append((idx_q, cu, q_lbl))
-        cand_links = expanded_cands
+                if cu and cu not in seen_raw:
+                    seen_raw.add(cu)
+                    extra_cands.append((idx_q, cu, q_lbl))
+        ordered_raw = primary_cands + extra_cands
+        gm_urls = [u for _, u, _ in ordered_raw if 'greenmotors.' in u.lower()]
+        gm_decoded_map = _decode_greenmotors_map(gm_urls) if gm_urls else {}
+        expanded_cands = []
+        seen_cands = set()
+        seen_hc_ids_prep = set()
+        for idx_q, cu, q_lbl in ordered_raw:
+            eff_u = gm_decoded_map.get(cu, cu)
+            if not eff_u or 'gdflix.cfd' in eff_u.lower() or eff_u in seen_cands:
+                continue
+            m_hc_p = re.search(r'hubcloud\.[a-z]+/(?:drive|box)/([a-zA-Z0-9_-]+)', eff_u, re.I)
+            if m_hc_p:
+                hc_id = m_hc_p.group(1)
+                if hc_id in seen_hc_ids_prep:
+                    continue
+                seen_hc_ids_prep.add(hc_id)
+            seen_cands.add(eff_u)
+            expanded_cands.append((idx_q, eff_u, q_lbl))
+        cand_links = expanded_cands or [(idx_q, u, q_lbl) for idx_q, u, q_lbl in primary_cands if 'gdflix.cfd' not in u.lower()]
+        if not cand_links:
+            return None, {"success": False, "message": (details_obj or {}).get('error') or 'No active stream link found for this movie'}
 
         def _pick_mirror_for_resolved(r_obj, s_backups):
             m_list = list(r_obj.get('mirrors') or [])
@@ -36000,8 +36043,9 @@ def _prepare_play_target(body, srv_port=None):
             if best_fallback is None or key > best_fallback[0]:
                 best_fallback = (key, r_obj, idx_q_val, c_lnk)
 
-        for idx_q, c_link, _ in cand_links:
-            r_try = _resolve_episode_cached(c_link)
+        # Resolve candidates in parallel waves of 4 with FIRST_COMPLETED early-exit so slow/dead siblings never block a winner!
+        def _eval_cand_result(idx_q, c_link, r_try):
+            nonlocal last_err, is_debrid_stream
             if r_try and r_try.get('success') and r_try.get('is_series') and not r_try.get('stream_url'):
                 pack_eps = []
                 for s_grp in (r_try.get('seasons') or []):
@@ -36023,7 +36067,7 @@ def _prepare_play_target(body, srv_port=None):
             if not (r_try and r_try.get('success') and r_try.get('stream_url')):
                 if r_try and r_try.get('error'):
                     last_err = str(r_try.get('error'))
-                continue
+                return None, c_link
             cand_cm = int(r_try.get('compress_method', 0) or 0)
             cand_sid = str(r_try.get('sid', '') or '')
             cand_backups = []
@@ -36034,13 +36078,10 @@ def _prepare_play_target(body, srv_port=None):
             cand_url, cand_seek, cand_rem_backups = _pick_mirror_for_resolved(r_try, cand_backups)
             if not cand_url:
                 last_err = 'No non-excluded active mirrors remaining for this link'
-                continue
+                return None, c_link
             if r_try.get('is_debrid'):
-                resolved = r_try
-                winning_idx = idx_q
-                hdhub_link = c_link
                 is_debrid_stream = True
-                break
+                return (r_try, idx_q, c_link), c_link
             mirrors_verified_alive = any(
                 bool(m.get('alive')) and str(m.get('url') or '').strip() not in exclude_urls
                 for m in (r_try.get('mirrors') or [])
@@ -36074,7 +36115,7 @@ def _prepare_play_target(body, srv_port=None):
                     if not worker_mid_ok:
                         _record_fallback(1, r_try, idx_q, c_link, 0.0)
                         last_err = 'Server returned 403 / timeout — trying alternate mirror'
-                        continue
+                        return None, c_link
                 else:
                     sess_chk = get_stream_session(
                         cand_url, cand_seek,
@@ -36087,30 +36128,108 @@ def _prepare_play_target(body, srv_port=None):
                     if not sess_chk.head_buf and not sess_chk.total_size:
                         _record_fallback(1, r_try, idx_q, c_link, 0.0)
                         last_err = 'Server returned 403 / timeout — trying alternate mirror'
-                        continue
+                        return None, c_link
             cand_bps_val = float(next((m.get('bps') or 0.0 for m in (r_try.get('mirrors') or []) if str(m.get('url') or '').strip() == cand_url), 0.0) or _get_probe_bps(cand_url) or 0.0)
             if cand_cm == 8 and len(cand_links) > 1:
                 _record_fallback(2, r_try, idx_q, c_link, cand_bps_val)
                 last_err = 'Compressed ZIP stream (unseekable) — trying direct stream'
-                continue
+                return None, c_link
             if r_try.get('is_zip') and '.workers.dev/' in cand_url and (0.0 < cand_bps_val < 350_000.0) and len(cand_links) > 1:
                 _record_fallback(3, r_try, idx_q, c_link, cand_bps_val)
                 last_err = 'Slow TBOX ZIP mirror — trying alternate quality/mirror'
-                continue
+                return None, c_link
             is_gcdn_unseekable = ('googleusercontent.com' in cand_url.lower() and not cand_seek)
             if is_gcdn_unseekable and len(cand_links) > 1:
                 gcdn_bps = cand_bps_val
                 if is_auto_mode or gcdn_bps == 0.0 or gcdn_bps < 400_000.0:
                     _record_fallback(3, r_try, idx_q, c_link, gcdn_bps)
                     last_err = 'Google CDN unseekable/slow — trying seekable mirror'
-                    continue
-            resolved = r_try
-            winning_idx = idx_q
-            hdhub_link = c_link
-            break
+                    return None, c_link
+            return (r_try, idx_q, c_link), c_link
+
+        wave_size = 4
+        max_waves_with_fallback = 2
+        waves_done = 0
+        for w_start in range(0, len(cand_links), wave_size):
+            if resolved:
+                break
+            if waves_done >= max_waves_with_fallback and best_fallback is not None and best_fallback[0][0] >= 2:
+                break
+            wave = cand_links[w_start:w_start + wave_size]
+            if len(wave) == 1:
+                win, _ = _eval_cand_result(wave[0][0], wave[0][1], _resolve_episode_cached(wave[0][1]))
+                if win:
+                    resolved, winning_idx, hdhub_link = win
+                    break
+                waves_done += 1
+                continue
+            w_ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(wave))
+            try:
+                fut_idx = {w_ex.submit(_resolve_episode_cached, cl): pos for pos, (_, cl, _) in enumerate(wave)}
+                pending = set(fut_idx.keys())
+                wave_winners = {}
+                grace_until = None
+                while pending:
+                    rem = None if grace_until is None else max(0.0, grace_until - time.monotonic())
+                    if rem is not None and rem <= 0.0:
+                        break
+                    done, pending = concurrent.futures.wait(pending, timeout=rem, return_when=concurrent.futures.FIRST_COMPLETED)
+                    if not done:
+                        break
+                    for fut in done:
+                        pos = fut_idx[fut]
+                        idx_q_w, c_link_w, _ = wave[pos]
+                        try:
+                            r_try_w = fut.result()
+                        except Exception as exc_w:
+                            r_try_w = {"success": False, "error": str(exc_w)}
+                        win, eff_cl = _eval_cand_result(idx_q_w, c_link_w, r_try_w)
+                        if win:
+                            wave_winners[pos] = win
+                            if pos == 0:
+                                pending = set()
+                                break
+                            if grace_until is None:
+                                grace_until = time.monotonic() + 1.0
+                if wave_winners:
+                    best_pos = min(wave_winners.keys())
+                    resolved, winning_idx, hdhub_link = wave_winners[best_pos]
+                    break
+            finally:
+                w_ex.shutdown(wait=False, cancel_futures=True)
+            waves_done += 1
         if not resolved and best_fallback is not None:
             _, resolved, winning_idx, hdhub_link = best_fallback
         if not resolved:
+            if (
+                allow_4k_cur
+                and not body.get('_cross_src_retry')
+                and not (details_obj and details_obj.get('is_series'))
+                and movie_permalink
+                and not _is_4khdhub_url(movie_permalink)
+                and selected_q_id is None
+            ):
+                try:
+                    raw_t = title_val if (title_val and title_val != 'StreamHub Cinema') else urllib.parse.urlparse(movie_permalink).path.strip('/').replace('-', ' ')
+                    clean_t = _clean_media_search_query(raw_t)
+                    want_norm = re.sub(r'[^a-z0-9]+', ' ', clean_t.lower()).strip()
+                    if want_norm and len(want_norm) >= 2:
+                        alt_hits = search_4khdhub(clean_t, limit=5) or []
+                        for ah in alt_hits:
+                            a_url = str(ah.get('permalink') or '').strip()
+                            a_norm = re.sub(r'[^a-z0-9]+', ' ', str(ah.get('title') or '').lower()).strip()
+                            if a_url and not ah.get('is_series') and (a_norm == want_norm or a_norm.startswith(want_norm + ' ')):
+                                print(f"[PlayPrep] Cross-source fallback HDHub4u -> 4KHDHub: {a_url}")
+                                retry_body = dict(body)
+                                retry_body['movie_permalink'] = a_url
+                                retry_body['hdhub_link'] = ''
+                                retry_body['quality_options'] = []
+                                retry_body['fallback_links'] = []
+                                retry_body['is_4k_cinema'] = True
+                                retry_body['_cross_src_retry'] = True
+                                return _prepare_play_target(retry_body, srv_port=srv_port)
+                except Exception as e_xs:
+                    print(f"[PlayPrep] Cross-source 4KHDHub fallback note: {e_xs}")
             return None, {"success": False, "message": last_err or 'Stream link could not be resolved — please try another title'}
 
         base_off = int(resolved.get('base_offset', 0) or 0)

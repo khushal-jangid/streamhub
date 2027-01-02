@@ -1,15 +1,15 @@
 {
-    "version": "72",
-    "apk_version": "72",
-    "exe_version": "72",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v72/StreamHub.exe",
-    "sha256": "1837dfb09bcf528babb52b9f0e17e385cd4c7eeaeba9dc72ca9549a5c9b2c4de",
-    "size_bytes": 88439006,
+    "version": "73",
+    "apk_version": "73",
+    "exe_version": "73",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v73/StreamHub.exe",
+    "sha256": "5b0880aab619e6461f0407091a6d8177ec492d1107fa779a629d71da64e4a667",
+    "size_bytes": 88442227,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v72/streamhub_app.py",
-    "py_sha256": "8eb44a54b7148f1f1a4b71a838c12ac3b20466c5224dc02f66a9c27b5ca2fdfb",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v73/streamhub_app.py",
+    "py_sha256": "0842e64425bd3ee34c34b9373608f53383e4c7b52a1e878e74259e7b794c93a6",
     "min_apk_version_code": 90,
-    "notes": "Fixed playback & search for Vikram (2022), The Dark Knight (HDHub4u & 4KHDHub), and South movies (RRR, Jailer, Pushpa 2, LEO, Salaar): 4-way parallel chunked DEFLATE ZIP streaming with auto-reconnect + proper MKV HEAD headers, ranked playback fallback (prefers non-ZIP seekable or smallest real-time-playable 720p over 25.5GB 4K TBOX ZIP), wider quality scan (12 candidates), workers.dev 403 quota-rotation retry resilience, HBLInks dedup & label fix, and exact title search ranking."
+    "notes": "Major speed & 4K playback fix (v73): Parallel wave resolution (FIRST_COMPLETED early-exit) + parallel greenmotors batch decoding + hubcloud ID deduplication + 90s negative dead-link cache (Frankenstein 4K: 136s -> ~10-18s), fixed premature 3.2s TBOX abort blocking Avatar/4K movies (7.5s wait when zero alive mirrors yet), skipped dead gdflix.cfd ad-redirects, and added automatic HDHub4u -> 4KHDHub exact-title fallback for dead/403 movies."
 }
