@@ -111,7 +111,7 @@ def write_release_manifest():
     digest = h.hexdigest().lower()
     sz = os.path.getsize(exe_dist)
     repo = getattr(app, "DEFAULT_UPDATE_URL", "") or "khushal-jangid/streamhub"
-    ver = app.APP_VERSION
+    ver = getattr(app, "EXE_VERSION", app.APP_VERSION)
     mf_path = os.path.join(DIST_DIR, "version.json")
     manifest = {}
     if os.path.exists(mf_path):

@@ -1,15 +1,15 @@
 {
     "version": "73",
     "apk_version": "73",
-    "exe_version": "73",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v73/StreamHub.exe",
-    "sha256": "5b0880aab619e6461f0407091a6d8177ec492d1107fa779a629d71da64e4a667",
-    "size_bytes": 88442227,
+    "exe_version": "74",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v74/StreamHub.exe",
+    "sha256": "1ed05399d3907c009ef6521387b200f821e5647f7d45ccd338ea9a095e7322fa",
+    "size_bytes": 88451681,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
     "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v73/streamhub_app.py",
     "py_sha256": "0842e64425bd3ee34c34b9373608f53383e4c7b52a1e878e74259e7b794c93a6",
     "min_apk_version_code": 90,
-    "notes": "Major speed & 4K playback fix (v73): Parallel wave resolution (FIRST_COMPLETED early-exit) + parallel greenmotors batch decoding + hubcloud ID deduplication + 90s negative dead-link cache (Frankenstein 4K: 136s -> ~10-18s), fixed premature 3.2s TBOX abort blocking Avatar/4K movies (7.5s wait when zero alive mirrors yet), skipped dead gdflix.cfd ad-redirects, and added automatic HDHub4u -> 4KHDHub exact-title fallback for dead/403 movies."
+    "notes": "Windows Desktop EXE v74 (Android APK remains v73): Fixed embedded player playback failures (removed crossorigin CORS block, added HLS fatal error recovery, mirror auto-fallback, HEVC/MKV videoWidth watchdog, automatic built-in libVLC fallback & libVLC button + fixed activeBaseOff reference), added animated center loading spinners in both Desktop players (WebView2 & libVLC), and added true VLC-style borderless fullscreen hiding Windows title bar and taskbar."
 }

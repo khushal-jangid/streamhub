@@ -1834,7 +1834,10 @@ class StrictVipLockAndEmailTests(unittest.TestCase):
             raw_app = fp.read()
         if b"\r\n" not in raw_app:
             valid_py_shas.add(hashlib.sha256(raw_app.replace(b"\n", b"\r\n")).hexdigest().lower())
-        self.assertIn(manifest["py_sha256"], valid_py_shas, "dist/version.json py_sha256 does not match app.py")
+        # EXE-only releases keep apk_version/py_download_url pinned to the last Android release,
+        # so py_sha256 must match app.py only when apk_version and exe_version move together.
+        if manifest.get("exe_version") == manifest.get("apk_version"):
+            self.assertIn(manifest["py_sha256"], valid_py_shas, "dist/version.json py_sha256 does not match app.py")
 
         if os.environ.get("SH_CHECK_LOCAL_ARTIFACTS") == "1":
             local_apk = os.path.join(base_dir, "StreamHub.apk")
@@ -4879,7 +4882,7 @@ class ExeUpdaterAndManifestTests(unittest.TestCase):
             self.assertEqual(out["apk_sha256"], "a" * 64)
             self.assertEqual(out["py_sha256"], "b" * 64)
             self.assertEqual(out["min_apk_version_code"], 42)
-            self.assertEqual(out["exe_version"], app.APP_VERSION)
+            self.assertEqual(out["exe_version"], getattr(app, "EXE_VERSION", app.APP_VERSION))
             self.assertEqual(out["sha256"], expected_sha)
             self.assertEqual(out["size_bytes"], len(payload))
             self.assertIn("khushal-jangid/streamhub", out["download_url"])

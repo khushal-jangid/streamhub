@@ -409,6 +409,7 @@ if sys.platform == 'win32':
         pass
 
 APP_VERSION = "73"
+EXE_VERSION = "74"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -7630,6 +7631,7 @@ def get_app_info_payload():
     ota_active = os.path.exists(os.path.join(_APP_DATA_DIR, "ota", "streamhub_app.py"))
     return {
         "version": APP_VERSION,
+        "exe_version": EXE_VERSION,
         "frozen": IS_FROZEN,
         "is_android": apk_ver_code > 0,
         "apk_version_code": apk_ver_code,
@@ -8000,6 +8002,7 @@ def check_app_update():
 
         cur_apk_code = int(info.get("apk_version_code", 0) or 0)
         on_android = cur_apk_code > 0
+        local_ver = EXE_VERSION if (not on_android and IS_FROZEN) else APP_VERSION
         if on_android and apk_ver_manifest:
             latest = apk_ver_manifest
         elif (not on_android) and exe_ver_manifest:
@@ -8008,17 +8011,17 @@ def check_app_update():
             m_dl_tag = re.search(r'/releases/download/v?([^/]+)/', dl_url, re.I)
             if m_dl_tag:
                 dl_tag_ver = _parse_ver_tuple(m_dl_tag.group(1))
-                if dl_tag_ver and dl_tag_ver <= _parse_ver_tuple(APP_VERSION) and dl_tag_ver < _parse_ver_tuple(latest):
+                if dl_tag_ver and dl_tag_ver <= _parse_ver_tuple(local_ver) and dl_tag_ver < _parse_ver_tuple(latest):
                     # Prevent infinite self-overwrite loop when manifest points to an old EXE asset tag
-                    latest = APP_VERSION
+                    latest = local_ver
                     dl_url = ""
         ota_supported = bool(py_dl_url) and on_android and (min_apk_code <= cur_apk_code)
-        avail = bool(latest) and (_parse_ver_tuple(latest) > _parse_ver_tuple(APP_VERSION))
+        avail = bool(latest) and (_parse_ver_tuple(latest) > _parse_ver_tuple(local_ver))
         return {
             **info,
             "success": True,
-            "current_version": APP_VERSION,
-            "latest_version": latest or APP_VERSION,
+            "current_version": local_ver,
+            "latest_version": latest or local_ver,
             "update_available": avail,
             "download_url": dl_url,
             "apk_download_url": apk_dl_url,
@@ -8031,10 +8034,12 @@ def check_app_update():
             "ota_supported": ota_supported,
             "sha256": sha256,
             "notes": notes[:600],
-            "message": f"New update v{latest} available!" if avail else f"StreamHub v{APP_VERSION} is up to date",
+            "message": f"New update v{latest} available!" if avail else f"StreamHub v{local_ver} is up to date",
         }
     except Exception as e:
-        return {**info, "success": False, "current_version": APP_VERSION, "update_available": False, "error": str(e)}
+        on_android_err = int(info.get("apk_version_code", 0) or 0) > 0
+        local_ver_err = EXE_VERSION if (not on_android_err and IS_FROZEN) else APP_VERSION
+        return {**info, "success": False, "current_version": local_ver_err, "update_available": False, "error": str(e)}
 
 def get_update_status():
     with _UPDATE_LOCK:
@@ -31270,13 +31275,37 @@ html.sh-desk-mode #movieDetailPageModal #detailCastText {
     background: rgba(11,15,24,0.95); border: 1px solid rgba(255,255,255,0.18); border-radius: 18px;
     padding: 24px 28px; max-width: 460px; box-shadow: 0 28px 70px rgba(0,0,0,0.85);
 }
+#obsLoader {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 14;
+    display: none; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+    background: rgba(8,11,18,0.84); border: 1px solid rgba(255,255,255,0.14); border-radius: 18px;
+    padding: 24px 32px; min-width: 240px; max-width: 390px; pointer-events: auto;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.82); backdrop-filter: blur(12px);
+}
+#obsLoader.show { display: flex; }
+.obs-spin {
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 4px solid rgba(255,255,255,0.16); border-top-color: #e50914;
+    animation: obsSpin 0.8s linear infinite;
+    box-shadow: 0 0 18px rgba(229,9,20,0.45);
+}
+@keyframes obsSpin { to { transform: rotate(360deg); } }
+#obsLoaderText { font-size: 0.94rem; font-weight: 800; color: #f8fafc; letter-spacing: 0.01em; }
+#obsLoaderSub { font-size: 0.75rem; font-weight: 600; color: #94a3b8; font-variant-numeric: tabular-nums; }
+#obsLoaderVlcBtn { display: none; margin-top: 2px; padding: 6px 14px; font-size: 0.75rem; }
 </style>
 
 <div id="shObsPlayer" role="dialog" aria-label="StreamHub Obsidian Cinema Player">
-  <video id="shObsVideo" autoplay playsinline crossorigin="anonymous" ondblclick="obsToggleFs()">
+  <video id="shObsVideo" autoplay playsinline ondblclick="obsToggleFs()">
     <track id="shObsSubTrack" kind="subtitles" srclang="en" label="StreamHub Sub" default>
   </video>
   <div id="obsOsd"></div>
+  <div id="obsLoader" role="status" aria-live="polite">
+    <div class="obs-spin"></div>
+    <div id="obsLoaderText">Loading stream…</div>
+    <div id="obsLoaderSub">Preparing playback</div>
+    <button type="button" id="obsLoaderVlcBtn" class="shd-btn shd-btn-ghost" onclick="obsOpenInbuiltVlc(false)">&#9654; Play in libVLC (4K MKV)</button>
+  </div>
   <div class="obs-vig-top"></div>
   <div class="obs-vig-bot"></div>
 
@@ -31293,6 +31322,7 @@ html.sh-desk-mode #movieDetailPageModal #detailCastText {
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+      <button type="button" class="obs-chip" id="obsVlcBtn" onclick="obsOpenInbuiltVlc(false)" title="Switch to built-in libVLC (best for 4K/MKV/HEVC/Dual Audio)">&#9654; libVLC</button>
       <button type="button" class="obs-chip" id="obsSyncBtn" onclick="obsSyncNow()">&#8635; Sync</button>
       <button type="button" class="obs-chip" onclick="obsOpenRemote()">Phone Remote</button>
       <button type="button" class="obs-chip" onclick="obsOpenCast()">Cast</button>
@@ -31303,8 +31333,9 @@ html.sh-desk-mode #movieDetailPageModal #detailCastText {
     <b style="font-size:1rem;">Playback Codec / Stream Issue</b>
     <div id="obsErrText" style="font-size:0.82rem;color:#cbd5e1;line-height:1.45;">This MKV codec/mirror could not play directly inside the embedded window.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-      <button type="button" class="shd-btn shd-btn-white" onclick="obsDownloadCurrent()">&#8595; Download Offline</button>
+      <button type="button" class="shd-btn shd-btn-white" onclick="obsOpenInbuiltVlc(false)">&#9654; Play in libVLC (4K)</button>
       <button type="button" class="shd-btn shd-btn-ghost" onclick="obsTogglePop('obsMirrorPop')">Switch Mirror</button>
+      <button type="button" class="shd-btn shd-btn-ghost" onclick="obsDownloadCurrent()">&#8595; Download Offline</button>
       <button type="button" class="shd-btn shd-btn-ghost" onclick="obsOpenExternalVlc()">External VLC</button>
     </div>
   </div>
@@ -31349,7 +31380,7 @@ html.sh-desk-mode #movieDetailPageModal #detailCastText {
         <button type="button" class="obs-chip" id="obsMirrorBtn" onclick="obsTogglePop('obsMirrorPop')">Mirrors</button>
         <button type="button" class="obs-chip" onclick="obsDownloadCurrent()" title="Download Offline">&#8595; Download</button>
         <button type="button" class="obs-ico" onclick="obsTogglePip()" title="Picture in Picture">PiP</button>
-        <button type="button" class="obs-ico" onclick="obsToggleFs()" title="Fullscreen">&#9974;</button>
+        <button type="button" class="obs-ico" id="obsFsBtn" onclick="obsToggleFs()" title="Fullscreen (F)">&#9974;</button>
         <div class="obs-pop" id="obsAudioPop"></div>
         <div class="obs-pop" id="obsSubPop"></div>
         <div class="obs-pop" id="obsMirrorPop"></div>
@@ -31793,6 +31824,131 @@ let _obsRatioIdx = 0;
 let _obsOsdTimer = null;
 let _obsMeta = {};
 let _obsScrubBound = false;
+let _obsLoadGen = 0;
+let _obsLoadWatchTimer = null;
+let _obsLoadStartedAt = 0;
+let _obsTriedMirrors = new Set();
+let _obsMirrorSwitches = 0;
+let _obsVlcTried = false;
+let _obsFirstFrame = false;
+let _obsMetaReadyAt = 0;
+let _obsFailHandled = false;
+let _obsVlcLaunching = false;
+let _obsNativeFs = false;
+
+function _obsSetLoader(show, text, sub, allowVlcBtn) {
+    const el = document.getElementById('obsLoader');
+    if (!el) return;
+    const t = document.getElementById('obsLoaderText');
+    const s = document.getElementById('obsLoaderSub');
+    const b = document.getElementById('obsLoaderVlcBtn');
+    if (show) {
+        if (t && text) t.textContent = text;
+        if (s && sub !== undefined) s.textContent = sub;
+        if (b) b.style.display = allowVlcBtn ? 'inline-flex' : 'none';
+        el.classList.add('show');
+    } else {
+        el.classList.remove('show');
+        if (b) b.style.display = 'none';
+    }
+}
+function _obsStopWatchdog() {
+    if (_obsLoadWatchTimer) { clearInterval(_obsLoadWatchTimer); _obsLoadWatchTimer = null; }
+}
+async function obsOpenInbuiltVlc(isAutoFallback) {
+    if (_obsVlcLaunching) return false;
+    const ov = document.getElementById('shObsPlayer');
+    const v = document.getElementById('shObsVideo');
+    const curSec = Math.floor((v && v.currentTime) || _obsMeta.start_sec || 0);
+    const offlineAbs = (_obsMeta.is_offline && _obsMeta.src && _obsMeta.src.startsWith('/'))
+        ? (window.location.origin + _obsMeta.src) : '';
+    const streamUrl = _obsMeta.is_offline ? (offlineAbs || _obsMeta.rawUrl || _obsMeta.src) : (_obsMeta.rawUrl || activeStreamUrl || _obsMeta.src);
+    if (!streamUrl) { showToast('No playable stream URL', 'err'); return false; }
+    if (isAndroidApp() || isMobileDevice()) {
+        if (typeof launchVlcCurrent === 'function') launchVlcCurrent(false, false);
+        return false;
+    }
+    _obsVlcLaunching = true;
+    _obsVlcTried = true;
+    _obsStopWatchdog();
+    document.getElementById('obsErrCard').style.display = 'none';
+    _obsSetLoader(true, 'Opening built-in libVLC player…', isAutoFallback ? 'MKV/HEVC codec detected — switching seamlessly' : 'Launching hardware-decoded player', false);
+    const statusEl = document.getElementById('obsStatus');
+    if (statusEl) statusEl.textContent = 'Launching built-in libVLC…';
+    try {
+        const subEl = document.getElementById('subTrackSelect');
+        const trkEl = document.getElementById('audioTrackSelect');
+        const payload = {
+            stream_url: streamUrl,
+            seek_url: _obsMeta.is_offline ? '' : (activeSeekUrl || ''),
+            audio_track: parseInt((trkEl && trkEl.value) || '1', 10) || 1,
+            sub_track: (subEl && subEl.value) || 'auto',
+            base_offset: _obsMeta.is_offline ? 0 : (activeBaseOff || 0),
+            sub_size: _obsMeta.is_offline ? null : (typeof activeSubSize !== 'undefined' ? activeSubSize : null),
+            compress_method: _obsMeta.is_offline ? 0 : (activeCompressMethod || 0),
+            sid: _obsMeta.is_offline ? '' : (_obsMeta.sid || activeSid || ''),
+            title: _obsMeta.title || activeTitle || 'StreamHub Cinema',
+            start_time: curSec >= 10 ? curSec : 0,
+            media_key: _obsMeta.media_key || activeMediaKey || _obsMeta.sid || _obsMeta.title || '',
+            parent_key: _obsMeta.parent_key || activeParentKey || '',
+            ep_label: _obsMeta.ep_label || activeEpLabel || '',
+            subtitle_file: (typeof activeSubFilePath !== 'undefined' && activeSubFilePath) ? activeSubFilePath : '',
+            subtitle_key: (typeof activeSubKey !== 'undefined' && activeSubKey) ? activeSubKey : '',
+            next_episode: (typeof getNextEpisodePayload === 'function') ? getNextEpisodePayload() : null,
+        };
+        const res = await fetch('/api/play_inbuilt', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        }).then(r => r.json());
+        if (res && res.success) {
+            if (ov && ov.classList.contains('open')) closeObsidianPlayer(true);
+            showToast(isAutoFallback ? 'Switched to libVLC Player (4K MKV supported)' : 'StreamHub libVLC Player opened!', 'ok');
+            return true;
+        }
+        _obsSetLoader(false);
+        const errText = document.getElementById('obsErrText');
+        if (errText) errText.textContent = (res && (res.message || res.error)) || 'Could not launch built-in libVLC player.';
+        document.getElementById('obsErrCard').style.display = 'flex';
+        if (statusEl) statusEl.textContent = 'libVLC Launch Error';
+        return false;
+    } catch (e) {
+        _obsSetLoader(false);
+        const errText = document.getElementById('obsErrText');
+        if (errText) errText.textContent = 'libVLC launch error: ' + e.message;
+        document.getElementById('obsErrCard').style.display = 'flex';
+        return false;
+    } finally {
+        _obsVlcLaunching = false;
+    }
+}
+function _obsHandlePlaybackFailure(gen, reason) {
+    if (gen !== _obsLoadGen || _obsFailHandled) return;
+    _obsFailHandled = true;
+    _obsStopWatchdog();
+    const pb = (_shDeskSettingsData && _shDeskSettingsData.playback_prefs) || (typeof userSettingsState === 'object' && userSettingsState && userSettingsState.playback_prefs) || {};
+    const allowAutoMirror = pb.auto_switch_mirror !== false;
+    if (!_obsMeta.is_offline && allowAutoMirror && _obsMirrorSwitches < 2 && Array.isArray(activeResolvedMirrors) && activeResolvedMirrors.length > 1) {
+        const nextM = activeResolvedMirrors.find(m => m && m.alive && m.type !== 'zipdisk' && m.url && !_obsTriedMirrors.has(m.url));
+        if (nextM) {
+            _obsMirrorSwitches += 1;
+            _obsSetLoader(true, 'Switching backup mirror…', reason || 'Trying next active mirror', true);
+            const mSrc = nextM.sid ? ('/s/' + nextM.sid + '.mkv') : nextM.url;
+            setTimeout(() => {
+                if (gen === _obsLoadGen) {
+                    openObsidianPlayer({ ..._obsMeta, src: mSrc, rawUrl: nextM.url, sid: nextM.sid || '', _keepMirrorState: true });
+                }
+            }, 180);
+            return;
+        }
+    }
+    if (!_obsMeta.is_offline && !_obsVlcTried && !isAndroidApp() && !isMobileDevice()) {
+        obsOpenInbuiltVlc(true);
+        return;
+    }
+    _obsSetLoader(false);
+    document.getElementById('obsErrText').textContent = (reason || 'Embedded player could not decode this MKV/codec.') + ' Try Play in libVLC, Switch Mirror, Download Offline, or External VLC.';
+    document.getElementById('obsErrCard').style.display = 'flex';
+    document.getElementById('obsStatus').textContent = 'Codec / Stream Error';
+}
 
 function obsFlashOsd(msg) {
     const el = document.getElementById('obsOsd');
@@ -31961,13 +32117,45 @@ async function obsTogglePip() {
         else await v.requestPictureInPicture();
     } catch (e) {}
 }
-function obsToggleFs() {
+function _obsUpdateFsBtn() {
+    const btn = document.getElementById('obsFsBtn');
+    const isFs = _obsNativeFs || Boolean(document.fullscreenElement);
+    if (btn) {
+        btn.innerHTML = isFs ? '&#10530;' : '&#9974;';
+        btn.title = isFs ? 'Exit Fullscreen (Esc / F)' : 'Fullscreen (F)';
+        btn.classList.toggle('on', isFs);
+    }
+}
+async function obsSetFullscreen(enable) {
     const ov = document.getElementById('shObsPlayer');
-    if (!ov) return;
+    const target = Boolean(enable);
+    if (document.documentElement.classList.contains('sh-desk-mode') && !isAndroidApp() && !isMobileDevice()) {
+        try {
+            const res = await fetch('/api/window_action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: target ? 'fullscreen_on' : 'fullscreen_off' }),
+            }).then(r => r.json());
+            if (res && res.success) {
+                _obsNativeFs = Boolean(res.fullscreen);
+                _obsUpdateFsBtn();
+                _obsWake();
+                return true;
+            }
+        } catch (e) {}
+    }
+    if (!ov) return false;
     try {
-        if (document.fullscreenElement) document.exitFullscreen();
-        else ov.requestFullscreen();
+        if (target && !document.fullscreenElement) await ov.requestFullscreen();
+        else if (!target && document.fullscreenElement) await document.exitFullscreen();
     } catch (e) {}
+    _obsUpdateFsBtn();
+    _obsWake();
+    return Boolean(document.fullscreenElement) === target;
+}
+function obsToggleFs() {
+    const next = !(_obsNativeFs || Boolean(document.fullscreenElement));
+    obsSetFullscreen(next).then(() => obsFlashOsd(next ? 'Fullscreen (Esc to exit)' : 'Windowed'));
 }
 function obsOpenRemote() { closeObsidianPlayer(); shDeskOpenSettings('alerts'); }
 function obsOpenCast() { closeObsidianPlayer(); shDeskOpenSettings('alerts'); }
@@ -32038,14 +32226,18 @@ function obsTriggerNext() {
     closeObsidianPlayer();
     if (typeof playNextEpisode === 'function') playNextEpisode();
 }
-function closeObsidianPlayer() {
-    obsSaveProgressNow();
+function closeObsidianPlayer(skipSave) {
+    if (!skipSave) obsSaveProgressNow();
+    _obsLoadGen += 1;
+    _obsStopWatchdog();
+    _obsSetLoader(false);
     const ov = document.getElementById('shObsPlayer');
     const v = document.getElementById('shObsVideo');
     clearTimeout(_obsIdleTimer);
     if (_obsHls) { try { _obsHls.destroy(); } catch (e) {} _obsHls = null; }
     if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
     if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+    if (_obsNativeFs) { obsSetFullscreen(false); }
     if (ov) { ov.classList.remove('open', 'idle'); }
     document.querySelectorAll('#shObsPlayer .obs-pop').forEach(p => p.classList.remove('open'));
     shDeskLoadData(false);
@@ -32055,6 +32247,18 @@ function openObsidianPlayer(opts) {
     const ov = document.getElementById('shObsPlayer');
     const v = document.getElementById('shObsVideo');
     if (!ov || !v) return;
+    _obsLoadGen += 1;
+    const myGen = _obsLoadGen;
+    _obsStopWatchdog();
+    if (!opts._keepMirrorState) {
+        _obsTriedMirrors = new Set();
+        _obsMirrorSwitches = 0;
+        _obsVlcTried = false;
+    }
+    _obsFirstFrame = false;
+    _obsMetaReadyAt = 0;
+    _obsFailHandled = false;
+    _obsLoadStartedAt = Date.now();
     if (_obsHls) { try { _obsHls.destroy(); } catch (e) {} _obsHls = null; }
     _obsNextCancelled = false;
     document.getElementById('obsErrCard').style.display = 'none';
@@ -32076,20 +32280,64 @@ function openObsidianPlayer(opts) {
         start_sec: Number(opts.start_sec !== undefined ? opts.start_sec : (typeof getActiveResumeSec === 'function' ? getActiveResumeSec() : 0)) || 0,
         is_offline: Boolean(opts.is_offline),
     };
+    if (_obsMeta.rawUrl) _obsTriedMirrors.add(_obsMeta.rawUrl);
     document.getElementById('obsTitle').textContent = _obsMeta.title;
     document.getElementById('obsQualPill').textContent = _obsMeta.quality;
     document.getElementById('obsEnginePill').textContent = _obsMeta.is_offline ? 'Offline File' : (isHls ? 'HLS Adaptive' : 'Embedded');
     document.getElementById('obsSyncPill').textContent = _shDeskSyncState.linked ? 'Cloud Synced' : 'Local Save';
     document.getElementById('obsStatus').textContent = 'Loading stream…';
     document.getElementById('obsSkipIntro').style.display = (_obsMeta.ep_label || activeSeriesData) ? 'inline-flex' : 'none';
+    const pbPrefs = (_shDeskSettingsData && _shDeskSettingsData.playback_prefs) || (typeof userSettingsState === 'object' && userSettingsState && userSettingsState.playback_prefs) || {};
+    const prefEng = String(pbPrefs.player_engine || 'auto').toLowerCase();
     const subTr = document.getElementById('shObsSubTrack');
     if (subTr && typeof activeSubFilePath !== 'undefined' && activeSubFilePath) {
         subTr.src = '/api/subtitles/file?path=' + encodeURIComponent(activeSubFilePath);
     }
     ov.classList.add('open');
     ov.classList.remove('idle');
+    _obsSetLoader(true, 'Loading stream…', _obsMeta.is_offline ? 'Opening offline file' : 'Connecting to mirror… 0s', !_obsMeta.is_offline);
+    if (!_obsMeta.is_offline && prefEng === 'vlc' && !isAndroidApp() && !isMobileDevice()) {
+        obsOpenInbuiltVlc(false);
+        return;
+    }
+    const _markFrameReady = () => {
+        if (myGen !== _obsLoadGen) return;
+        if (v.videoWidth > 0 || _obsMeta.is_offline) {
+            _obsFirstFrame = true;
+            _obsSetLoader(false);
+            _obsStopWatchdog();
+        }
+    };
+    _obsLoadWatchTimer = setInterval(() => {
+        if (myGen !== _obsLoadGen || !ov.classList.contains('open')) { _obsStopWatchdog(); return; }
+        const elapsed = Math.floor((Date.now() - _obsLoadStartedAt) / 1000);
+        const subEl = document.getElementById('obsLoaderSub');
+        if (!_obsFirstFrame && subEl) {
+            subEl.textContent = (_obsMeta.is_offline ? 'Opening offline file… ' : 'Connecting & decoding… ') + elapsed + 's';
+        }
+        if (elapsed >= 3) {
+            const vb = document.getElementById('obsLoaderVlcBtn');
+            if (vb && !isAndroidApp() && !isMobileDevice()) vb.style.display = 'inline-flex';
+        }
+        if (!_obsMeta.is_offline && !_obsFirstFrame && _obsMetaReadyAt > 0 && v.videoWidth === 0 && (Date.now() - _obsMetaReadyAt) >= 3500) {
+            _obsHandlePlaybackFailure(myGen, 'Unsupported video codec (HEVC/MKV)');
+        } else if (!_obsMeta.is_offline && !_obsFirstFrame && elapsed >= 10) {
+            _obsHandlePlaybackFailure(myGen, 'Stream timed out inside embedded player');
+        }
+    }, 1000);
     if (isHls && typeof Hls !== 'undefined' && Hls.isSupported() && src.includes('.m3u8')) {
         _obsHls = new Hls({ maxBufferLength: 30, enableWorker: true });
+        _obsHls.on(Hls.Events.ERROR, (ev, data) => {
+            if (myGen !== _obsLoadGen) return;
+            if (data && data.fatal) {
+                if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                    try { _obsHls.recoverMediaError(); return; } catch (e) {}
+                } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                    try { _obsHls.startLoad(); } catch (e) {}
+                }
+                _obsHandlePlaybackFailure(myGen, 'HLS stream failed (' + (data.details || data.type || 'fatal') + ')');
+            }
+        });
         _obsHls.loadSource(src);
         _obsHls.attachMedia(v);
     } else {
@@ -32097,6 +32345,8 @@ function openObsidianPlayer(opts) {
     }
     let resumed = false;
     v.onloadedmetadata = () => {
+        if (myGen !== _obsLoadGen) return;
+        _obsMetaReadyAt = Date.now();
         document.getElementById('obsDur').textContent = _obsFmt(v.duration);
         document.getElementById('obsStatus').textContent = (_obsMeta.is_offline ? 'Offline • ' : 'Embedded Player • ') + (_shDeskSyncState.linked ? 'Cloud Synced' : 'Ready');
         if (!resumed && _obsMeta.start_sec >= 10 && (!v.duration || _obsMeta.start_sec < v.duration - 20)) {
@@ -32104,15 +32354,35 @@ function openObsidianPlayer(opts) {
             try { v.currentTime = _obsMeta.start_sec; showToast('Resumed at ' + _obsFmt(_obsMeta.start_sec), 'ok'); } catch (e) {}
         }
         v.play().catch(() => {});
+        _markFrameReady();
     };
-    v.onplay = () => { document.getElementById('obsPlayBtn').innerHTML = '&#10074;&#10074;'; _obsWake(); };
-    v.onpause = () => { document.getElementById('obsPlayBtn').innerHTML = '&#9654;'; obsSaveProgressNow(); ov.classList.remove('idle'); };
-    v.onwaiting = () => { document.getElementById('obsStatus').textContent = 'Buffering…'; };
-    v.onplaying = () => { document.getElementById('obsStatus').textContent = 'Embedded Player • Playing'; };
+    v.onloadeddata = () => { _markFrameReady(); };
+    v.oncanplay = () => { _markFrameReady(); };
+    v.onplay = () => { if (myGen !== _obsLoadGen) return; document.getElementById('obsPlayBtn').innerHTML = '&#10074;&#10074;'; _obsWake(); };
+    v.onpause = () => { if (myGen !== _obsLoadGen) return; document.getElementById('obsPlayBtn').innerHTML = '&#9654;'; _obsSetLoader(false); obsSaveProgressNow(); ov.classList.remove('idle'); };
+    v.onwaiting = () => { if (myGen !== _obsLoadGen || v.paused) return; document.getElementById('obsStatus').textContent = 'Buffering…'; _obsSetLoader(true, 'Buffering…', 'Fetching video data', !_obsMeta.is_offline); };
+    v.onstalled = () => { if (myGen !== _obsLoadGen || v.paused) return; document.getElementById('obsStatus').textContent = 'Buffering…'; _obsSetLoader(true, 'Buffering…', 'Slow mirror response', !_obsMeta.is_offline); };
+    v.onseeking = () => { if (myGen !== _obsLoadGen) return; _obsSetLoader(true, 'Seeking…', _obsFmt(v.currentTime || 0), false); };
+    v.onseeked = () => { if (myGen !== _obsLoadGen) return; _markFrameReady(); if (_obsFirstFrame || v.readyState >= 2) _obsSetLoader(false); };
+    v.onplaying = () => {
+        if (myGen !== _obsLoadGen) return;
+        document.getElementById('obsStatus').textContent = 'Embedded Player • Playing';
+        _markFrameReady();
+        if (v.videoWidth === 0 && !_obsMeta.is_offline && _obsMetaReadyAt === 0) _obsMetaReadyAt = Date.now();
+    };
+    v.onended = () => {
+        if (myGen !== _obsLoadGen) return;
+        _obsSetLoader(false);
+        if (typeof getNextEpisodePayload === 'function' && getNextEpisodePayload() && !_obsNextCancelled) {
+            document.getElementById('obsNextText').textContent = 'Up Next';
+            document.getElementById('obsNextBanner').style.display = 'flex';
+        }
+    };
     v.onerror = () => {
-        document.getElementById('obsErrText').textContent = 'Embedded player could not decode this MKV/codec. Try switching mirror, downloading offline, or External VLC.';
-        document.getElementById('obsErrCard').style.display = 'flex';
-        document.getElementById('obsStatus').textContent = 'Codec / Stream Error';
+        if (myGen !== _obsLoadGen) return;
+        const code = (v.error && v.error.code) || 0;
+        const msg = code === 4 ? 'MKV/codec not supported by embedded WebView2' : (code === 3 ? 'Video decode failed in embedded player' : 'Stream failed to load in embedded player');
+        _obsHandlePlaybackFailure(myGen, msg);
     };
     v.ontimeupdate = () => {
         const cur = v.currentTime || 0, dur = isFinite(v.duration) ? v.duration : 0;
@@ -32165,7 +32435,10 @@ function openObsidianPlayer(opts) {
             else if (e.key.toLowerCase() === 'v') { const on = v.textTracks && v.textTracks[0] && v.textTracks[0].mode === 'showing'; obsSetSubMode(on ? 'disabled' : 'showing'); obsFlashOsd('Subtitles ' + (on ? 'OFF' : 'ON')); }
             else if (e.key.toLowerCase() === 'm') { obsToggleMute(); obsFlashOsd(v.muted ? 'Muted' : 'Unmuted'); }
             else if (e.key.toLowerCase() === 'f') { obsToggleFs(); }
-            else if (e.key === 'Escape' && !document.fullscreenElement) closeObsidianPlayer();
+            else if (e.key === 'Escape') {
+                if (_obsNativeFs || document.fullscreenElement) obsSetFullscreen(false);
+                else closeObsidianPlayer();
+            }
         });
     }
     _obsWake();
@@ -32267,7 +32540,7 @@ function shDeskRenderSettingsTab(tab) {
             `<div class="shd-scard"><div class="shd-scard-h">Quick Maintenance</div>` +
               `<div class="shd-srow"><div><b>Sync Phone &#8596; PC Watch Progress</b><small>${curSync.linked ? `Active (${_shdEsc(curSync.display_id)})` : 'Link VIP Key or Sync ID + PIN'}</small></div><button class="shd-btn shd-btn-white" onclick="shDeskSyncNow(true)">Sync Now</button></div>` +
               `<div class="shd-srow"><div><b>Clear Temporary Cache</b><small>Ring cache &amp; poster thumbnails (${cacheSz})</small></div><button class="shd-btn shd-btn-ghost" onclick="fetch('/api/diagnostics/clear_cache',{method:'POST'}).then(()=>{showToast('Cache cleared','ok');shDeskLoadTabData('overview');})">Clear Now</button></div>` +
-              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v71</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
+              `<div class="shd-srow"><div><b>Check for Updates</b><small>Current version: StreamHub Desktop v${_shdEsc((_shDeskUpdate && _shDeskUpdate.current_version) || '74')}</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Check Updates</button></div>` +
               `<div class="shd-srow"><div><b>Support &amp; Report Issue</b><small>Telegram @stramhub &bull; streamhub842@gmail.com</small></div><button class="shd-btn shd-btn-ghost" onclick="shDeskOpenSettings('doctor')">Diagnostics</button></div>` +
             `</div>`;
     } else if (tab === 'playback') {
@@ -32411,7 +32684,7 @@ function shDeskRenderSettingsTab(tab) {
                 (_shDeskSpeedMsg ? `<div style="font-size:0.76rem;color:#7dd3fc;">Speed Test: ${_shdEsc(_shDeskSpeedMsg)}</div>` : '') +
               `</div>` +
               `<div class="shd-scard"><div class="shd-scard-h">Desktop Updates</div>` +
-                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v71</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
+                `<div style="padding:14px;border-radius:12px;background:#0d1018;border:1px solid rgba(34,197,94,0.28);"><span class="shd-pill green">${upd.update_available?'UPDATE AVAILABLE':'UP TO DATE'}</span><div style="font-size:1.3rem;font-weight:900;margin-top:8px;">StreamHub Desktop v${_shdEsc(upd.current_version || '74')}</div><small style="color:#94a3b8;">${upd.latest_version ? 'Latest: v' + _shdEsc(upd.latest_version) : 'SHA-256 verified Windows build'}</small></div>` +
                 `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="shd-btn shd-btn-white" onclick="shDeskLoadTabData('doctor')">Check Updates</button>${upd.update_available ? `<button class="shd-btn shd-btn-blue" onclick="shDeskStartUpdate()">Install Update</button>` : ''}</div>` +
                 (_shDeskUpdProg ? `<div style="margin-top:6px;"><div style="font-size:0.75rem;color:#93c5fd;margin-bottom:5px;">${_shdEsc(_shDeskUpdProg.message || _shDeskUpdProg.state || 'Updating…')} (${Math.round(Number(_shDeskUpdProg.progress || _shDeskUpdProg.pct || 0))}%)</div><div class="shd-prog"><i style="width:${Math.min(100, Math.round(Number(_shDeskUpdProg.progress || _shDeskUpdProg.pct || 0)))}%"></i></div></div>` : '') +
                 `<div style="font-size:0.75rem;color:#94a3b8;">Support: streamhub842@gmail.com &bull; Telegram @stramhub</div>` +
@@ -41381,6 +41654,64 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
     video_frame = tk.Frame(root, bg="#000000")
     video_frame.pack(fill="both", expand=True)
 
+    # Center loading spinner overlay (visible while libVLC initializes, connects, or buffers)
+    loader_box = tk.Frame(video_frame, bg="#0b0f18", padx=28, pady=22, highlightbackground="#2a3245", highlightthickness=1)
+    loader_cv = tk.Canvas(loader_box, width=54, height=54, bg="#0b0f18", highlightthickness=0)
+    loader_cv.pack(pady=(0, 8))
+    loader_cv.create_oval(7, 7, 47, 47, outline="#262d3f", width=4)
+    loader_arc = loader_cv.create_arc(7, 7, 47, 47, start=90, extent=95, style="arc", outline="#e50914", width=4)
+    loader_lbl = tk.Label(loader_box, text="Loading stream…", bg="#0b0f18", fg="#f8fafc", font=("Segoe UI", 10, "bold"))
+    loader_lbl.pack()
+    loader_sub = tk.Label(loader_box, text="Initializing Cinema Engine…", bg="#0b0f18", fg="#94a3b8", font=("Segoe UI", 8, "bold"))
+    loader_sub.pack(pady=(3, 0))
+    loader_state = {"shown": False, "angle": 90, "since": time.time(), "after_id": None}
+
+    def _animate_loader():
+        loader_state["after_id"] = None
+        if player_state["closed"] or not loader_state["shown"]:
+            return
+        loader_state["angle"] = (loader_state["angle"] - 22) % 360
+        try:
+            loader_cv.itemconfigure(loader_arc, start=loader_state["angle"])
+            el = max(0, int(time.time() - loader_state["since"]))
+            loader_sub_cur = str(loader_sub.cget("text") or "")
+            if "error" not in loader_sub_cur.lower() and "paused" not in loader_sub_cur.lower():
+                if not vlc["ready"]:
+                    loader_sub.config(text=f"Initializing Cinema Engine… {el}s")
+                elif "buffering" in loader_lbl.cget("text").lower() or "loading" in loader_lbl.cget("text").lower() or "seeking" in loader_lbl.cget("text").lower():
+                    loader_sub.config(text=f"Connecting & decoding… {el}s")
+            loader_state["after_id"] = root.after(60, _animate_loader)
+        except Exception:
+            pass
+
+    def _set_center_loader(show, text=None, sub=None):
+        if show:
+            if text is not None:
+                loader_lbl.config(text=text)
+            if sub is not None:
+                loader_sub.config(text=sub)
+            if not loader_state["shown"]:
+                loader_state["shown"] = True
+                loader_state["since"] = time.time()
+                loader_box.place(relx=0.5, rely=0.5, anchor="center")
+                loader_box.lift()
+                if not loader_state["after_id"]:
+                    loader_state["after_id"] = root.after(60, _animate_loader)
+        else:
+            if loader_state["shown"]:
+                loader_state["shown"] = False
+                if loader_state["after_id"]:
+                    try:
+                        root.after_cancel(loader_state["after_id"])
+                    except Exception:
+                        pass
+                    loader_state["after_id"] = None
+                loader_box.place_forget()
+
+    loader_box.place(relx=0.5, rely=0.5, anchor="center")
+    loader_state["shown"] = True
+    loader_state["after_id"] = root.after(60, _animate_loader)
+
     hud_bar = tk.Frame(root, bg=_obs_bg, padx=20, pady=10)
     hud_bar.pack(fill="x", side="bottom")
 
@@ -42255,6 +42586,12 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
                     root.after_cancel(aid)
                 except Exception:
                     pass
+        if loader_state.get("after_id"):
+            try:
+                root.after_cancel(loader_state["after_id"])
+            except Exception:
+                pass
+            loader_state["after_id"] = None
 
         lib_r = vlc.get("lib")
         mp_r = vlc.get("mp")
@@ -42488,12 +42825,14 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
         try:
             if vlc["init_err"]:
                 state_lbl.config(text=f"Player engine error: {vlc['init_err'][:80]}", fg="#fca5a5")
+                _set_center_loader(True, "Player Engine Error", vlc["init_err"][:70])
                 player_state["tick_after_id"] = root.after(300, _tick)
                 return
 
             lib_r, mp_r = _active_vlc()
             if not lib_r or not mp_r:
                 state_lbl.config(text="Connecting & Buffering stream..." if vlc["ready"] else "Initializing Cinema Engine...", fg="#fbbf24")
+                _set_center_loader(True, "Loading stream…", "Connecting to mirror…" if vlc["ready"] else None)
                 if not player_state["closed"]:
                     player_state["tick_after_id"] = root.after(120, _tick)
                 return
@@ -42527,11 +42866,13 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
                             lib_r.libvlc_media_player_set_equalizer(mp_r, night_eq)
 
                 if cur > 0 and not player_state["hls_seeking"]:
+                    _set_center_loader(False)
                     if not player_state["is_hls"] and not player_state["cfg_seekable"]:
                         state_lbl.config(text="Playing Sequential (Google CDN — Select ⚡ HLS/R2 for Seek)", fg="#fbbf24")
                     else:
                         state_lbl.config(text="Playing (0% Quality Loss • Seekbar Active)", fg="#6ee7b7")
                 else:
+                    _set_center_loader(True, "Seeking…" if player_state["hls_seeking"] else "Buffering stream…", None)
                     state_lbl.config(text="Buffering stream...", fg="#fbbf24")
                 if not player_state["audio_map"]:
                     a_list = _read_desc(lib_r.libvlc_audio_get_track_description)
@@ -42595,10 +42936,13 @@ def _run_inbuilt_player(cfg_override=None, headless_test=False, stop_cb_holder=N
                 if time.time() - player_state["last_prog_ts"] >= 5.0:
                     _report_progress()
             elif st == 4:
+                _set_center_loader(False)
                 state_lbl.config(text="Paused", fg="#fde68a")
             elif st == 7:
+                _set_center_loader(True, "Playback Error", "Try switching mirror or External VLC")
                 state_lbl.config(text="Stream error — try switching mirror or External VLC", fg="#fca5a5")
             else:
+                _set_center_loader(True, "Buffering stream…" if st == 2 else "Loading stream…", None)
                 state_lbl.config(text="Connecting & Buffering stream...", fg="#fbbf24")
 
             # Binge Auto-Next Episode Countdown near end of episode
@@ -43149,11 +43493,70 @@ def _focus_desktop_window():
         except Exception:
             pass
 
+_WINDOW_FULLSCREEN = False
+_WINDOW_WAS_MAXIMIZED = False
+
+def _apply_win32_fullscreen_bounds(hwnd):
+    if sys.platform != 'win32' or not hwnd:
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _RECT(ctypes.Structure):
+            _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG), ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+
+        class _MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", _RECT), ("rcWork", _RECT), ("dwFlags", wintypes.DWORD)]
+
+        u32 = ctypes.windll.user32
+        mon = u32.MonitorFromWindow(ctypes.c_void_p(hwnd), 2)
+        if not mon:
+            return
+        mi = _MONITORINFO()
+        mi.cbSize = ctypes.sizeof(_MONITORINFO)
+        if u32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+            x = int(mi.rcMonitor.left)
+            y = int(mi.rcMonitor.top)
+            w = int(mi.rcMonitor.right - mi.rcMonitor.left)
+            h = int(mi.rcMonitor.bottom - mi.rcMonitor.top)
+            # SWP_FRAMECHANGED | SWP_SHOWWINDOW — covers Windows 11 taskbar even when previously maximized
+            u32.SetWindowPos(ctypes.c_void_p(hwnd), ctypes.c_void_p(0), x, y, w, h, 0x0020 | 0x0040)
+    except Exception:
+        pass
+
 def _apply_window_action(action):
+    global _WINDOW_FULLSCREEN, _WINDOW_WAS_MAXIMIZED
     win = _WINDOW_REF
     hwnd = int(_WINDOW_HWND or 0)
     if win is None and not hwnd:
         return {"success": False, "error": "Desktop window inactive"}
+    if action in ('fullscreen_on', 'fullscreen_off', 'fullscreen_toggle'):
+        want_fs = (not _WINDOW_FULLSCREEN) if action == 'fullscreen_toggle' else (action == 'fullscreen_on')
+        if want_fs == _WINDOW_FULLSCREEN:
+            return {"success": True, "action": action, "fullscreen": _WINDOW_FULLSCREEN, "hwnd": hwnd}
+        try:
+            if win is not None and hasattr(win, 'toggle_fullscreen'):
+                if want_fs and sys.platform == 'win32' and hwnd:
+                    try:
+                        import ctypes
+                        _WINDOW_WAS_MAXIMIZED = bool(ctypes.windll.user32.IsZoomed(ctypes.c_void_p(hwnd)))
+                    except Exception:
+                        _WINDOW_WAS_MAXIMIZED = False
+                win.toggle_fullscreen()
+                _WINDOW_FULLSCREEN = want_fs
+                if want_fs:
+                    _apply_win32_fullscreen_bounds(hwnd)
+                elif _WINDOW_WAS_MAXIMIZED:
+                    _WINDOW_WAS_MAXIMIZED = False
+                    try:
+                        win.maximize()
+                    except Exception:
+                        pass
+                return {"success": True, "action": action, "fullscreen": _WINDOW_FULLSCREEN, "hwnd": hwnd}
+            return {"success": False, "error": "Fullscreen toggle unsupported in current window"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
     if action == 'minimize':
         try:
             if win is not None:
