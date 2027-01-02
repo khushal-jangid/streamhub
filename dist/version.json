@@ -1,15 +1,15 @@
 {
-    "version": "71",
-    "apk_version": "71",
-    "exe_version": "71",
-    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v71/StreamHub.exe",
-    "sha256": "318a846f46fef290ef3bbd2b93db10dd9684155bcece29b7b620d5b30d8936e2",
-    "size_bytes": 88432930,
+    "version": "72",
+    "apk_version": "72",
+    "exe_version": "72",
+    "download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v72/StreamHub.exe",
+    "sha256": "1837dfb09bcf528babb52b9f0e17e385cd4c7eeaeba9dc72ca9549a5c9b2c4de",
+    "size_bytes": 88439006,
     "apk_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v44/StreamHub.apk",
     "apk_sha256": "0d1b538b7c6834a914f893a1ba8a5ae0c32eb84616172a58f36f88004d03ad61",
     "apk_size_bytes": 41541695,
-    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v71/streamhub_app.py",
-    "py_sha256": "28f2d7a4c7be07d91cff5ad43cc705914c93db0acb37d75c5717551f22783339",
+    "py_download_url": "https://github.com/khushal-jangid/streamhub/releases/download/v72/streamhub_app.py",
+    "py_sha256": "8eb44a54b7148f1f1a4b71a838c12ac3b20466c5224dc02f66a9c27b5ca2fdfb",
     "min_apk_version_code": 90,
-    "notes": "Locked out ALL remaining legacy mobile overlays on Windows Desktop (#updateModalOverlay, #startupUpdateModal, #supportPageModal, #issueReportModal, #hub4kPageModal, #inlineWebPlayerModal) and moved live Update downloader right inside Desktop Doctor & Updates tab (Phone/Android OTA code preserved)."
+    "notes": "Fixed playback & search for Vikram (2022), The Dark Knight (HDHub4u & 4KHDHub), and South movies (RRR, Jailer, Pushpa 2, LEO, Salaar): 4-way parallel chunked DEFLATE ZIP streaming with auto-reconnect + proper MKV HEAD headers, ranked playback fallback (prefers non-ZIP seekable or smallest real-time-playable 720p over 25.5GB 4K TBOX ZIP), wider quality scan (12 candidates), workers.dev 403 quota-rotation retry resilience, HBLInks dedup & label fix, and exact title search ranking."
 }

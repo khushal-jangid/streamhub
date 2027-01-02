@@ -408,7 +408,7 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-APP_VERSION = "71"
+APP_VERSION = "72"
 DEFAULT_UPDATE_URL = "khushal-jangid/streamhub"
 STREAMHUB_UPDATE_URL = os.environ.get("STREAMHUB_UPDATE_URL", "").strip()
 _ENV_DATA_DIR = os.environ.get("STREAMHUB_DATA_DIR", "").strip()
@@ -1128,6 +1128,9 @@ def open_upstream_range(url, range_hdr=None, referer=None, hedges=(3, 6, 8), tim
                 return state['winner']
             last_err = state['err'] or RuntimeError('Workers.dev retry failed')
             if state['perm_errs'] == n:
+                err_code = getattr(last_err, 'code', 0) if isinstance(last_err, urllib.error.HTTPError) else 0
+                if err_code == 403 and n <= 3 and _is_perm_quota_403_error(last_err):
+                    continue
                 break
     raise last_err
 
@@ -1282,7 +1285,8 @@ def check_link_alive(url, referer=None):
                     return True
             except urllib.error.HTTPError as he:
                 if _is_perm_quota_403_error(he):
-                    _mark_perm_dead_worker(safe_url)
+                    ttl_dead = 45.0 if he.code == 403 else 180.0
+                    _mark_perm_dead_worker(safe_url, ttl=ttl_dead)
                 return False
             except Exception:
                 return False
@@ -5678,6 +5682,28 @@ def check_ott_new_releases_json(data_dir="", platforms_csv="netflix,prime,hotsta
     except Exception as e:
         return json.dumps({"success": False, "error": str(e), "new_items": []})
 
+def _title_search_rank(query, item):
+    """Ranks exact/prefix post_title matches above actor/cast-only hits (e.g. 'Vikram' -> Vikram 2022)."""
+    q_norm = re.sub(r'[^a-z0-9]+', ' ', (query or '').lower()).strip()
+    q_toks = [t for t in q_norm.split() if t not in ('the', 'a', 'an')]
+    raw_t = str((item or {}).get('title') or '')
+    head_t = re.split(r'\s*(?:\(\s*(?:19|20)\d{2}\s*\)|\b(?:web-dl|webrip|bluray|hdrip|ds4k|hindi|dual|uncut|season|s\d{1,2})\b|\|)', raw_t, maxsplit=1, flags=re.I)[0]
+    t_norm = re.sub(r'[^a-z0-9]+', ' ', head_t.lower()).strip()
+    t_core = ' '.join(t for t in t_norm.split() if t not in ('the', 'a', 'an'))
+    if not q_norm:
+        return (0, 0, 0)
+    if t_norm == q_norm or (q_toks and t_core == ' '.join(q_toks)):
+        return (5, 1, len(raw_t))
+    if t_norm.startswith(q_norm + ' ') or (q_toks and t_core.startswith(' '.join(q_toks) + ' ')):
+        return (4, 1, -len(t_norm))
+    if q_toks and all(tok in t_norm.split() for tok in q_toks):
+        return (3, 1, -len(t_norm))
+    if q_toks and all(tok in t_norm for tok in q_toks):
+        return (2, 1, -len(t_norm))
+    if q_toks and any(tok in t_norm.split() for tok in q_toks):
+        return (1, sum(1 for tok in q_toks if tok in t_norm.split()), -len(t_norm))
+    return (0, 0, 0)
+
 def search_hdhub4u(query, page=1, limit=24):
     """Searches all HDHub4u movies & web series via Pingora live index and filters out dead/no-link posts."""
     q = (query or '').strip()
@@ -5686,8 +5712,37 @@ def search_hdhub4u(query, page=1, limit=24):
         items = get_latest_hdhub4u_movies(page=page, filter_links=True)
         return items[:lim] if lim < len(items) else items
     try:
-        fetch_lim = min(48, max(lim + 10, int(lim * 1.5)))
+        fetch_lim = min(48, max(32, lim + 10, int(lim * 1.5)))
         raw_hits = _pingora_query(q, page=page, limit=fetch_lim)
+        # Fallback when users include franchise prefix absent from movie title (e.g. 'Batman Dark Knight' -> 'Dark Knight')
+        q_words = q.split()
+        if int(page or 1) == 1 and len(q_words) >= 2:
+            lead = re.sub(r'[^a-z0-9]', '', q_words[0].lower())
+            if lead in ('batman', 'superman', 'spiderman', 'ironman', 'avengers', 'joker', 'marvel', 'dc'):
+                has_full_title = any(_title_search_rank(q, it)[0] >= 3 for it in raw_hits)
+                if not has_full_title:
+                    alt_q = ' '.join(q_words[1:]).strip()
+                    if alt_q:
+                        try:
+                            alt_hits = _pingora_query(alt_q, page=1, limit=16)
+                            raw_hits = _merge_card_lists(alt_hits, raw_hits)
+                        except Exception:
+                            pass
+            # Also try exact quoted-style title lookup when short single word returns actor matches first
+        if int(page or 1) == 1 and len(q_words) == 1 and len(q) >= 3:
+            has_exact = any(_title_search_rank(q, it)[0] >= 4 for it in raw_hits)
+            if not has_exact:
+                for yr_suffix in ('2022', '2023', '2024', '2025', '2026'):
+                    try:
+                        extra_hits = _pingora_query(f"{q} {yr_suffix}", page=1, limit=6)
+                        matched_exact = [it for it in extra_hits if _title_search_rank(q, it)[0] >= 4]
+                        if matched_exact:
+                            raw_hits = _merge_card_lists(matched_exact, raw_hits)
+                            break
+                    except Exception:
+                        continue
+        # Stable sort boosting exact/prefix title matches above cast-only matches
+        raw_hits = sorted(raw_hits, key=lambda it: _title_search_rank(q, it), reverse=True)
         valid_hits = _filter_playable_items(raw_hits)
         return valid_hits[:lim]
     except Exception as e:
@@ -8773,7 +8828,16 @@ def _extract_hblinks_options(html):
                 continue
             seen.add(href)
             host_bonus = 6 if 'hubcloud' in lh else (4 if 'hubdrive' in lh else (2 if 'hubcdn' in lh else 0))
-            ctx_left = _clean_tag_text(scope[max(0, am.start() - 180):am.start()]).rstrip(' |\t\r\n:-–—•')
+            raw_left = scope[max(0, am.start() - 180):am.start()]
+            # Drop any truncated HTML tag or dangling attribute fragment (prevents 'x0" target="_blank">' junk labels)
+            gt_pos = raw_left.find('>')
+            lt_pos = raw_left.find('<')
+            if gt_pos != -1 and (lt_pos == -1 or gt_pos < lt_pos):
+                raw_left = raw_left[gt_pos + 1:]
+            raw_left = re.sub(r'<[^>]*>', ' ', raw_left)
+            raw_left = re.sub(r'<[^>]*$', '', raw_left)
+            raw_left = re.sub(r'["\']\s*[a-zA-Z_:][\w:.-]*\s*=\s*["\'][^<]*$', '', raw_left)
+            ctx_left = _clean_tag_text(raw_left).rstrip(' |\t\r\n:-–—•')
             ctx_tail = re.split(r'[\n\r|]+', ctx_left)[-1].strip() if ctx_left else ''
             lbl = atxt or ctx_tail or 'HD Stream'
             if lbl.lower() in ('download', 'direct link', 'click here', 'hubcloud', 'hubdrive', 'hubcdn', 'gdflix', 'filepress') and ctx_tail and len(ctx_tail) > 3:
@@ -9043,10 +9107,27 @@ def resolve_hubcloud(input_url):
                 )
                 hb_last_err = ''
                 cur_hb_norm = normalize_url(current_url)
+                seen_hc_ids = set()
                 for hb_opt in hb_opts:
                     tgt_hb = normalize_url(hb_opt.get('link', ''))
                     if not tgt_hb or tgt_hb == cur_hb_norm or 'hblinks.' in tgt_hb.lower():
                         continue
+                    m_hc_id = re.search(r'hubcloud\.[a-z]+/(?:drive|box)/([a-zA-Z0-9_-]+)', tgt_hb, re.I)
+                    if m_hc_id:
+                        hc_id = m_hc_id.group(1)
+                        if hc_id in seen_hc_ids:
+                            continue
+                        seen_hc_ids.add(hc_id)
+                    elif 'hubdrive.' in tgt_hb.lower():
+                        try:
+                            hd_html, _ = _fetch_hop_html_cached(tgt_hb, referer=current_url, timeout=6)
+                            m_inner = re.search(r'hubcloud\.[a-z]+/(?:drive|box)/([a-zA-Z0-9_-]+)', hd_html or '', re.I)
+                            if m_inner:
+                                if m_inner.group(1) in seen_hc_ids:
+                                    continue
+                                seen_hc_ids.add(m_inner.group(1))
+                        except Exception:
+                            pass
                     print(f"[Resolver] Trying HBLInks mirror: {tgt_hb}")
                     res_hb = resolve_hubcloud(tgt_hb)
                     if res_hb and res_hb.get('success') and (res_hb.get('stream_url') or res_hb.get('is_series')):
@@ -32538,6 +32619,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if not self._check_vip_or_403(head_only=True):
                 return
             raw_target, seek_target, base_off, sub_sz, cm, backups = params
+            if cm == 8:
+                self.send_response(200)
+                self.send_header('Content-Type', 'video/x-matroska')
+                self.send_header('Accept-Ranges', 'none')
+                if sub_sz:
+                    self.send_header('Content-Length', str(sub_sz))
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                return
             sess = get_stream_session(raw_target, seek_target, base_off, sub_sz, cm, backup_urls=backups)
             sess.ensure_init()
             can_seek = (cm != 8 and bool(sess.seek_candidates(seek_target or '')))
@@ -32980,50 +33070,152 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             return False
 
     def _stream_deflated_zip_entry(self, raw_target, base_off, sub_sz):
-        """Sequential inflate stream for DEFLATE (method=8) remote ZIP entries (no random seek)."""
+        """Parallel-prefetched sequential inflate stream for DEFLATE (method=8) remote ZIP entries."""
+        first_span = 65536
+        chunk_span = 262144
+        can_parallel = is_range_capable(raw_target)
+        init_rng = f'bytes={base_off}-{base_off + first_span - 1}' if can_parallel else f'bytes={base_off}-'
         try:
-            resp, st = open_upstream_range(raw_target, range_hdr=f'bytes={base_off}-', hedges=(3, 6, 8), timeout=12)
+            resp, st = open_upstream_range(raw_target, range_hdr=init_rng, hedges=(3, 6, 8), timeout=12)
         except Exception as e:
             self._send_error_bytes(502, str(e).encode('utf-8'))
             return
-        with resp:
-            if st not in (200, 206):
-                self.send_response(502); self.end_headers(); return
-            self.send_response(200)
-            self.send_header('Content-Type', 'video/x-matroska')
-            self.send_header('Accept-Ranges', 'none')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            if sub_sz:
-                self.send_header('Content-Length', str(sub_sz))
-            self.end_headers()
-            decomp = zlib.decompressobj(-15)
-            sent = 0
-            chunks_sent = 0
-            read_fn = getattr(resp, 'read1', resp.read)
+        if st not in (200, 206):
             try:
-                while not decomp.eof:
-                    raw = read_fn(65536 if chunks_sent < 4 else 262144)
-                    if not raw:
-                        break
-                    out = decomp.decompress(raw)
-                    if out:
-                        if sub_sz and sent + len(out) > sub_sz:
-                            out = out[:sub_sz - sent]
-                        self.wfile.write(out)
-                        sent += len(out)
-                        chunks_sent += 1
-                        if chunks_sent <= 4:
-                            self.wfile.flush()
-                        if sub_sz and sent >= sub_sz:
+                resp.close()
+            except Exception:
+                pass
+            self.send_response(502); self.end_headers(); return
+
+        cr_hdr = ''
+        try:
+            cr_hdr = str((resp.headers.get('Content-Range') or '') if getattr(resp, 'headers', None) else '')
+        except Exception:
+            cr_hdr = ''
+        m_tot = re.search(r'/(\d+)', cr_hdr)
+        arc_total = int(m_tot.group(1)) if m_tot else 0
+        use_parallel = bool(can_parallel and st == 206 and arc_total > base_off + first_span)
+
+        self.send_response(200)
+        self.send_header('Content-Type', 'video/x-matroska')
+        self.send_header('Accept-Ranges', 'none')
+        self.send_header('Access-Control-Allow-Origin', '*')
+        if sub_sz:
+            self.send_header('Content-Length', str(sub_sz))
+        self.end_headers()
+
+        decomp = zlib.decompressobj(-15)
+        sent = 0
+        chunks_sent = 0
+
+        def _emit_raw(raw_bytes):
+            nonlocal sent, chunks_sent
+            if not raw_bytes:
+                return True
+            out = decomp.decompress(raw_bytes)
+            if out:
+                if sub_sz and sent + len(out) > sub_sz:
+                    out = out[:sub_sz - sent]
+                self.wfile.write(out)
+                sent += len(out)
+                chunks_sent += 1
+                if chunks_sent <= 4:
+                    self.wfile.flush()
+                if sub_sz and sent >= sub_sz:
+                    return False
+            return not decomp.eof
+
+        if not use_parallel:
+            with resp:
+                read_fn = getattr(resp, 'read1', resp.read)
+                try:
+                    while not decomp.eof:
+                        raw = read_fn(65536 if chunks_sent < 4 else 262144)
+                        if not raw:
                             break
+                        if not _emit_raw(raw):
+                            break
+                    tail = decomp.flush()
+                    if tail and (not sub_sz or sent < sub_sz):
+                        self.wfile.write(tail)
+                        sent += len(tail)
+                    if sub_sz and sent < sub_sz:
+                        self.close_connection = True
+                except Exception:
+                    self.close_connection = True
+            return
+
+        # Fast path: drain chunk 0 immediately for low TTFB, then pipeline 4 concurrent 256KB range fetches with retry
+        try:
+            with resp:
+                first_raw = resp.read()
+            if not _emit_raw(first_raw):
                 tail = decomp.flush()
                 if tail and (not sub_sz or sent < sub_sz):
                     self.wfile.write(tail)
-                    sent += len(tail)
-                if sub_sz and sent < sub_sz:
-                    self.close_connection = True
-            except Exception:
+                return
+        except Exception:
+            self.close_connection = True
+            return
+
+        stop_evt = threading.Event()
+        win_size = 4
+
+        def _fetch_chunk(c_start, c_end):
+            for attempt in range(3):
+                if stop_evt.is_set():
+                    return b''
+                try:
+                    rc, stc = open_upstream_range(raw_target, range_hdr=f'bytes={c_start}-{c_end}', hedges=(2, 4), timeout=12)
+                    with rc:
+                        if stc not in (200, 206):
+                            raise RuntimeError(f"HTTP {stc}")
+                        data = rc.read()
+                    if data:
+                        return data
+                except Exception:
+                    if attempt < 2 and not stop_evt.is_set():
+                        time.sleep(0.25 * (attempt + 1))
+                        continue
+            return None
+
+        ex = concurrent.futures.ThreadPoolExecutor(max_workers=win_size)
+        try:
+            inflight = OrderedDict()
+            next_off = base_off + len(first_raw)
+            seq_submit = 0
+            seq_consume = 0
+
+            def _fill():
+                nonlocal next_off, seq_submit
+                while len(inflight) < win_size and next_off < arc_total and not stop_evt.is_set():
+                    c_end = min(arc_total - 1, next_off + chunk_span - 1)
+                    inflight[seq_submit] = ex.submit(_fetch_chunk, next_off, c_end)
+                    next_off = c_end + 1
+                    seq_submit += 1
+
+            _fill()
+            while inflight and not decomp.eof:
+                fut = inflight.pop(seq_consume)
+                seq_consume += 1
+                raw = fut.result()
+                if raw is None or not raw:
+                    break
+                if not _emit_raw(raw):
+                    break
+                _fill()
+
+            tail = decomp.flush()
+            if tail and (not sub_sz or sent < sub_sz):
+                self.wfile.write(tail)
+                sent += len(tail)
+            if sub_sz and sent < sub_sz:
                 self.close_connection = True
+        except Exception:
+            self.close_connection = True
+        finally:
+            stop_evt.set()
+            ex.shutdown(wait=False, cancel_futures=True)
 
     def _stream_offline_file(self, qp):
         ok_vip, vip_err = _require_vip_or_error()
@@ -35663,7 +35855,7 @@ def _prepare_play_target(body, srv_port=None):
                         and q_alt.get('hdhub_link') not in exclude_urls
                         and 'hdstream4u' in str(q_alt.get('hdhub_link') or '').lower()
                     ]
-                    cand_indices.extend((direct_alts + hls_alts)[:6])
+                    cand_indices.extend((direct_alts + hls_alts)[:10])
             if not cand_indices:
                 cand_links = [(-1 if quality_options else 0, hdhub_link, '')]
             else:
@@ -35681,9 +35873,9 @@ def _prepare_play_target(body, srv_port=None):
                 if not ranked:
                     msg4k = "Only 4K stream available — unlock with a 6 Months (Rs 199) or 1 Year (Rs 349) VIP Plan!"
                     return None, {"success": False, "vip_required": True, "upgrade_4k_required": True, "error": msg4k, "message": msg4k}
-            cand_links = [(i, quality_options[i]['hdhub_link'], quality_options[i]['short_label']) for i in ranked[:6]]
+            cand_links = [(i, quality_options[i]['hdhub_link'], quality_options[i]['short_label']) for i in ranked[:12]]
             if not any('hdstream4u' in str(c[1]).lower() for c in cand_links):
-                hls_tail = [i for i in ranked[6:] if 'hdstream4u' in str(quality_options[i].get('hdhub_link', '')).lower()]
+                hls_tail = [i for i in ranked[12:] if 'hdstream4u' in str(quality_options[i].get('hdhub_link', '')).lower()]
                 if hls_tail:
                     hi = hls_tail[0]
                     cand_links.append((hi, quality_options[hi]['hdhub_link'], quality_options[hi]['short_label']))
@@ -35790,7 +35982,24 @@ def _prepare_play_target(body, srv_port=None):
         resolved = None
         last_err = ''
         winning_idx = -1
-        fallback_first = None
+        best_fallback = None  # (score_tuple, r_try, idx_q, c_link)
+
+        def _record_fallback(prio, r_obj, idx_q_val, c_lnk, bps_val=0.0):
+            nonlocal best_fallback
+            sz_gb = 0.0
+            if quality_options and 0 <= idx_q_val < len(quality_options):
+                sz_gb = float(quality_options[idx_q_val].get('size_gb', 0) or 0)
+            if sz_gb <= 0.0 and r_obj.get('sub_size'):
+                sz_gb = float(r_obj['sub_size']) / (1024 ** 3)
+            # For cm=8 (priority 2) prefer smaller real-time-playable bitrate (e.g. 1.2GB 720p over 25.5GB 4K)
+            if prio == 2:
+                sz_score = -sz_gb if sz_gb > 0.0 else -999.0
+                key = (prio, sz_score, float(bps_val or 0.0))
+            else:
+                key = (prio, float(bps_val or 0.0), -sz_gb if sz_gb > 0.0 else 0.0)
+            if best_fallback is None or key > best_fallback[0]:
+                best_fallback = (key, r_obj, idx_q_val, c_lnk)
+
         for idx_q, c_link, _ in cand_links:
             r_try = _resolve_episode_cached(c_link)
             if r_try and r_try.get('success') and r_try.get('is_series') and not r_try.get('stream_url'):
@@ -35848,7 +36057,7 @@ def _prepare_play_target(body, srv_port=None):
                 worker_mid_ok = True
                 if is_worker_primary:
                     try:
-                        w_resp, w_st = open_upstream_range(cand_url, range_hdr='bytes=262144-278527', hedges=(1,), timeout=2.2)
+                        w_resp, w_st = open_upstream_range(cand_url, range_hdr='bytes=262144-278527', hedges=(2, 4), timeout=3.2)
                         try:
                             worker_mid_ok = (w_st in (200, 206))
                             if worker_mid_ok and hasattr(w_resp, 'read'):
@@ -35863,8 +36072,7 @@ def _prepare_play_target(body, srv_port=None):
                     except Exception:
                         worker_mid_ok = False
                     if not worker_mid_ok:
-                        if fallback_first is None:
-                            fallback_first = (r_try, idx_q, c_link)
+                        _record_fallback(1, r_try, idx_q, c_link, 0.0)
                         last_err = 'Server returned 403 / timeout — trying alternate mirror'
                         continue
                 else:
@@ -35877,35 +36085,31 @@ def _prepare_play_target(body, srv_port=None):
                     )
                     sess_chk.ensure_init(expand_head=False)
                     if not sess_chk.head_buf and not sess_chk.total_size:
-                        if fallback_first is None:
-                            fallback_first = (r_try, idx_q, c_link)
+                        _record_fallback(1, r_try, idx_q, c_link, 0.0)
                         last_err = 'Server returned 403 / timeout — trying alternate mirror'
                         continue
+            cand_bps_val = float(next((m.get('bps') or 0.0 for m in (r_try.get('mirrors') or []) if str(m.get('url') or '').strip() == cand_url), 0.0) or _get_probe_bps(cand_url) or 0.0)
             if cand_cm == 8 and len(cand_links) > 1:
-                if fallback_first is None:
-                    fallback_first = (r_try, idx_q, c_link)
+                _record_fallback(2, r_try, idx_q, c_link, cand_bps_val)
                 last_err = 'Compressed ZIP stream (unseekable) — trying direct stream'
                 continue
-            cand_bps_val = float(next((m.get('bps') or 0.0 for m in (r_try.get('mirrors') or []) if str(m.get('url') or '').strip() == cand_url), 0.0) or _get_probe_bps(cand_url) or 0.0)
             if r_try.get('is_zip') and '.workers.dev/' in cand_url and (0.0 < cand_bps_val < 350_000.0) and len(cand_links) > 1:
-                if fallback_first is None:
-                    fallback_first = (r_try, idx_q, c_link)
+                _record_fallback(3, r_try, idx_q, c_link, cand_bps_val)
                 last_err = 'Slow TBOX ZIP mirror — trying alternate quality/mirror'
                 continue
             is_gcdn_unseekable = ('googleusercontent.com' in cand_url.lower() and not cand_seek)
             if is_gcdn_unseekable and len(cand_links) > 1:
-                gcdn_bps = float(next((m.get('bps') or 0.0 for m in (r_try.get('mirrors') or []) if str(m.get('url') or '').strip() == cand_url), 0.0) or _get_probe_bps(cand_url) or 0.0)
+                gcdn_bps = cand_bps_val
                 if is_auto_mode or gcdn_bps == 0.0 or gcdn_bps < 400_000.0:
-                    if fallback_first is None:
-                        fallback_first = (r_try, idx_q, c_link)
+                    _record_fallback(3, r_try, idx_q, c_link, gcdn_bps)
                     last_err = 'Google CDN unseekable/slow — trying seekable mirror'
                     continue
             resolved = r_try
             winning_idx = idx_q
             hdhub_link = c_link
             break
-        if not resolved and fallback_first is not None:
-            resolved, winning_idx, hdhub_link = fallback_first
+        if not resolved and best_fallback is not None:
+            _, resolved, winning_idx, hdhub_link = best_fallback
         if not resolved:
             return None, {"success": False, "message": last_err or 'Stream link could not be resolved — please try another title'}
 
